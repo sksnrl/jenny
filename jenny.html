@@ -3,30 +3,160 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>JENNIE LAND - SLEEK PRO (SFX Version)</title>
+    <title>JENNIE LAND - ARCADE EDITION</title>
     <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
     <style>
         * { box-sizing: border-box; font-family: 'Pretendard', sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
-        body { margin: 0; padding: 0; background-color: #0f0f1e; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; overflow: hidden; }
-        h1 { color: #ffeb3b; margin-bottom: 5px; text-shadow: 0 0 15px #ff9800, 2px 2px 0px #fff; font-size: 2.2rem; letter-spacing: 2px; }
-        #game-wrapper { position: relative; background: #1a1a2e; padding: 15px; border-radius: 20px; box-shadow: 0 15px 60px rgba(255,235,59,0.15), inset 0 0 30px #0a0a1a; border: 2px solid #333; }
-        #game-container { width: 700px; height: 600px; border-radius: 12px; overflow: hidden; background: linear-gradient(to bottom, #101025, #202040); border: 6px solid #ffeb3b; position: relative; }
-        canvas { display: block; }
-        .status-panel { position: absolute; top: 15px; right: 15px; background: rgba(0,0,0,0.85); color: #00e676; padding: 12px 18px; border-radius: 10px; font-weight: 900; border: 2px solid #ffeb3b; text-align: right; min-width: 200px; z-index: 10; line-height: 1.4; }
-        .controls { display: flex; justify-content: center; gap: 15px; margin-top: 25px; }
-        button { padding: 18px 35px; font-size: 19px; font-weight: 900; color: #fff; background-color: #29b6f6; border: none; border-radius: 15px; cursor: pointer; box-shadow: 0 8px 0 #0277bd; transition: all 0.05s ease; }
-        button:active:not(:disabled) { transform: translateY(6px); box-shadow: 0 2px 0 #0277bd; }
-        button:disabled { background-color: #455a64; box-shadow: 0 8px 0 #263238; opacity: 0.7; }
-        #btn-down { background-color: #ff4081; box-shadow: 0 8px 0 #c2185b; }
-        #modal-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: none; align-items: center; justify-content: center; z-index: 100; border-radius: 12px; }
-        #result-modal { background: #2a2a4a; border: 4px solid #ffeb3b; border-radius: 20px; padding: 30px; width: 400px; text-align: center; color: white; box-shadow: 0 0 30px rgba(255, 235, 59, 0.3); }
-        #result-list { margin: 20px 0; padding: 15px; background: #1a1a2e; border-radius: 10px; max-height: 150px; overflow-y: auto; text-align: left; font-size: 0.95rem; line-height: 1.6; }
-        .restart-btn { background: #00e676; color: #000; font-weight: 900; padding: 12px 30px; border-radius: 10px; cursor: pointer; border: none; font-size: 1.1rem; }
+        body { 
+            margin: 0; padding: 0; 
+            background: radial-gradient(circle at center, #1e1b4b 0%, #090914 100%);
+            display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            min-height: 100vh; overflow: hidden; 
+        }
+        
+        /* 네온 사인 타이틀 */
+        .header-sign {
+            background: #141428;
+            border: 3px solid #ff4081;
+            border-radius: 16px;
+            padding: 8px 36px;
+            margin-bottom: 14px;
+            box-shadow: 0 0 20px rgba(255, 64, 129, 0.5), inset 0 0 15px rgba(255, 64, 129, 0.3);
+        }
+        h1 { 
+            margin: 0;
+            color: #fff;
+            font-size: 2rem; 
+            font-weight: 900;
+            letter-spacing: 3px;
+            text-shadow: 0 0 7px #fff, 0 0 15px #ffeb3b, 0 0 30px #ff9800;
+            animation: neonPulse 2.5s infinite alternate;
+        }
+        @keyframes neonPulse {
+            0%, 100% { text-shadow: 0 0 7px #fff, 0 0 15px #ffeb3b, 0 0 30px #ff9800; }
+            50% { text-shadow: 0 0 4px #fff, 0 0 10px #ffeb3b, 0 0 18px #ff9800; }
+        }
+
+        /* 오락실 본체 캐비닛 */
+        #game-wrapper { 
+            position: relative; 
+            background: linear-gradient(145deg, #252542, #151528); 
+            padding: 18px; 
+            border-radius: 24px; 
+            box-shadow: 0 25px 60px rgba(0,0,0,0.8), 0 0 40px rgba(41, 182, 246, 0.2), inset 0 2px 3px rgba(255,255,255,0.2); 
+            border: 3px solid #3a3a66; 
+        }
+        #game-container { 
+            width: 700px; height: 600px; 
+            border-radius: 14px; 
+            overflow: hidden; 
+            background: 
+                radial-gradient(circle at 50% 20%, rgba(255, 235, 59, 0.08), transparent 60%),
+                linear-gradient(to bottom, #0d0d1f 0%, #1a1a3a 75%, #121226 100%);
+            border: 4px solid #ffeb3b; 
+            box-shadow: inset 0 0 40px rgba(0,0,0,0.8);
+            position: relative; 
+        }
+        /* 유리 반사광 효과 */
+        #game-container::after {
+            content: '';
+            position: absolute;
+            top: 0; left: -50%; width: 200%; height: 100%;
+            background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,0.03) 45%, rgba(255,255,255,0.06) 50%, transparent 55%);
+            pointer-events: none;
+            z-index: 5;
+        }
+        canvas { display: block; position: relative; z-index: 2; }
+
+        /* LED 전광판 스타일 상태창 */
+        .status-panel { 
+            position: absolute; top: 52px; right: 18px; 
+            background: rgba(10, 12, 24, 0.9); 
+            color: #00e676; 
+            padding: 12px 18px; 
+            border-radius: 12px; 
+            font-weight: 800; 
+            border: 2px solid #00e676; 
+            box-shadow: 0 0 15px rgba(0, 230, 118, 0.25), inset 0 0 10px rgba(0, 230, 118, 0.15);
+            text-align: right; min-width: 210px; z-index: 10; line-height: 1.5; font-size: 0.95rem;
+        }
+        .status-panel .chance-dots {
+            display: inline-flex; gap: 6px; margin-left: 6px; vertical-align: middle;
+        }
+        .dot { width: 10px; height: 10px; border-radius: 50%; background: #ffeb3b; box-shadow: 0 0 8px #ffeb3b; }
+        .dot.used { background: #333; box-shadow: none; }
+
+        /* 컨트롤 데크 */
+        .controls { 
+            display: flex; justify-content: center; gap: 18px; margin-top: 20px; 
+            background: #16162c; padding: 14px 28px; border-radius: 20px;
+            border: 2px solid #2e2e54; box-shadow: 0 10px 25px rgba(0,0,0,0.6);
+        }
+        button { 
+            padding: 16px 32px; font-size: 18px; font-weight: 900; color: #fff; 
+            background: linear-gradient(to bottom, #4fc3f7, #0288d1); 
+            border: 2px solid #81d4fa; border-radius: 14px; cursor: pointer; 
+            box-shadow: 0 7px 0 #01579b, 0 10px 15px rgba(0,0,0,0.4); 
+            transition: all 0.06s ease; text-shadow: 0 2px 2px rgba(0,0,0,0.4);
+        }
+        button:active:not(:disabled), button.active-key:not(:disabled) { 
+            transform: translateY(5px); 
+            box-shadow: 0 2px 0 #01579b, 0 4px 8px rgba(0,0,0,0.4); 
+        }
+        button:disabled { 
+            background: #37474f; border-color: #546e7a;
+            box-shadow: 0 7px 0 #1c262b; opacity: 0.6; cursor: not-allowed;
+        }
+        #btn-down { 
+            background: linear-gradient(to bottom, #ff4081, #d81b60); 
+            border-color: #ff80ab;
+            box-shadow: 0 7px 0 #880e4f, 0 10px 15px rgba(255, 64, 129, 0.3); 
+        }
+        #btn-down:active:not(:disabled), #btn-down.active-key:not(:disabled) { 
+            box-shadow: 0 2px 0 #880e4f, 0 4px 8px rgba(255, 64, 129, 0.3); 
+        }
+
+        /* 결과 모달 */
+        #modal-overlay { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(5, 5, 15, 0.88); backdrop-filter: blur(4px);
+            display: none; align-items: center; justify-content: center; z-index: 100; 
+        }
+        #result-modal { 
+            background: linear-gradient(145deg, #242444, #181830); 
+            border: 3px solid #ffeb3b; border-radius: 22px; padding: 32px; width: 420px; 
+            text-align: center; color: white; 
+            box-shadow: 0 0 40px rgba(255, 235, 59, 0.35);
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes popIn {
+            from { transform: scale(0.8); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+        #result-modal h2 { margin-top: 0; color: #ffeb3b; font-size: 2rem; text-shadow: 0 0 10px rgba(255,235,59,0.5); }
+        #result-list { 
+            margin: 20px 0; padding: 15px; background: rgba(0,0,0,0.4); 
+            border: 1px solid #3a3a66; border-radius: 12px; max-height: 160px; 
+            overflow-y: auto; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+        }
+        .prize-badge {
+            background: linear-gradient(to right, #ff4081, #7c4dff);
+            padding: 6px 14px; border-radius: 20px; font-weight: 800; font-size: 0.9rem;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+        }
+        .restart-btn { 
+            background: linear-gradient(to bottom, #00e676, #00c853); border-color: #69f0ae;
+            color: #051b0e; font-weight: 900; padding: 14px 36px; border-radius: 12px; 
+            cursor: pointer; font-size: 1.1rem; box-shadow: 0 6px 0 #007e33;
+        }
+        .restart-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #007e33; }
     </style>
 </head>
 <body>
 
-    <h1>🕹️ JENNIE LAND 🕹️</h1>
+    <div class="header-sign">
+        <h1>🕹️ JENNIE LAND 🕹️</h1>
+    </div>
 
     <audio id="snd-move" src="move.mp3" preload="auto"></audio>
     <audio id="snd-grab" src="grab.mp3" preload="auto"></audio>
@@ -36,13 +166,13 @@
 
     <div id="game-wrapper">
         <div id="game-container">
-            <div class="status-panel" id="status-text">남은 기회: 3/3<br>준비 완료!</div>
+            <div class="status-panel" id="status-text"></div>
             <div id="modal-overlay">
                 <div id="result-modal">
-                    <h2>GAME OVER</h2>
-                    <p id="total-count">총 0개를 뽑았습니다!</p>
+                    <h2>🎉 GAME OVER 🎉</h2>
+                    <p id="total-count" style="font-size: 1.1rem; color: #e0e0e0;">총 0개를 뽑았습니다!</p>
                     <div id="result-list"></div>
-                    <button class="restart-btn" onclick="initGame()">다시 하기</button>
+                    <button class="restart-btn" onclick="initGame()">다시 플레이하기</button>
                 </div>
             </div>
         </div>
@@ -56,7 +186,6 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
     <script>
-        // 새로운 사운드 재생 함수
         function playSound(type) {
             let sound;
             switch(type) {
@@ -67,8 +196,8 @@
                 case 'fail': sound = document.getElementById('snd-fail'); break;
             }
             if (sound) {
-                sound.currentTime = 0; // 재생 위치 초기화
-                sound.play().catch(() => {}); // 브라우저 정책 대응용 빈 catch
+                sound.currentTime = 0;
+                sound.play().catch(() => {});
             }
         }
 
@@ -89,6 +218,7 @@
 
         let attempts = 0; const MAX_ATTEMPTS = 3;
         let caughtItems = []; let toys = [];
+        let particles = []; let floatingTexts = [];
         let gameState = 'IDLE'; 
         let isMovingLeft = false, isMovingRight = false;
         let actionTimer = 0;
@@ -104,43 +234,90 @@
         let trolley, clawBase, leftArm, rightArm, rope, ropeBody;
 
         const itemNames = ["구독", "퀵뷰", "신청곡", "노래", "역구독", "댄스", "셀카", "방셀", "스쿼트20", "뽑기5", "배민", "꽝", "임티", "역팬200"];
+        const capsuleThemes = [
+            { top: "#ff1744", glow: "rgba(255, 23, 68, 0.4)" },
+            { top: "#00b0ff", glow: "rgba(0, 176, 255, 0.4)" },
+            { top: "#ffea00", glow: "rgba(255, 234, 0, 0.4)" },
+            { top: "#d500f9", glow: "rgba(213, 0, 249, 0.4)" },
+            { top: "#00e676", glow: "rgba(0, 230, 118, 0.4)" }
+        ];
 
-        function updateUI(msg) { uiStatus.innerHTML = `남은 기회: ${MAX_ATTEMPTS - attempts}/${MAX_ATTEMPTS}<br>${msg}`; }
-        function showResultModal() { modalOverlay.style.display = 'flex'; totalCountTxt.innerText = `총 ${caughtItems.length}개를 뽑으셨습니다!`; resultListTxt.innerHTML = caughtItems.length > 0 ? caughtItems.join(", ") : "뽑은 아이템이 없습니다 😢"; }
+        function updateUI(msg, color = '#00e676') { 
+            let dotsHtml = '<span class="chance-dots">';
+            for(let i = 0; i < MAX_ATTEMPTS; i++) {
+                dotsHtml += `<span class="dot ${i < (MAX_ATTEMPTS - attempts) ? '' : 'used'}"></span>`;
+            }
+            dotsHtml += '</span>';
+            uiStatus.style.color = color;
+            uiStatus.style.borderColor = color;
+            uiStatus.innerHTML = `남은 기회 ${dotsHtml}<br><span style="color:#fff">${msg}</span>`; 
+        }
+
+        function spawnConfetti(x, y, label) {
+            floatingTexts.push({ x, y: y - 20, text: `✨ +${label}!`, alpha: 1, vy: -1.5 });
+            const colors = ['#ffeb3b', '#ff4081', '#00e676', '#00b0ff', '#fff'];
+            for (let i = 0; i < 28; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 2 + Math.random() * 5;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 3,
+                    color: colors[i % colors.length],
+                    size: 4 + Math.random() * 4,
+                    alpha: 1
+                });
+            }
+        }
+
+        function showResultModal() { 
+            modalOverlay.style.display = 'flex'; 
+            totalCountTxt.innerHTML = `총 <strong style="color:#ffeb3b; font-size:1.3rem;">${caughtItems.length}개</strong>를 뽑으셨습니다!`; 
+            if (caughtItems.length > 0) {
+                resultListTxt.innerHTML = caughtItems.map(item => `<span class="prize-badge">${item}</span>`).join("");
+            } else {
+                resultListTxt.innerHTML = `<span style="color:#9e9e9e; padding:10px;">뽑은 아이템이 없습니다 😢</span>`;
+            }
+        }
 
         function initGame() {
             modalOverlay.style.display = 'none';
             Composite.clear(world);
-            attempts = 0; caughtItems = []; toys = []; gameState = 'IDLE';
+            attempts = 0; caughtItems = []; toys = []; particles = []; floatingTexts = []; gameState = 'IDLE';
             btnDown.disabled = false; btnLeft.disabled = false; btnRight.disabled = false;
 
-            // 배경음악 재생
             bgm.volume = 0.5;
             bgm.play().catch(() => {});
 
-            const wallColor = '#0a0a1a';
+            const wallColor = '#0d0d1f';
             const ground = Bodies.rectangle(350, 610, 720, 60, { isStatic: true, render: { fillStyle: wallColor } });
             const lWall = Bodies.rectangle(-10, 300, 60, 620, { isStatic: true, render: { fillStyle: wallColor } });
             const rWall = Bodies.rectangle(710, 300, 60, 620, { isStatic: true, render: { fillStyle: wallColor } });
-            const binWall = Bodies.rectangle(170, 410, 20, 400, { isStatic: true, render: { fillStyle: '#ff4081' } });
-            const binFloor = Bodies.rectangle(85, 590, 150, 20, { isStatic: true, render: { fillStyle: '#000' } });
+            
+            // 배출구 벽면 디자인 개선
+            const binWall = Bodies.rectangle(170, 420, 16, 380, { 
+                isStatic: true, chamfer: { radius: 8 },
+                render: { fillStyle: '#ff4081', strokeStyle: '#ff80ab', lineWidth: 2 } 
+            });
+            const binFloor = Bodies.rectangle(90, 592, 160, 24, { isStatic: true, render: { fillStyle: '#080812' } });
 
-            trolley = Bodies.rectangle(400, 30, 60, 10, { isStatic: true, render: { visible: false } });
-            clawBase = Bodies.rectangle(400, 80, 60, 30, { 
+            trolley = Bodies.rectangle(400, 30, 60, 14, { isStatic: true, render: { visible: false } });
+            clawBase = Bodies.rectangle(400, 80, 64, 30, { 
                 frictionAir: 0.1, density: 0.15, inertia: Infinity, collisionFilter: { group: -1 },
-                render: { fillStyle: '#455a64', strokeStyle: '#ffeb3b', lineWidth: 3 } 
+                chamfer: { radius: 8 },
+                render: { fillStyle: '#37474f', strokeStyle: '#ffeb3b', lineWidth: 3 } 
             });
 
             ropeBody = Bodies.rectangle(400, 55, 4, 1, { isStatic: false, density: 0.01, collisionFilter: { group: -1 }, render: { visible: false } });
 
             const armGroup = -1;
             const leftParts = [ 
-                Bodies.rectangle(0, 30, 8, 60, { render: { fillStyle: '#78909c' } }), 
-                Bodies.rectangle(10, 65, 40, 8, { angle: 0.4, friction: 1.0, render: { fillStyle: '#ffeb3b' } }) 
+                Bodies.rectangle(0, 30, 8, 60, { chamfer: { radius: 4 }, render: { fillStyle: '#90a4ae', strokeStyle: '#cfd8dc', lineWidth: 1 } }), 
+                Bodies.rectangle(10, 65, 40, 8, { angle: 0.4, friction: 1.0, chamfer: { radius: 4 }, render: { fillStyle: '#ffeb3b', strokeStyle: '#f57f17', lineWidth: 1 } }) 
             ];
             const rightParts = [ 
-                Bodies.rectangle(0, 30, 8, 60, { render: { fillStyle: '#78909c' } }), 
-                Bodies.rectangle(-10, 65, 40, 8, { angle: -0.4, friction: 1.0, render: { fillStyle: '#ffeb3b' } }) 
+                Bodies.rectangle(0, 30, 8, 60, { chamfer: { radius: 4 }, render: { fillStyle: '#90a4ae', strokeStyle: '#cfd8dc', lineWidth: 1 } }), 
+                Bodies.rectangle(-10, 65, 40, 8, { angle: -0.4, friction: 1.0, chamfer: { radius: 4 }, render: { fillStyle: '#ffeb3b', strokeStyle: '#f57f17', lineWidth: 1 } }) 
             ];
 
             leftArm = Body.create({ parts: leftParts, collisionFilter: { group: armGroup }, inertia: Infinity });
@@ -150,12 +327,18 @@
             const jointL = Constraint.create({ bodyA: clawBase, bodyB: leftArm, pointA: { x: -PIVOT_X, y: PIVOT_Y }, pointB: { x: 0, y: 0 }, stiffness: 1, length: 0, render: { visible: false } });
             const jointR = Constraint.create({ bodyA: clawBase, bodyB: rightArm, pointA: { x: PIVOT_X, y: PIVOT_Y }, pointB: { x: 0, y: 0 }, stiffness: 1, length: 0, render: { visible: false } });
 
-            const colors = ["#ffd740", "#ff1744", "#d500f9", "#00b0ff", "#00e676"];
+            // 캡슐 기본 렌더링은 숨기고 afterRender에서 커스텀 가챠 캡슐로 그리기
             for (let i = 0; i < 42; i++) {
                 const name = itemNames[i % itemNames.length];
-                let radius = (["배민", "방셀", "역팬200"].includes(name)) ? 16 : 24;
-                const body = Bodies.circle(250 + Math.random() * 400, 500 + Math.random() * 60, radius, { restitution: 0.05, friction: 0.8, density: 0.005, label: name, render: { fillStyle: colors[i % colors.length], strokeStyle: '#fff', lineWidth: 2 } });
-                body.isCaught = false; toys.push(body);
+                let radius = (["배민", "방셀", "역팬200"].includes(name)) ? 17 : 25;
+                const body = Bodies.circle(250 + Math.random() * 400, 480 + Math.random() * 80, radius, { 
+                    restitution: 0.08, friction: 0.8, density: 0.005, label: name, 
+                    render: { visible: false } 
+                });
+                body.isCaught = false;
+                body.theme = capsuleThemes[i % capsuleThemes.length];
+                body.radius = radius;
+                toys.push(body);
             }
             Composite.add(world, [ground, lWall, rWall, binWall, binFloor, trolley, clawBase, leftArm, rightArm, rope, ropeBody, jointL, jointR, ...toys]);
             updateUI("준비 완료!");
@@ -203,17 +386,36 @@
                 case 'ASCENDING':
                     if (rope.length > 90) {
                         rope.length -= speedRope;
-                        if (releaseType === 'ASCENT' && clawBase.position.y < releasePoint && targetAngle === ANGLE_CLOSE) { targetAngle = releaseStrength; updateUI("앗! 집게가 벌어집니다!"); playSound('fail'); }
+                        if (releaseType === 'ASCENT' && clawBase.position.y < releasePoint && targetAngle === ANGLE_CLOSE) { 
+                            targetAngle = releaseStrength; 
+                            updateUI("앗! 집게 힘이 빠집니다!", "#ff4081"); 
+                            playSound('fail'); 
+                        }
                     } else gameState = 'RETURNING';
                     break;
                 case 'RETURNING':
-                    if (tx > 10) { tx -= speedX; playSound('move'); if (releaseType === 'TRAVEL' && tx < releasePoint && targetAngle === ANGLE_CLOSE) { targetAngle = releaseStrength; updateUI("거의 다 왔는데..!"); playSound('fail'); } }
+                    if (tx > 10) { 
+                        tx -= speedX; playSound('move'); 
+                        if (releaseType === 'TRAVEL' && tx < releasePoint && targetAngle === ANGLE_CLOSE) { 
+                            targetAngle = releaseStrength; 
+                            updateUI("거의 다 왔는데..!", "#ff4081"); 
+                            playSound('fail'); 
+                        } 
+                    }
                     else { tx = 100; gameState = 'RELEASING'; actionTimer = 0; targetAngle = ANGLE_OPEN; }
                     Body.setPosition(trolley, { x: tx, y: 30 });
                     break;
                 case 'RELEASING':
                     actionTimer++;
-                    toys.forEach(toy => { if (!toy.isCaught && toy.position.x < 165 && toy.position.y > 450) { toy.isCaught = true; caughtItems.push(toy.label); playSound('success'); } });
+                    toys.forEach(toy => { 
+                        if (!toy.isCaught && toy.position.x < 165 && toy.position.y > 450) { 
+                            toy.isCaught = true; 
+                            caughtItems.push(toy.label); 
+                            playSound('success'); 
+                            spawnConfetti(90, 480, toy.label);
+                            updateUI(`🎊 ${toy.label} 획득!`, "#ffeb3b");
+                        } 
+                    });
                     if (actionTimer > 120) { attempts++; if (attempts >= MAX_ATTEMPTS) { showResultModal(); } else gameState = 'RESETTING'; }
                     break;
                 case 'RESETTING':
@@ -226,25 +428,171 @@
         Events.on(render, 'afterRender', function() {
             if (!trolley || !clawBase) return;
             const ctx = render.context;
-            ctx.beginPath(); ctx.moveTo(trolley.position.x, 0); ctx.lineTo(clawBase.position.x, clawBase.position.y - 12);
-            ctx.lineWidth = 3; ctx.strokeStyle = '#555'; ctx.stroke();
-            ctx.lineWidth = 1; ctx.strokeStyle = '#ffeb3b'; ctx.stroke();
+
+            // 1. 배경 장식 (가이드 라인 & 배출구 영역 표시)
+            ctx.save();
+            // 배출구 배경 강조
+            const chuteGrad = ctx.createLinearGradient(0, 230, 0, 580);
+            chuteGrad.addColorStop(0, "rgba(255, 64, 129, 0.02)");
+            chuteGrad.addColorStop(1, "rgba(255, 64, 129, 0.18)");
+            ctx.fillStyle = chuteGrad;
+            ctx.fillRect(20, 230, 142, 350);
+
+            // EXIT 텍스트 워터마크
+            ctx.fillStyle = "rgba(255, 64, 129, 0.35)";
+            ctx.font = "900 22px Pretendard";
+            ctx.textAlign = "center";
+            ctx.fillText("PRIZE EXIT", 90, 540);
+            ctx.fillText("▼", 90, 565);
+
+            // 상단 크레인 레일 바
+            ctx.fillStyle = "#263238";
+            ctx.fillRect(20, 22, 660, 12);
+            ctx.strokeStyle = "#546e7a";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(20, 22, 660, 12);
+            ctx.restore();
+
+            // 2. 가챠 캡슐 렌더링 (물리 회전에 맞춰 공과 글자 회전)
+            toys.forEach(toy => {
+                ctx.save();
+                ctx.translate(toy.position.x, toy.position.y);
+                ctx.rotate(toy.angle);
+
+                const r = toy.radius;
+                // 캡슐 그림자
+                ctx.beginPath();
+                ctx.arc(0, 2, r, 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(0,0,0,0.35)";
+                ctx.fill();
+
+                // 캡슐 상단 (컬러 반구)
+                ctx.beginPath();
+                ctx.arc(0, 0, r, Math.PI, 0);
+                ctx.fillStyle = toy.theme.top;
+                ctx.fill();
+
+                // 캡슐 하단 (반투명 화이트 반구)
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI);
+                ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+                ctx.fill();
+
+                // 캡슐 중앙 이음새 & 테두리
+                ctx.beginPath();
+                ctx.moveTo(-r, 0); ctx.lineTo(r, 0);
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "rgba(0,0,0,0.25)";
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "#ffffff";
+                ctx.stroke();
+
+                // 캡슐 하이라이트 광택
+                ctx.beginPath();
+                ctx.ellipse(-r * 0.35, -r * 0.4, r * 0.25, r * 0.12, -0.5, 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+                ctx.fill();
+
+                // 아이템 텍스트 (가독성을 위한 외곽선 추가)
+                ctx.font = r < 20 ? "900 10px Pretendard" : "900 12px Pretendard";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = "#111";
+                ctx.strokeText(toy.label, 0, 2);
+                ctx.fillStyle = "#fff";
+                ctx.fillText(toy.label, 0, 2);
+
+                ctx.restore();
+            });
+
+            // 3. 크레인 로프, 트롤리 및 집게 디테일
+            ctx.save();
+            // 로프
+            ctx.beginPath();
+            ctx.moveTo(trolley.position.x, 28);
+            ctx.lineTo(clawBase.position.x, clawBase.position.y - 12);
+            ctx.lineWidth = 4; ctx.strokeStyle = '#37474f'; ctx.stroke();
+            ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffeb3b'; ctx.stroke();
+
+            // 트롤리 (레일 위 본체)
             ctx.fillStyle = "#ff4081";
-            ctx.beginPath(); ctx.arc(clawBase.position.x - PIVOT_X, clawBase.position.y + PIVOT_Y, 1.5, 0, 7); ctx.fill();
-            ctx.beginPath(); ctx.arc(clawBase.position.x + PIVOT_X, clawBase.position.y + PIVOT_Y, 1.5, 0, 7); ctx.fill();
-            ctx.font = "bold 13px Pretendard"; ctx.textAlign = "center"; ctx.fillStyle = "#fff";
-            toys.forEach(toy => { ctx.fillText(toy.label, toy.position.x, toy.position.y + 5); });
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(trolley.position.x - 24, 16, 48, 22, 6);
+            ctx.fill(); ctx.stroke();
+
+            // 관절 볼트 포인트
+            ctx.fillStyle = "#ff4081";
+            ctx.beginPath(); ctx.arc(clawBase.position.x - PIVOT_X, clawBase.position.y + PIVOT_Y, 3.5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(clawBase.position.x + PIVOT_X, clawBase.position.y + PIVOT_Y, 3.5, 0, Math.PI * 2); ctx.fill();
+            
+            // 집게 헤드 중앙 LED 램프
+            ctx.fillStyle = gameState === 'IDLE' ? '#00e676' : '#ff1744';
+            ctx.beginPath(); ctx.arc(clawBase.position.x, clawBase.position.y, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+
+            // 4. 폭죽 파티클 & 플로팅 텍스트 렌더링
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx; p.y += p.vy; p.vy += 0.15; p.alpha -= 0.02;
+                if (p.alpha <= 0) { particles.splice(i, 1); continue; }
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, p.size, p.size);
+                ctx.restore();
+            }
+
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y += ft.vy; ft.alpha -= 0.015;
+                if (ft.alpha <= 0) { floatingTexts.splice(i, 1); continue; }
+                ctx.save();
+                ctx.globalAlpha = ft.alpha;
+                ctx.font = "900 20px Pretendard";
+                ctx.textAlign = "center";
+                ctx.lineWidth = 4; ctx.strokeStyle = "#000";
+                ctx.strokeText(ft.text, ft.x, ft.y);
+                ctx.fillStyle = "#ffeb3b";
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            }
         });
 
-        const moveLeft = (e) => { if(e.cancelable) e.preventDefault(); if(gameState === 'IDLE') { isMovingLeft = true; }};
-        const moveRight = (e) => { if(e.cancelable) e.preventDefault(); if(gameState === 'IDLE') { isMovingRight = true; }};
-        const stopMove = (e) => { if(e.cancelable) e.preventDefault(); isMovingLeft = false; isMovingRight = false; };
-        const grabAction = (e) => { if(e.cancelable) e.preventDefault(); if(gameState === 'IDLE') gameState = 'DROPPING'; else if (gameState === 'DROPPING') { gameState = 'GRABBING'; actionTimer = 0; targetAngle = ANGLE_CLOSE; btnDown.disabled = true; playSound('grab'); setReleaseLogic(clawBase.position.x); } };
+        const moveLeft = (e) => { if(e && e.cancelable) e.preventDefault(); if(gameState === 'IDLE') { isMovingLeft = true; btnLeft.classList.add('active-key'); }};
+        const moveRight = (e) => { if(e && e.cancelable) e.preventDefault(); if(gameState === 'IDLE') { isMovingRight = true; btnRight.classList.add('active-key'); }};
+        const stopMove = (e) => { if(e && e.cancelable) e.preventDefault(); isMovingLeft = false; isMovingRight = false; btnLeft.classList.remove('active-key'); btnRight.classList.remove('active-key'); };
+        const grabAction = (e) => { 
+            if(e && e.cancelable) e.preventDefault(); 
+            if(gameState === 'IDLE') { gameState = 'DROPPING'; }
+            else if (gameState === 'DROPPING') { gameState = 'GRABBING'; actionTimer = 0; targetAngle = ANGLE_CLOSE; btnDown.disabled = true; playSound('grab'); setReleaseLogic(clawBase.position.x); } 
+        };
 
         btnLeft.addEventListener('mousedown', moveLeft); btnLeft.addEventListener('touchstart', moveLeft, {passive:false});
         btnRight.addEventListener('mousedown', moveRight); btnRight.addEventListener('touchstart', moveRight, {passive:false});
         btnDown.addEventListener('mousedown', grabAction); btnDown.addEventListener('touchstart', grabAction, {passive:false});
         window.addEventListener('mouseup', stopMove); window.addEventListener('touchend', stopMove, {passive:false});
+
+        // PC 키보드 방향키 및 스페이스바 지원 추가
+        window.addEventListener('keydown', (e) => {
+            if (e.repeat) return;
+            if (e.key === 'ArrowLeft') moveLeft();
+            if (e.key === 'ArrowRight') moveRight();
+            if (e.key === ' ' || e.key === 'ArrowDown' || e.key === 'Enter') {
+                btnDown.classList.add('active-key');
+                grabAction();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') stopMove();
+            if (e.key === ' ' || e.key === 'ArrowDown' || e.key === 'Enter') btnDown.classList.remove('active-key');
+        });
 
         initGame();
     </script>
