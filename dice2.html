@@ -1,0 +1,2086 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>DOPAMINE JENNIE DICE — Royal 3D Physics</title>
+
+  <!-- Fonts: Cinzel (Display/Numbers) & Pretendard (Korean UI) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+
+  <!-- Three.js r128, OrbitControls, Cannon.js 0.6.2 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+
+  <style>
+    :root {
+      --bg-glass: rgba(12, 14, 20, 0.72);
+      --bg-glass-strong: rgba(10, 12, 18, 0.86);
+      --border-hairline: rgba(230, 198, 128, 0.22);
+      --border-gold: rgba(230, 198, 128, 0.65);
+      --gold-light: #f7e4b2;
+      --gold-main: #d8b25c;
+      --gold-deep: #9c7626;
+      --text-main: #f4f1ea;
+      --text-muted: rgba(244, 241, 234, 0.62);
+      --accent-amber: #f59e0b;
+      --accent-crimson: #e11d48;
+      --accent-emerald: #10b981;
+      --font-display: 'Cinzel', serif;
+      --font-ui: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #07080c;
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Full-Screen 3D Canvas */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      cursor: grab;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    /* Red Screen-Edge Vignette Flash on Loss */
+    #loss-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at center, transparent 45%, rgba(225, 29, 72, 0.55) 100%);
+      transition: opacity 0.18s ease-out;
+    }
+    #loss-vignette.active {
+      opacity: 1;
+    }
+
+    /* Glass Panel Utility */
+    .glass-panel {
+      background: var(--bg-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-hairline);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    /* HUD Wrapper */
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px 24px;
+    }
+
+    .hud-interactive {
+      pointer-events: auto;
+    }
+
+    /* ================= TOP HUD ================= */
+    .top-hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+    .brand-emblem {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 12px 20px;
+      border-radius: 14px;
+    }
+
+    .brand-title {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      background: linear-gradient(135deg, #fff5d6 0%, #e4be6a 50%, #b58932 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.15;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      letter-spacing: 0.24em;
+      color: var(--text-muted);
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .top-right-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .stat-card {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 10px 18px;
+      border-radius: 14px;
+    }
+
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      min-width: 56px;
+    }
+
+    .stat-divider {
+      width: 1px;
+      height: 28px;
+      background: var(--border-hairline);
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 500;
+      letter-spacing: 0.04em;
+    }
+
+    .stat-value {
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--gold-light);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), color 0.25s;
+    }
+
+    .stat-value.bump {
+      transform: scale(1.25);
+      color: #ffffff;
+    }
+
+    .icon-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--gold-light);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .icon-btn:hover {
+      border-color: var(--border-gold);
+      background: rgba(216, 178, 92, 0.14);
+      transform: translateY(-1px);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    .icon-btn.muted {
+      color: var(--text-muted);
+    }
+
+    /* ================= LEFT HUD: 10-STEP REWARD LADDER ================= */
+    .ladder-wrapper {
+      position: fixed;
+      left: 24px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .ladder-toggle-btn {
+      pointer-events: auto;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--gold-light);
+      cursor: pointer;
+    }
+
+    .ladder-panel {
+      pointer-events: auto;
+      width: 210px;
+      padding: 14px 12px;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .ladder-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 4px 8px 4px;
+      border-bottom: 1px solid var(--border-hairline);
+      margin-bottom: 2px;
+    }
+
+    .ladder-title {
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--gold-main);
+    }
+
+    .ladder-progress-text {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ladder-list {
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 4px;
+    }
+
+    .ladder-step {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid transparent;
+      transition: all 0.3s ease;
+    }
+
+    .ladder-step .step-num {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 11px;
+      width: 22px;
+      color: rgba(244, 241, 234, 0.4);
+    }
+
+    .ladder-step .step-reward {
+      flex: 1;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .ladder-step .step-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.12);
+      margin-left: 6px;
+      transition: all 0.3s ease;
+    }
+
+    /* Achieved Step */
+    .ladder-step.achieved {
+      background: linear-gradient(90deg, rgba(216, 178, 92, 0.22) 0%, rgba(216, 178, 92, 0.06) 100%);
+      border-color: rgba(216, 178, 92, 0.45);
+      color: var(--gold-light);
+    }
+    .ladder-step.achieved .step-num {
+      color: var(--gold-main);
+    }
+    .ladder-step.achieved .step-reward {
+      font-weight: 700;
+    }
+    .ladder-step.achieved .step-dot {
+      background: var(--gold-light);
+      box-shadow: 0 0 8px var(--gold-main);
+    }
+
+    /* Next Target Step */
+    .ladder-step.next-target {
+      border-color: rgba(247, 228, 178, 0.45);
+      background: rgba(255, 255, 255, 0.05);
+      color: #ffffff;
+      animation: targetPulse 2.2s infinite ease-in-out;
+    }
+    .ladder-step.next-target .step-num {
+      color: var(--gold-light);
+    }
+    .ladder-step.next-target .step-dot {
+      background: var(--gold-main);
+      box-shadow: 0 0 6px var(--gold-main);
+    }
+
+    @keyframes targetPulse {
+      0%, 100% { border-color: rgba(247, 228, 178, 0.25); box-shadow: 0 0 0 rgba(216, 178, 92, 0); }
+      50% { border-color: rgba(247, 228, 178, 0.7); box-shadow: 0 0 12px rgba(216, 178, 92, 0.22); }
+    }
+
+    /* ================= CENTER RESULT BANNER ================= */
+    .center-banner-wrap {
+      position: fixed;
+      top: 96px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: max-content;
+      max-width: 90vw;
+    }
+
+    .result-banner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 12px 28px;
+      border-radius: 16px;
+      background: rgba(10, 12, 18, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-hairline);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      transform: translateY(-10px) scale(0.96);
+      transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .result-banner.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .result-banner.state-win {
+      border-color: rgba(230, 198, 128, 0.7);
+      box-shadow: 0 16px 44px rgba(0, 0, 0, 0.6), 0 0 28px rgba(216, 178, 92, 0.2);
+    }
+
+    .result-banner.state-lose {
+      border-color: rgba(225, 29, 72, 0.55);
+      box-shadow: 0 16px 44px rgba(0, 0, 0, 0.6), 0 0 24px rgba(225, 29, 72, 0.18);
+    }
+
+    .result-badge-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .sum-badge {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      color: var(--gold-light);
+      display: none;
+    }
+    .sum-badge.show {
+      display: inline-block;
+    }
+
+    .result-banner.state-lose .sum-badge {
+      color: #fda4af;
+    }
+
+    .result-text {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-main);
+      text-align: center;
+      letter-spacing: -0.01em;
+    }
+
+    .result-banner.state-win .result-text {
+      color: var(--gold-light);
+    }
+
+    .result-banner.state-lose .result-text {
+      color: #fecdd3;
+    }
+
+    /* ================= BOTTOM CONTROL DECK ================= */
+    .bottom-hud {
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      position: relative;
+      width: 100%;
+    }
+
+    .control-deck {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 12px 18px;
+      border-radius: 20px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .deck-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .deck-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      padding-left: 2px;
+    }
+
+    /* 1-6 Segmented Dice Selector */
+    .dice-segmented {
+      display: flex;
+      background: rgba(0, 0, 0, 0.42);
+      border: 1px solid var(--border-hairline);
+      border-radius: 11px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      width: 34px;
+      height: 36px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-display);
+      font-size: 14px;
+      font-weight: 700;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .seg-btn:hover:not(:disabled) {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .seg-btn.active {
+      background: linear-gradient(135deg, #e5c372 0%, #b5882b 100%);
+      color: #111318;
+      box-shadow: 0 2px 10px rgba(216, 178, 92, 0.35);
+    }
+
+    .seg-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* Casino-Chip Style Odd / Even Toggle */
+    .prediction-toggle {
+      display: flex;
+      background: rgba(0, 0, 0, 0.42);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      padding: 3px;
+      gap: 4px;
+    }
+
+    .chip-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 16px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-ui);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.22s ease;
+    }
+
+    .chip-btn .en-tag {
+      font-family: var(--font-display);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      opacity: 0.7;
+    }
+
+    .chip-btn:hover:not(:disabled) {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .chip-btn.selected {
+      background: linear-gradient(180deg, rgba(230, 198, 128, 0.24) 0%, rgba(180, 136, 43, 0.16) 100%);
+      border-color: var(--border-gold);
+      color: var(--gold-light);
+      box-shadow: inset 0 0 12px rgba(216, 178, 92, 0.2), 0 0 12px rgba(216, 178, 92, 0.18);
+    }
+
+    .chip-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .deck-separator {
+      width: 1px;
+      height: 42px;
+      background: var(--border-hairline);
+    }
+
+    /* Action Buttons Hierarchy */
+    .action-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-secondary {
+      height: 44px;
+      padding: 0 16px;
+      border-radius: 12px;
+      font-family: var(--font-ui);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .btn-shake {
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fbbf24;
+    }
+    .btn-shake:hover:not(:disabled) {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: #fbbf24;
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.25);
+      transform: translateY(-1px);
+    }
+
+    .btn-stop {
+      border: 1px solid rgba(225, 29, 72, 0.45);
+      color: #fb7185;
+    }
+    .btn-stop:hover:not(:disabled) {
+      background: rgba(225, 29, 72, 0.18);
+      border-color: #fb7185;
+      box-shadow: 0 0 18px rgba(225, 29, 72, 0.25);
+      transform: translateY(-1px);
+    }
+
+    /* Primary Throw Button with Gold Sheen */
+    .btn-primary {
+      position: relative;
+      overflow: hidden;
+      height: 48px;
+      padding: 0 34px;
+      border-radius: 13px;
+      border: 1px solid #f7e4b2;
+      background: linear-gradient(135deg, #f3d689 0%, #d4a442 50%, #a9781f 100%);
+      color: #12100b;
+      font-family: var(--font-ui);
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(212, 164, 66, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .btn-primary::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -120%;
+      width: 80%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.48), transparent);
+      transform: skewX(-22deg);
+      transition: left 0.55s ease;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 30px rgba(212, 164, 66, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    }
+
+    .btn-primary:hover:not(:disabled)::after {
+      left: 140%;
+    }
+
+    .btn-primary:active:not(:disabled),
+    .btn-secondary:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .btn-primary:disabled,
+    .btn-secondary:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+      filter: grayscale(0.4);
+      transform: none;
+      box-shadow: none;
+    }
+
+    /* Subtle Bottom-Right Camera Hint */
+    .camera-hint {
+      position: fixed;
+      right: 24px;
+      bottom: 20px;
+      z-index: 10;
+      font-size: 11px;
+      color: rgba(244, 241, 234, 0.42);
+      letter-spacing: 0.04em;
+      pointer-events: none;
+    }
+
+    /* ================= RESPONSIVE ADJUSTMENTS ================= */
+    @media (max-width: 1100px) {
+      .camera-hint {
+        display: none;
+      }
+    }
+
+    @media (max-width: 900px) {
+      .hud-layer {
+        padding: 14px 16px;
+      }
+      .brand-title {
+        font-size: 16px;
+      }
+      .brand-sub {
+        font-size: 9px;
+      }
+      .ladder-wrapper {
+        left: 16px;
+        top: 84px;
+        transform: none;
+      }
+      .ladder-toggle-btn {
+        display: inline-flex;
+      }
+      .ladder-panel.collapsed {
+        opacity: 0;
+        transform: translateX(-16px);
+        pointer-events: none;
+        display: none;
+      }
+      .center-banner-wrap {
+        top: 82px;
+      }
+      .deck-separator {
+        display: none;
+      }
+      .control-deck {
+        gap: 10px;
+        padding: 10px 14px;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .top-hud {
+        flex-wrap: wrap;
+      }
+      .brand-emblem {
+        padding: 8px 14px;
+      }
+      .stat-card {
+        padding: 8px 12px;
+        gap: 12px;
+      }
+      .stat-value {
+        font-size: 20px;
+      }
+      .seg-btn {
+        width: 30px;
+        height: 32px;
+        font-size: 13px;
+      }
+      .chip-btn {
+        height: 32px;
+        padding: 0 12px;
+        font-size: 13px;
+      }
+      .btn-primary {
+        height: 44px;
+        padding: 0 24px;
+        font-size: 15px;
+      }
+      .btn-secondary {
+        height: 40px;
+        padding: 0 12px;
+        font-size: 13px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Full-Screen 3D WebGL Canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- Loss Screen-Edge Vignette Flash -->
+  <div id="loss-vignette"></div>
+
+  <!-- Left HUD: 10-Step Reward Ladder -->
+  <aside class="ladder-wrapper">
+    <button class="glass-panel ladder-toggle-btn" id="ladderToggleBtn" onclick="toggleLadder()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+      보상 트랙
+    </button>
+    <div class="glass-panel ladder-panel collapsed" id="ladderPanel">
+      <div class="ladder-header">
+        <span class="ladder-title">REWARD LADDER</span>
+        <span class="ladder-progress-text" id="ladderProgress">0 / 10</span>
+      </div>
+      <div class="ladder-list" id="ladderList">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+  </aside>
+
+  <!-- Center Result Banner -->
+  <div class="center-banner-wrap">
+    <div class="result-banner visible" id="resultBanner">
+      <div class="result-badge-row">
+        <span class="sum-badge" id="sumBadge"></span>
+      </div>
+      <div class="result-text" id="resultMsg">제니의 도파민 주사위, 홀짝 맞추기</div>
+    </div>
+  </div>
+
+  <!-- Main HUD Overlay -->
+  <div class="hud-layer">
+    <!-- Top HUD -->
+    <header class="top-hud">
+      <div class="glass-panel brand-emblem hud-interactive">
+        <div class="brand-title">DOPAMINE JENNIE DICE</div>
+        <div class="brand-sub">ROYAL ODD · EVEN</div>
+      </div>
+
+      <div class="top-right-group hud-interactive">
+        <div class="glass-panel stat-card">
+          <div class="stat-item">
+            <span class="stat-label">연승</span>
+            <span class="stat-value" id="currentStreak">0</span>
+          </div>
+          <div class="stat-divider"></div>
+          <div class="stat-item">
+            <span class="stat-label">최고 기록</span>
+            <span class="stat-value" id="bestStreak">0</span>
+          </div>
+        </div>
+
+        <button class="glass-panel icon-btn" id="muteBtn" onclick="toggleMute()" title="사운드 켜기/끄기">
+          <!-- Sound On SVG -->
+          <svg id="iconSoundOn" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <!-- Sound Off SVG -->
+          <svg id="iconSoundOff" style="display:none;" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+
+        <button class="glass-panel icon-btn" id="resetCamBtn" onclick="resetCamera()" title="카메라 시점 초기화">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Bottom Control Deck -->
+    <footer class="bottom-hud">
+      <div class="glass-panel control-deck hud-interactive">
+        <!-- Dice Count 1-6 -->
+        <div class="deck-group">
+          <span class="deck-label">주사위 개수</span>
+          <div class="dice-segmented" id="diceSegmented">
+            <button class="seg-btn" data-count="1" onclick="selectDiceCount(1)">1</button>
+            <button class="seg-btn active" data-count="2" onclick="selectDiceCount(2)">2</button>
+            <button class="seg-btn" data-count="3" onclick="selectDiceCount(3)">3</button>
+            <button class="seg-btn" data-count="4" onclick="selectDiceCount(4)">4</button>
+            <button class="seg-btn" data-count="5" onclick="selectDiceCount(5)">5</button>
+            <button class="seg-btn" data-count="6" onclick="selectDiceCount(6)">6</button>
+          </div>
+        </div>
+
+        <div class="deck-separator"></div>
+
+        <!-- Odd / Even Toggle -->
+        <div class="deck-group">
+          <span class="deck-label">예측 선택</span>
+          <div class="prediction-toggle">
+            <button class="chip-btn selected" id="btnOdd" onclick="selectPrediction('odd')">
+              홀 <span class="en-tag">ODD</span>
+            </button>
+            <button class="chip-btn" id="btnEven" onclick="selectPrediction('even')">
+              짝 <span class="en-tag">EVEN</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="deck-separator"></div>
+
+        <!-- Actions -->
+        <div class="action-group">
+          <button class="btn-secondary btn-shake" id="shakeBtn" onclick="shakeTray()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2"/><path d="M20 12h2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/><circle cx="12" cy="12" r="4"/></svg>
+            흔들기
+          </button>
+
+          <button class="btn-primary" id="rollBtn" onclick="throwDice()">던지기</button>
+
+          <button class="btn-secondary btn-stop" id="stopBtn" onclick="stopGame()">
+            그만
+          </button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Subtle Camera Hint -->
+  <div class="camera-hint">마우스 드래그 360° 회전 · 스크롤 줌</div>
+
+  <script>
+    /* =========================================================================
+     * 1. GAME STATE & EXACT KOREAN COPY
+     * ========================================================================= */
+    let currentPrediction = 'odd';
+    let selectedDiceCount = 2;
+    let currentStreak = 0;
+    let bestStreak = 0;
+    let isRolling = false;
+    let isMuted = false;
+    let checkInterval = null;
+    let rollSafetyTimeout = null;
+
+    const winMessages = [
+      "첫 승 달성! 역팬 10!",
+      "2연승 성공! 랜덤 시댄, 계속 가볼까요?",
+      "3연승 달성! 한장 방셀, 여기서 멈출건가요?",
+      "4연승 성공! 역팬 50! 이걸로 만족 못해",
+      "5연승 달성! 역팬 200! 더 할거야?",
+      "6연승 성공! 정성 방셀! 쫄? 멈출까요?",
+      "7연승 달성! 움짤 방셀! 더는 못하겠지?",
+      "8연승 성공! 역팬 500! 멈출 수 없다",
+      "9연승 달성! 카톡 확보! 커데를 참아?",
+      "10연승 우리 커피 한잔 해요><"
+    ];
+
+    const ladderRewards = [
+      "역팬 10",
+      "랜덤 시댄",
+      "한장 방셀",
+      "역팬 50",
+      "역팬 200",
+      "정성 방셀",
+      "움짤 방셀",
+      "역팬 500",
+      "카톡 확보",
+      "커피 한잔"
+    ];
+
+    /* =========================================================================
+     * 2. LAYERED WEB AUDIO API SOUND DESIGN
+     * ========================================================================= */
+    let audioCtx = null;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContext();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function toggleMute() {
+      isMuted = !isMuted;
+      document.getElementById('iconSoundOn').style.display = isMuted ? 'none' : 'block';
+      document.getElementById('iconSoundOff').style.display = isMuted ? 'block' : 'none';
+      document.getElementById('muteBtn').classList.toggle('muted', isMuted);
+      if (!isMuted) {
+        initAudio();
+        playUIClick();
+      }
+    }
+
+    function playUIClick() {
+      if (isMuted) return;
+      initAudio();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(720, now);
+      osc.frequency.exponentialRampToValueAtTime(320, now + 0.035);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.04);
+    }
+
+    // Layered impact: Low-pass wooden/felt thud + crisp high-frequency clack
+    function playHitSound(impactVelocity) {
+      if (isMuted || !audioCtx) return;
+      const intensity = Math.min(Math.max((impactVelocity - 0.8) / 18, 0), 1.0);
+      if (intensity < 0.04) return;
+
+      const now = audioCtx.currentTime;
+
+      // Layer 1: Short low-pass filtered noise thud (felt/wood body)
+      const bufSize = Math.floor(audioCtx.sampleRate * 0.055);
+      const noiseBuf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.25));
+      }
+      const noiseSrc = audioCtx.createBufferSource();
+      noiseSrc.buffer = noiseBuf;
+
+      const lpFilter = audioCtx.createBiquadFilter();
+      lpFilter.type = 'lowpass';
+      lpFilter.frequency.setValueAtTime(280 + intensity * 340, now);
+
+      const thudGain = audioCtx.createGain();
+      thudGain.gain.setValueAtTime(intensity * 0.55, now);
+      thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+      noiseSrc.connect(lpFilter);
+      lpFilter.connect(thudGain);
+      thudGain.connect(audioCtx.destination);
+      noiseSrc.start(now);
+
+      // Layer 2: Crisp high-frequency clack (dice resin/gold edge)
+      const osc = audioCtx.createOscillator();
+      const clackGain = audioCtx.createGain();
+      const baseFreq = 950 + Math.random() * 550;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.025);
+
+      clackGain.gain.setValueAtTime(intensity * 0.28, now);
+      clackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+
+      osc.connect(clackGain);
+      clackGain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.03);
+    }
+
+    // Subtle rolling friction on felt
+    function playRollSound(speed) {
+      if (isMuted || !audioCtx || speed < 1.0) return;
+      const now = audioCtx.currentTime;
+      const bufSize = Math.floor(audioCtx.sampleRate * 0.025);
+      const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+      const out = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) out[i] = Math.random() * 2 - 1;
+
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(360 + Math.random() * 220, now);
+      filter.Q.value = 1.2;
+
+      const gain = audioCtx.createGain();
+      const vol = Math.min(speed / 30, 0.12);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start(now);
+    }
+
+    // Tray shake rumble + dice rattle
+    function playShakeSound() {
+      if (isMuted) return;
+      initAudio();
+      const now = audioCtx.currentTime;
+
+      // Deep wooden tray rumble
+      const bufSize = Math.floor(audioCtx.sampleRate * 0.28);
+      const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufSize) * Math.PI);
+      }
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(190, now);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.45, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start(now);
+
+      // Quick rattle clicks
+      for (let i = 0; i < 4; i++) {
+        setTimeout(() => playHitSound(6 + Math.random() * 6), i * 45);
+      }
+    }
+
+    // Ascending harmonic arpeggio chime on win (pitch scales with streak)
+    function playWinSound(streak) {
+      if (isMuted) return;
+      initAudio();
+      const now = audioCtx.currentTime;
+      const semitoneShift = Math.min(streak - 1, 9);
+      const pitchMult = Math.pow(2, semitoneShift / 12);
+      const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
+
+      notes.forEach((freq, idx) => {
+        const startTime = now + idx * 0.065;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq * pitchMult, startTime);
+
+        gain.gain.setValueAtTime(0.001, startTime);
+        gain.gain.linearRampToValueAtTime(0.16, startTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.45);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(startTime);
+        osc.stop(startTime + 0.48);
+      });
+    }
+
+    // Low muted thud on loss
+    function playLossSound() {
+      if (isMuted) return;
+      initAudio();
+      const now = audioCtx.currentTime;
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(145, now);
+      osc.frequency.exponentialRampToValueAtTime(52, now + 0.32);
+
+      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.36);
+    }
+
+    /* =========================================================================
+     * 3. THREE.JS & CANNON.JS SCENE SETUP
+     * ========================================================================= */
+    let scene, camera, renderer, world, controls;
+    let diceMeshes = [], diceBodies = [];
+    let diceMaterialsCache = null;
+    let roundedDiceGeo = null;
+    let physicsMaterial = null;
+    let trayGroup;
+    let shakeIntensity = 0;
+
+    // 3D Win Particles
+    let particleSystem = null;
+    let particleVelocities = [];
+    let particleLife = 0;
+
+    const diceSize = 1.25;
+    const defaultCamPos = new THREE.Vector3(0, 17.5, 15.5);
+
+    /**
+     * Procedural Rounded-Box Geometry helper for Three.js r128.
+     * Preserves the exact 6 material groups and UVs of BoxGeometry while
+     * beveling all edges and corners for realistic specular highlights.
+     */
+    function createRoundedBoxGeometry(size, radius, segments) {
+      const geo = new THREE.BoxGeometry(size, size, size, segments, segments, segments);
+      const pos = geo.attributes.position;
+      const half = size / 2;
+      const inner = half - radius;
+      const v = new THREE.Vector3();
+      const clamped = new THREE.Vector3();
+      const normal = new THREE.Vector3();
+
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        clamped.set(
+          Math.max(-inner, Math.min(inner, v.x)),
+          Math.max(-inner, Math.min(inner, v.y)),
+          Math.max(-inner, Math.min(inner, v.z))
+        );
+        normal.subVectors(v, clamped);
+        if (normal.lengthSq() > 0.000001) {
+          normal.normalize();
+          v.copy(clamped).addScaledVector(normal, radius);
+          pos.setXYZ(i, v.x, v.y, v.z);
+        }
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    /**
+     * Procedural Studio Environment Map using PMREMGenerator
+     * Provides realistic reflections on gold dice and brass tray corners.
+     */
+    function createStudioEnvironment(renderer) {
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      pmremGenerator.compileEquirectangularShader();
+
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x0b0d14);
+
+      // Overhead warm softbox
+      const topPanel = new THREE.Mesh(
+        new THREE.PlaneGeometry(18, 18),
+        new THREE.MeshBasicMaterial({ color: 0xfff3d6, side: THREE.DoubleSide })
+      );
+      topPanel.position.set(0, 10, 0);
+      topPanel.rotation.x = Math.PI / 2;
+      envScene.add(topPanel);
+
+      // Cool rim panel (left-back)
+      const leftPanel = new THREE.Mesh(
+        new THREE.PlaneGeometry(14, 8),
+        new THREE.MeshBasicMaterial({ color: 0x8bb8ff, side: THREE.DoubleSide })
+      );
+      leftPanel.position.set(-12, 4, -8);
+      leftPanel.lookAt(0, 0, 0);
+      envScene.add(leftPanel);
+
+      // Warm accent panel (right-front)
+      const rightPanel = new THREE.Mesh(
+        new THREE.PlaneGeometry(12, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffd28a, side: THREE.DoubleSide })
+      );
+      rightPanel.position.set(12, 5, 6);
+      rightPanel.lookAt(0, 0, 0);
+      envScene.add(rightPanel);
+
+      const envRT = pmremGenerator.fromScene(envScene, 0.04);
+      pmremGenerator.dispose();
+      return envRT.texture;
+    }
+
+    /**
+     * High-Res 512x512 Procedural Emerald Felt Texture
+     * Includes fine fabric grain, radial vignette, gold ornamental frame, and center emblem.
+     */
+    function createFeltTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 768;
+      const ctx = canvas.getContext('2d');
+
+      // Base emerald gradient
+      const radGrad = ctx.createRadialGradient(512, 384, 60, 512, 384, 620);
+      radGrad.addColorStop(0, '#145937');
+      radGrad.addColorStop(0.65, '#0c3b24');
+      radGrad.addColorStop(1, '#062013');
+      ctx.fillStyle = radGrad;
+      ctx.fillRect(0, 0, 1024, 768);
+
+      // Fine fabric grain noise
+      const imgData = ctx.getImageData(0, 0, 1024, 768);
+      const data = imgData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const grain = (Math.random() - 0.5) * 14;
+        data[i] = Math.max(0, Math.min(255, data[i] + grain));
+        data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + grain));
+        data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + grain));
+      }
+      ctx.putImageData(imgData, 0, 0);
+
+      // Subtle gold ornamental inner frame
+      ctx.strokeStyle = 'rgba(224, 190, 110, 0.28)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(46, 46, 932, 676);
+
+      ctx.strokeStyle = 'rgba(224, 190, 110, 0.14)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(58, 58, 908, 652);
+
+      // Subtle center diamond & JENNIE emblem
+      ctx.save();
+      ctx.translate(512, 384);
+      ctx.strokeStyle = 'rgba(224, 190, 110, 0.16)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -110);
+      ctx.lineTo(140, 0);
+      ctx.lineTo(0, 110);
+      ctx.lineTo(-140, 0);
+      ctx.closePath();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 74, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(224, 190, 110, 0.16)';
+      ctx.font = '700 42px Cinzel, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('JENNIE', 0, -4);
+
+      ctx.font = '600 13px Cinzel, serif';
+      ctx.fillText('ROYAL DICE CLUB', 0, 28);
+      ctx.restore();
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    /**
+     * Procedural Walnut Wood Grain Texture for Tray Rails
+     */
+    function createWalnutTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#3b2214';
+      ctx.fillRect(0, 0, 512, 512);
+
+      for (let i = 0; i < 160; i++) {
+        const y = Math.random() * 512;
+        const h = 1 + Math.random() * 6;
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(24, 12, 6, 0.25)' : 'rgba(92, 54, 30, 0.18)';
+        ctx.fillRect(0, y, 512, h);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    /**
+     * High-Res 512x512 Procedural Dice Textures + Matching Bump Maps
+     * Luxurious brushed champagne-gold/ivory-gold with recessed pips & ruby-red pip for face 1.
+     */
+    function createDiceMaterials() {
+      const faceMap = [
+        { num: 3 }, // +X Right
+        { num: 4 }, // -X Left
+        { num: 5 }, // +Y Top
+        { num: 2 }, // -Y Bottom
+        { num: 1 }, // +Z Front
+        { num: 6 }  // -Z Back
+      ];
+
+      const size = 512;
+      const c = size / 2;
+      const lo = size * 0.26;
+      const hi = size * 0.74;
+
+      const getPipCoords = (num) => {
+        if (num === 1) return [[c, c]];
+        if (num === 2) return [[lo, lo], [hi, hi]];
+        if (num === 3) return [[lo, lo], [c, c], [hi, hi]];
+        if (num === 4) return [[lo, lo], [hi, lo], [lo, hi], [hi, hi]];
+        if (num === 5) return [[lo, lo], [hi, lo], [c, c], [lo, hi], [hi, hi]];
+        return [[lo, lo], [hi, lo], [lo, c], [hi, c], [lo, hi], [hi, hi]];
+      };
+
+      return faceMap.map(face => {
+        // 1. Albedo Canvas
+        const colorCanvas = document.createElement('canvas');
+        colorCanvas.width = size;
+        colorCanvas.height = size;
+        const ctx = colorCanvas.getContext('2d');
+
+        // Champagne-gold / ivory-gold metallic base
+        const grad = ctx.createLinearGradient(0, 0, size, size);
+        grad.addColorStop(0, '#fcf3dc');
+        grad.addColorStop(0.35, '#e8ca82');
+        grad.addColorStop(0.75, '#c79e47');
+        grad.addColorStop(1, '#9f7625');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+
+        // Subtle brushed metal micro-lines
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+        ctx.lineWidth = 1;
+        for (let y = 0; y < size; y += 3) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(size, y);
+          ctx.stroke();
+        }
+
+        // Subtle inner bevel frame
+        ctx.strokeStyle = 'rgba(255, 248, 225, 0.45)';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(20, 20, size - 40, size - 40);
+
+        // 2. Bump Map Canvas (light = raised, dark = recessed pip)
+        const bumpCanvas = document.createElement('canvas');
+        bumpCanvas.width = size;
+        bumpCanvas.height = size;
+        const bctx = bumpCanvas.getContext('2d');
+        bctx.fillStyle = '#e8e8e8';
+        bctx.fillRect(0, 0, size, size);
+
+        const coords = getPipCoords(face.num);
+        const pipRadius = face.num === 1 ? 56 : 42;
+
+        coords.forEach(([px, py]) => {
+          // Recessed shadow ring on color map
+          const ringGrad = ctx.createRadialGradient(px, py, pipRadius * 0.7, px, py, pipRadius * 1.15);
+          ringGrad.addColorStop(0, 'rgba(0,0,0,0.5)');
+          ringGrad.addColorStop(1, 'rgba(255,245,215,0.0)');
+          ctx.fillStyle = ringGrad;
+          ctx.beginPath();
+          ctx.arc(px, py, pipRadius * 1.15, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Pip fill (Ruby-red for face 1, deep obsidian for 2-6)
+          const pipGrad = ctx.createRadialGradient(px - pipRadius * 0.25, py - pipRadius * 0.25, 4, px, py, pipRadius);
+          if (face.num === 1) {
+            pipGrad.addColorStop(0, '#c81e3a');
+            pipGrad.addColorStop(0.65, '#8c0d23');
+            pipGrad.addColorStop(1, '#4a0411');
+          } else {
+            pipGrad.addColorStop(0, '#2a2a30');
+            pipGrad.addColorStop(0.7, '#111115');
+            pipGrad.addColorStop(1, '#050507');
+          }
+          ctx.fillStyle = pipGrad;
+          ctx.beginPath();
+          ctx.arc(px, py, pipRadius, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Bump map concave pit
+          const bumpGrad = bctx.createRadialGradient(px, py, pipRadius * 0.2, px, py, pipRadius * 1.08);
+          bumpGrad.addColorStop(0, '#101010');
+          bumpGrad.addColorStop(0.75, '#404040');
+          bumpGrad.addColorStop(1, '#e8e8e8');
+          bctx.fillStyle = bumpGrad;
+          bctx.beginPath();
+          bctx.arc(px, py, pipRadius * 1.08, 0, Math.PI * 2);
+          bctx.fill();
+        });
+
+        const colorTex = new THREE.CanvasTexture(colorCanvas);
+        colorTex.encoding = THREE.sRGBEncoding;
+        colorTex.anisotropy = 8;
+
+        const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+
+        return new THREE.MeshStandardMaterial({
+          map: colorTex,
+          bumpMap: bumpTex,
+          bumpScale: 0.045,
+          roughness: 0.22,
+          metalness: 0.58
+        });
+      });
+    }
+
+    function init3D() {
+      const container = document.getElementById('canvas-container');
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x07080c);
+      scene.fog = new THREE.FogExp2(0x07080c, 0.014);
+
+      camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 150);
+      camera.position.copy(defaultCamPos);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.appendChild(renderer.domElement);
+
+      // Procedural Studio Reflection Environment
+      scene.environment = createStudioEnvironment(renderer);
+
+      // OrbitControls
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.enablePan = false;
+      controls.minPolarAngle = 0.1;
+      controls.maxPolarAngle = Math.PI / 2 - 0.06;
+      controls.minDistance = 10;
+      controls.maxDistance = 38;
+      controls.target.set(0, 0, 0);
+
+      // Studio Lighting
+      const ambientLight = new THREE.AmbientLight(0xdce4f5, 0.25);
+      scene.add(ambientLight);
+
+      // Warm overhead casino table lamp SpotLight
+      const spotLight = new THREE.SpotLight(0xfff1d6, 2.2, 60, Math.PI / 4, 0.45, 1.1);
+      spotLight.position.set(2, 26, 4);
+      spotLight.castShadow = true;
+      spotLight.shadow.mapSize.width = 2048;
+      spotLight.shadow.mapSize.height = 2048;
+      spotLight.shadow.bias = -0.0005;
+      spotLight.shadow.camera.near = 10;
+      spotLight.shadow.camera.far = 45;
+      scene.add(spotLight);
+
+      // Subtle cool rim light
+      const rimLight = new THREE.DirectionalLight(0x88b4ff, 0.65);
+      rimLight.position.set(-14, 12, -14);
+      scene.add(rimLight);
+
+      // Cannon.js Physics World
+      world = new CANNON.World();
+      world.gravity.set(0, -24, 0); // Snappier, weightier dice gravity
+      world.broadphase = new CANNON.NaiveBroadphase();
+      world.solver.iterations = 12;
+
+      physicsMaterial = new CANNON.Material('physics');
+      const contactMat = new CANNON.ContactMaterial(physicsMaterial, physicsMaterial, {
+        friction: 0.28,
+        restitution: 0.34
+      });
+      world.addContactMaterial(contactMat);
+
+      // Pre-build reusable rounded dice geometry & materials
+      roundedDiceGeo = createRoundedBoxGeometry(diceSize, 0.16, 6);
+      diceMaterialsCache = createDiceMaterials();
+
+      createStudioTableAndTray();
+      initWinParticles();
+      renderRewardLadder();
+      spawnInitialDice();
+
+      window.addEventListener('resize', onWindowResize);
+      animate();
+    }
+
+    function createStudioTableAndTray() {
+      // Dark studio surface plane underneath the tray
+      const tableGeo = new THREE.PlaneGeometry(140, 140);
+      const tableMat = new THREE.MeshStandardMaterial({
+        color: 0x0a0c12,
+        roughness: 0.82,
+        metalness: 0.15
+      });
+      const tableMesh = new THREE.Mesh(tableGeo, tableMat);
+      tableMesh.rotation.x = -Math.PI / 2;
+      tableMesh.position.y = -0.25;
+      tableMesh.receiveShadow = true;
+      scene.add(tableMesh);
+
+      trayGroup = new THREE.Group();
+      scene.add(trayGroup);
+
+      const trayWidth = 18;
+      const trayDepth = 13.5;
+      const visualWallHeight = 1.35;
+      const physicsWallHeight = 16;
+      const wallThickness = 0.9;
+
+      // Felt Floor
+      const feltTex = createFeltTexture();
+      const floorGeo = new THREE.PlaneGeometry(trayWidth, trayDepth);
+      const floorMat = new THREE.MeshStandardMaterial({
+        map: feltTex,
+        roughness: 0.88,
+        metalness: 0.04
+      });
+      const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+      floorMesh.rotation.x = -Math.PI / 2;
+      floorMesh.receiveShadow = true;
+      trayGroup.add(floorMesh);
+
+      // Physics Floor
+      const floorBody = new CANNON.Body({ mass: 0, material: physicsMaterial });
+      floorBody.addShape(new CANNON.Plane());
+      floorBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+      world.addBody(floorBody);
+
+      // Walnut Wood Rails + Inner Gold Trim + Brass Corner Caps
+      const walnutTex = createWalnutTexture();
+      const woodMat = new THREE.MeshStandardMaterial({
+        map: walnutTex,
+        roughness: 0.36,
+        metalness: 0.12
+      });
+      const brassMat = new THREE.MeshStandardMaterial({
+        color: 0xd9b35f,
+        roughness: 0.24,
+        metalness: 0.85
+      });
+
+      const halfW = trayWidth / 2;
+      const halfD = trayDepth / 2;
+
+      const walls = [
+        { w: trayWidth + wallThickness, d: wallThickness, x: 0, z: -halfD - wallThickness / 2, isHoriz: true },
+        { w: trayWidth + wallThickness, d: wallThickness, x: 0, z: halfD + wallThickness / 2, isHoriz: true },
+        { w: wallThickness, d: trayDepth + wallThickness, x: -halfW - wallThickness / 2, z: 0, isHoriz: false },
+        { w: wallThickness, d: trayDepth + wallThickness, x: halfW + wallThickness / 2, z: 0, isHoriz: false }
+      ];
+
+      walls.forEach(w => {
+        // Visual Walnut Rail
+        const railGeo = new THREE.BoxGeometry(w.w, visualWallHeight, w.d);
+        const railMesh = new THREE.Mesh(railGeo, woodMat);
+        railMesh.position.set(w.x, visualWallHeight / 2 - 0.1, w.z);
+        railMesh.castShadow = true;
+        railMesh.receiveShadow = true;
+        trayGroup.add(railMesh);
+
+        // Inner Gold Trim Strip
+        const trimGeo = w.isHoriz
+          ? new THREE.BoxGeometry(trayWidth, 0.1, 0.08)
+          : new THREE.BoxGeometry(0.08, 0.1, trayDepth);
+        const trimMesh = new THREE.Mesh(trimGeo, brassMat);
+        const trimX = w.isHoriz ? 0 : (w.x > 0 ? halfW : -halfW);
+        const trimZ = w.isHoriz ? (w.z > 0 ? halfD : -halfD) : 0;
+        trimMesh.position.set(trimX, visualWallHeight - 0.12, trimZ);
+        trayGroup.add(trimMesh);
+
+        // High Invisible Physics Wall (prevents dice from escaping)
+        const wallBody = new CANNON.Body({ mass: 0, material: physicsMaterial });
+        wallBody.addShape(new CANNON.Box(new CANNON.Vec3(w.w / 2, physicsWallHeight / 2, w.d / 2)));
+        wallBody.position.set(w.x, physicsWallHeight / 2, w.z);
+        world.addBody(wallBody);
+      });
+
+      // 4 Metallic Brass Corner Caps
+      const cornerCoords = [
+        [-halfW - wallThickness / 2, -halfD - wallThickness / 2],
+        [halfW + wallThickness / 2, -halfD - wallThickness / 2],
+        [-halfW - wallThickness / 2, halfD + wallThickness / 2],
+        [halfW + wallThickness / 2, halfD + wallThickness / 2]
+      ];
+      const capGeo = new THREE.BoxGeometry(wallThickness + 0.14, visualWallHeight + 0.08, wallThickness + 0.14);
+      cornerCoords.forEach(([cx, cz]) => {
+        const cap = new THREE.Mesh(capGeo, brassMat);
+        cap.position.set(cx, visualWallHeight / 2 - 0.08, cz);
+        cap.castShadow = true;
+        cap.receiveShadow = true;
+        trayGroup.add(cap);
+      });
+    }
+
+    /* =========================================================================
+     * 4. 3D GOLDEN WIN PARTICLES
+     * ========================================================================= */
+    function initWinParticles() {
+      const count = 90;
+      const geo = new THREE.BufferGeometry();
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count * 3; i++) positions[i] = 0;
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+      // Soft circular glow sprite
+      const spriteCanvas = document.createElement('canvas');
+      spriteCanvas.width = 64;
+      spriteCanvas.height = 64;
+      const sctx = spriteCanvas.getContext('2d');
+      const g = sctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      g.addColorStop(0, 'rgba(255, 245, 200, 1)');
+      g.addColorStop(0.4, 'rgba(232, 188, 86, 0.85)');
+      g.addColorStop(1, 'rgba(232, 188, 86, 0)');
+      sctx.fillStyle = g;
+      sctx.fillRect(0, 0, 64, 64);
+
+      const spriteTex = new THREE.CanvasTexture(spriteCanvas);
+      const mat = new THREE.PointsMaterial({
+        size: 0.55,
+        map: spriteTex,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+
+      particleSystem = new THREE.Points(geo, mat);
+      scene.add(particleSystem);
+    }
+
+    function spawnWinParticles() {
+      const posAttr = particleSystem.geometry.attributes.position;
+      particleVelocities = [];
+      for (let i = 0; i < posAttr.count; i++) {
+        const px = (Math.random() - 0.5) * 10;
+        const py = 0.5 + Math.random() * 1.5;
+        const pz = (Math.random() - 0.5) * 7;
+        posAttr.setXYZ(i, px, py, pz);
+        particleVelocities.push({
+          vx: (Math.random() - 0.5) * 0.08,
+          vy: 0.06 + Math.random() * 0.14,
+          vz: (Math.random() - 0.5) * 0.08
+        });
+      }
+      posAttr.needsUpdate = true;
+      particleLife = 1.0;
+      particleSystem.material.opacity = 1.0;
+    }
+
+    /* =========================================================================
+     * 5. DICE SPAWNING, THROWING, SHAKING & EVALUATION
+     * ========================================================================= */
+    function clearDice() {
+      diceMeshes.forEach(mesh => scene.remove(mesh));
+      diceBodies.forEach(body => world.remove(body));
+      diceMeshes = [];
+      diceBodies = [];
+    }
+
+    // Spawn neat initial dice on the tray so the scene looks alive immediately
+    function spawnInitialDice() {
+      clearDice();
+      const spacing = 2.1;
+      const startOffset = -((selectedDiceCount - 1) * spacing) / 2;
+
+      for (let i = 0; i < selectedDiceCount; i++) {
+        const mesh = new THREE.Mesh(roundedDiceGeo, diceMaterialsCache);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+        diceMeshes.push(mesh);
+
+        const body = new CANNON.Body({ mass: 2.2, material: physicsMaterial });
+        body.addShape(new CANNON.Box(new CANNON.Vec3(diceSize / 2, diceSize / 2, diceSize / 2)));
+        body.position.set(startOffset + i * spacing, diceSize / 2 + 0.02, 0);
+        // Neat slight yaw rotation
+        body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), (Math.random() - 0.5) * 0.45);
+        body.addEventListener('collide', (e) => {
+          playHitSound(e.contact.getImpactVelocityAlongNormal());
+        });
+
+        world.addBody(body);
+        diceBodies.push(body);
+      }
+    }
+
+    function throwDice() {
+      if (isRolling) return;
+      initAudio();
+      playUIClick();
+
+      isRolling = true;
+      setInputsDisabled(true);
+      showBanner("", "홀짝홀짝홀짝홀짝!", "neutral");
+
+      clearDice();
+
+      for (let i = 0; i < selectedDiceCount; i++) {
+        const mesh = new THREE.Mesh(roundedDiceGeo, diceMaterialsCache);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+        diceMeshes.push(mesh);
+
+        const body = new CANNON.Body({ mass: 2.2, material: physicsMaterial });
+        body.addShape(new CANNON.Box(new CANNON.Vec3(diceSize / 2, diceSize / 2, diceSize / 2)));
+
+        const startX = (Math.random() - 0.5) * 5.5;
+        const startY = 5.5 + i * 1.45;
+        const startZ = 4.8;
+        body.position.set(startX, startY, startZ);
+
+        body.velocity.set(
+          (Math.random() - 0.5) * 12,
+          -12 - Math.random() * 6,
+          -15 - Math.random() * 7
+        );
+
+        body.angularVelocity.set(
+          Math.random() * 34 - 17,
+          Math.random() * 34 - 17,
+          Math.random() * 34 - 17
+        );
+
+        body.addEventListener('collide', (e) => {
+          playHitSound(e.contact.getImpactVelocityAlongNormal());
+        });
+
+        world.addBody(body);
+        diceBodies.push(body);
+      }
+
+      monitorDiceStop();
+    }
+
+    function shakeTray() {
+      if (isRolling || diceBodies.length === 0) return;
+      initAudio();
+      playShakeSound();
+
+      isRolling = true;
+      setInputsDisabled(true);
+      showBanner("", "흔들어흔들어", "neutral");
+
+      shakeIntensity = 1.0;
+
+      diceBodies.forEach(body => {
+        body.wakeUp();
+        const impulseX = (Math.random() - 0.5) * 20;
+        const impulseY = 14 + Math.random() * 7;
+        const impulseZ = (Math.random() - 0.5) * 20;
+
+        body.applyImpulse(new CANNON.Vec3(impulseX, impulseY, impulseZ), body.position);
+        body.angularVelocity.set(
+          Math.random() * 32 - 16,
+          Math.random() * 32 - 16,
+          Math.random() * 32 - 16
+        );
+      });
+
+      monitorDiceStop();
+    }
+
+    function monitorDiceStop() {
+      if (checkInterval) clearInterval(checkInterval);
+      if (rollSafetyTimeout) clearTimeout(rollSafetyTimeout);
+
+      let stableFrames = 0;
+
+      // Safety fallback in case a die balances oddly
+      rollSafetyTimeout = setTimeout(() => {
+        if (isRolling) {
+          clearInterval(checkInterval);
+          evaluateResult();
+        }
+      }, 6500);
+
+      checkInterval = setInterval(() => {
+        let allStopped = true;
+
+        diceBodies.forEach(body => {
+          const speed = body.velocity.norm();
+          const angSpeed = body.angularVelocity.norm();
+          if (speed > 0.14 || angSpeed > 0.14) {
+            allStopped = false;
+            if (body.position.y < diceSize * 1.1 && speed > 1.4) {
+              playRollSound(speed);
+            }
+          }
+        });
+
+        if (allStopped) {
+          stableFrames++;
+          if (stableFrames >= 2) {
+            clearInterval(checkInterval);
+            clearTimeout(rollSafetyTimeout);
+            evaluateResult();
+          }
+        } else {
+          stableFrames = 0;
+        }
+      }, 100);
+    }
+
+    function getDiceValue(mesh) {
+      const faceVectors = [
+        { vec: new THREE.Vector3(1, 0, 0), val: 3 },
+        { vec: new THREE.Vector3(-1, 0, 0), val: 4 },
+        { vec: new THREE.Vector3(0, 1, 0), val: 5 },
+        { vec: new THREE.Vector3(0, -1, 0), val: 2 },
+        { vec: new THREE.Vector3(0, 0, 1), val: 1 },
+        { vec: new THREE.Vector3(0, 0, -1), val: 6 }
+      ];
+
+      let maxDot = -Infinity;
+      let topVal = 1;
+      const upVector = new THREE.Vector3(0, 1, 0);
+
+      faceVectors.forEach(face => {
+        const worldFaceVec = face.vec.clone().applyQuaternion(mesh.quaternion);
+        const dot = worldFaceVec.dot(upVector);
+        if (dot > maxDot) {
+          maxDot = dot;
+          topVal = face.val;
+        }
+      });
+
+      return topVal;
+    }
+
+    function evaluateResult() {
+      if (!isRolling) return;
+
+      let sum = 0;
+      for (let i = 0; i < diceMeshes.length; i++) {
+        sum += getDiceValue(diceMeshes[i]);
+      }
+
+      const isSumOdd = sum % 2 !== 0;
+      const actualResult = isSumOdd ? 'odd' : 'even';
+      const isWin = currentPrediction === actualResult;
+      const badgeText = `${sum} · ${isSumOdd ? '홀' : '짝'}`;
+
+      if (isWin) {
+        currentStreak++;
+        if (currentStreak > bestStreak) bestStreak = currentStreak;
+
+        const msgIndex = Math.min(currentStreak - 1, winMessages.length - 1);
+        const congratsMsg = winMessages[msgIndex];
+
+        showBanner(badgeText, congratsMsg, 'win');
+        playWinSound(currentStreak);
+        spawnWinParticles();
+        bumpStat('currentStreak');
+      } else {
+        currentStreak = 0;
+        showBanner(badgeText, "실패! 이게 너의 실력!", 'lose');
+        playLossSound();
+        triggerLossVignette();
+      }
+
+      updateScoreboard();
+      renderRewardLadder();
+      isRolling = false;
+      setInputsDisabled(false);
+    }
+
+    /* =========================================================================
+     * 6. HUD & INTERACTION CONTROLLERS
+     * ========================================================================= */
+    function selectDiceCount(count) {
+      if (isRolling) return;
+      playUIClick();
+      selectedDiceCount = count;
+      document.querySelectorAll('.seg-btn').forEach(btn => {
+        btn.classList.toggle('active', parseInt(btn.dataset.count) === count);
+      });
+      spawnInitialDice();
+    }
+
+    function selectPrediction(choice) {
+      if (isRolling) return;
+      playUIClick();
+      currentPrediction = choice;
+      document.getElementById('btnOdd').classList.toggle('selected', choice === 'odd');
+      document.getElementById('btnEven').classList.toggle('selected', choice === 'even');
+    }
+
+    function stopGame() {
+      if (isRolling) return;
+      playUIClick();
+      const record = currentStreak;
+      currentStreak = 0;
+      updateScoreboard();
+      renderRewardLadder();
+      showBanner("", `축하해요! 최종 기록: ${record}연승 (초기화됨)`, 'lose');
+    }
+
+    function resetCamera() {
+      playUIClick();
+      camera.position.copy(defaultCamPos);
+      controls.target.set(0, 0, 0);
+      controls.update();
+    }
+
+    function toggleLadder() {
+      playUIClick();
+      document.getElementById('ladderPanel').classList.toggle('collapsed');
+    }
+
+    function showBanner(badgeText, message, state) {
+      const banner = document.getElementById('resultBanner');
+      const badge = document.getElementById('sumBadge');
+      const msg = document.getElementById('resultMsg');
+
+      banner.classList.remove('state-win', 'state-lose', 'visible');
+      void banner.offsetWidth; // trigger reflow for crisp re-entry animation
+
+      if (badgeText) {
+        badge.textContent = badgeText;
+        badge.classList.add('show');
+      } else {
+        badge.classList.remove('show');
+      }
+
+      msg.textContent = message;
+      if (state === 'win') banner.classList.add('state-win');
+      if (state === 'lose') banner.classList.add('state-lose');
+      banner.classList.add('visible');
+    }
+
+    function triggerLossVignette() {
+      const el = document.getElementById('loss-vignette');
+      el.classList.add('active');
+      setTimeout(() => el.classList.remove('active'), 360);
+    }
+
+    function bumpStat(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('bump');
+      void el.offsetWidth;
+      el.classList.add('bump');
+      setTimeout(() => el.classList.remove('bump'), 280);
+    }
+
+    function updateScoreboard() {
+      document.getElementById('currentStreak').textContent = currentStreak;
+      document.getElementById('bestStreak').textContent = bestStreak;
+    }
+
+    function renderRewardLadder() {
+      const list = document.getElementById('ladderList');
+      const progress = document.getElementById('ladderProgress');
+      const clamped = Math.min(currentStreak, 10);
+      progress.textContent = `${clamped} / 10`;
+
+      list.innerHTML = '';
+      ladderRewards.forEach((reward, idx) => {
+        const stepNum = idx + 1;
+        const item = document.createElement('div');
+        item.className = 'ladder-step';
+        if (stepNum <= currentStreak) {
+          item.classList.add('achieved');
+        } else if (stepNum === currentStreak + 1) {
+          item.classList.add('next-target');
+        }
+
+        item.innerHTML = `
+          <span class="step-num">${stepNum}</span>
+          <span class="step-reward">${reward}</span>
+          <span class="step-dot"></span>
+        `;
+        list.appendChild(item);
+      });
+    }
+
+    function setInputsDisabled(disabled) {
+      document.getElementById('rollBtn').disabled = disabled;
+      document.getElementById('shakeBtn').disabled = disabled;
+      document.getElementById('stopBtn').disabled = disabled;
+      document.getElementById('btnOdd').disabled = disabled;
+      document.getElementById('btnEven').disabled = disabled;
+      document.querySelectorAll('.seg-btn').forEach(btn => btn.disabled = disabled);
+    }
+
+    function onWindowResize() {
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+    }
+
+    /* =========================================================================
+     * 7. ANIMATION LOOP
+     * ========================================================================= */
+    function animate() {
+      requestAnimationFrame(animate);
+
+      world.step(1 / 60);
+      if (controls) controls.update();
+
+      // Dynamic Tray Shake Visuals
+      if (shakeIntensity > 0.01) {
+        trayGroup.position.x = (Math.random() - 0.5) * 0.75 * shakeIntensity;
+        trayGroup.position.y = (Math.random() - 0.5) * 0.45 * shakeIntensity;
+        trayGroup.position.z = (Math.random() - 0.5) * 0.75 * shakeIntensity;
+        trayGroup.rotation.z = (Math.random() - 0.5) * 0.06 * shakeIntensity;
+        shakeIntensity *= 0.87;
+      } else {
+        trayGroup.position.set(0, 0, 0);
+        trayGroup.rotation.set(0, 0, 0);
+        shakeIntensity = 0;
+      }
+
+      // Sync Physics Bodies to 3D Meshes
+      for (let i = 0; i < diceMeshes.length; i++) {
+        diceMeshes[i].position.copy(diceBodies[i].position);
+        diceMeshes[i].quaternion.copy(diceBodies[i].quaternion);
+      }
+
+      // Update 3D Win Particles
+      if (particleLife > 0) {
+        const posAttr = particleSystem.geometry.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+          const v = particleVelocities[i];
+          posAttr.setXYZ(
+            i,
+            posAttr.getX(i) + v.vx,
+            posAttr.getY(i) + v.vy,
+            posAttr.getZ(i) + v.vz
+          );
+          v.vy *= 0.985;
+        }
+        posAttr.needsUpdate = true;
+        particleLife -= 0.016;
+        particleSystem.material.opacity = Math.max(0, particleLife);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = init3D;
+  </script>
+</body>
+</html>
