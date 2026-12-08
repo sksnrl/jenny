@@ -1,0 +1,3068 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>제니 크리스탈 팝! (JENNIE CRYSTAL POP!)</title>
+
+  <!-- Pretendard Font -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    :root {
+      --bg-deep: #0d0f24;
+      --surface: rgba(18, 21, 44, 0.88);
+      --surface-elevated: rgba(31, 36, 72, 0.92);
+      --border: rgba(139, 155, 224, 0.28);
+      --border-strong: rgba(173, 194, 255, 0.5);
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5f5;
+      --text-muted: #8b96c4;
+      --accent-ice: #7dd3fc;
+      --accent-violet: #7c5cff;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --accent-ruby: #fb7185;
+      --font-ui: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 30%, #241e52 0%, #121430 58%, #090b1a 100%);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Fullscreen 3D Viewport */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      cursor: grab;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    #canvas-container.slot-hover {
+      cursor: pointer;
+    }
+
+    /* HUD Overlay Layer */
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 20px;
+    }
+
+    .hud-interactive {
+      pointer-events: auto;
+    }
+
+    .glass-card {
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 10px 28px rgba(4, 6, 18, 0.45);
+    }
+
+    /* ================= TOP BAR ================= */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      width: 100%;
+    }
+
+    .top-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-badge {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 16px;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #7c5cff 0%, #38bdf8 100%);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      line-height: 1.15;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-ice);
+      letter-spacing: 0.05em;
+    }
+
+    /* Clean Stats Strip (No Trap Count, No Probability) */
+    .stats-strip {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 8px 18px;
+      flex-wrap: wrap;
+    }
+
+    .stat-block {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      min-width: 54px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      line-height: 1.15;
+    }
+
+    .stat-value {
+      font-size: 22px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+      line-height: 1.15;
+    }
+
+    .stat-value.streak-gold { color: var(--accent-gold); }
+    .stat-value.slots-ice   { color: var(--accent-ice); }
+
+    .stat-divider {
+      width: 1px;
+      height: 30px;
+      background: var(--border);
+    }
+
+    /* Top Right Tools (Volume + Mute + Camera Reset) */
+    .tools-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      flex-wrap: wrap;
+    }
+
+    .vol-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      border-radius: 10px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+    }
+
+    .vol-btn {
+      background: none;
+      border: none;
+      color: var(--text-primary);
+      font-size: 16px;
+      cursor: pointer;
+      line-height: 1;
+      padding: 2px;
+    }
+
+    .vol-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 82px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      outline: none;
+      cursor: pointer;
+    }
+    .vol-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent-ice);
+      border: 2px solid #121430;
+      cursor: pointer;
+    }
+
+    .vol-pct {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      min-width: 36px;
+      text-align: right;
+    }
+
+    .tool-btn {
+      background: var(--surface-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-family: var(--font-ui);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tool-btn:hover {
+      background: #2b3263;
+      border-color: var(--border-strong);
+    }
+
+    /* ================= LEFT 10-STAGE REWARD LADDER ================= */
+    .ladder-anchor {
+      position: fixed;
+      left: 20px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .ladder-toggle-btn {
+      display: none;
+      pointer-events: auto;
+      background: var(--surface);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-family: var(--font-ui);
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .ladder-panel {
+      pointer-events: auto;
+      width: 264px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .ladder-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .ladder-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .ladder-count {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--accent-ice);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ladder-list {
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 5px;
+    }
+
+    .ladder-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      font-size: 14px;
+      font-weight: 700;
+      transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .ladder-step-num {
+      width: 26px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--surface-elevated);
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ladder-reward-text {
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .ladder-row.done {
+      background: rgba(52, 211, 153, 0.14);
+      border-color: rgba(52, 211, 153, 0.45);
+      color: #d1fae5;
+    }
+    .ladder-row.done .ladder-step-num {
+      background: var(--accent-mint);
+      color: #052e1f;
+    }
+
+    .ladder-row.current {
+      background: rgba(251, 191, 36, 0.18);
+      border-color: var(--accent-gold);
+      color: #fef3c7;
+    }
+    .ladder-row.current .ladder-step-num {
+      background: var(--accent-gold);
+      color: #211502;
+    }
+
+    .ladder-row.next {
+      background: rgba(125, 211, 252, 0.12);
+      border-color: rgba(125, 211, 252, 0.55);
+      color: #ffffff;
+    }
+    .ladder-row.next .ladder-step-num {
+      background: var(--accent-ice);
+      color: #082f49;
+    }
+
+    /* ================= CENTER-TOP TOAST & HOVER PILL ================= */
+    .toast-wrap {
+      position: fixed;
+      top: 86px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      max-width: 90vw;
+    }
+
+    .toast-banner {
+      padding: 11px 24px;
+      border-radius: 12px;
+      background: rgba(18, 21, 44, 0.94);
+      border: 1.5px solid var(--border-strong);
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--text-primary);
+      text-align: center;
+      white-space: nowrap;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .toast-banner.pop-anim {
+      animation: toastBounce 0.26s ease-out;
+    }
+    @keyframes toastBounce {
+      0% { transform: scale(0.92) translateY(-4px); }
+      60% { transform: scale(1.03) translateY(0); }
+      100% { transform: scale(1) translateY(0); }
+    }
+    .toast-banner.state-suspense { border-color: var(--accent-gold); color: var(--accent-gold); }
+    .toast-banner.state-safe     { border-color: var(--accent-mint); color: var(--accent-mint); }
+    .toast-banner.state-pop      { border-color: var(--accent-ruby); color: var(--accent-ruby); }
+    .toast-banner.state-win      { border-color: var(--accent-gold); color: #fef08a; }
+
+    .hover-slot-pill {
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: rgba(251, 191, 36, 0.18);
+      border: 1.5px solid var(--accent-gold);
+      color: #fef3c7;
+      font-size: 14px;
+      font-weight: 800;
+      opacity: 0;
+      transform: translateY(-4px);
+      transition: opacity 0.14s ease, transform 0.14s ease;
+    }
+    .hover-slot-pill.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* ================= BOTTOM ACTION DOCK ================= */
+    .bottom-dock-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .action-dock {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 12px 16px;
+      flex-wrap: wrap;
+    }
+
+    .btn-action {
+      height: 50px;
+      padding: 0 24px;
+      border-radius: 12px;
+      font-family: var(--font-ui);
+      font-size: 17px;
+      font-weight: 800;
+      cursor: pointer;
+      border: 1px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.08s ease, background-color 0.15s ease, opacity 0.15s ease;
+    }
+    .btn-action:active:not(:disabled) { transform: translateY(2px); }
+    .btn-action:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-stab {
+      background: var(--accent-violet);
+      color: #ffffff;
+      border-color: #9f85ff;
+      min-width: 220px;
+    }
+    .btn-stab:hover:not(:disabled) { background: #8c6eff; }
+
+    .btn-claim {
+      background: var(--accent-mint);
+      color: #052e1f;
+      border-color: #6ee7b7;
+      min-width: 184px;
+    }
+    .btn-claim:hover:not(:disabled) { background: #4ade80; }
+
+    .btn-new {
+      background: var(--surface-elevated);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+      min-width: 120px;
+    }
+    .btn-new:hover:not(:disabled) { background: #2c3466; }
+
+    .hint-text {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: rgba(18, 21, 44, 0.82);
+      border: 1px solid var(--border);
+      padding: 5px 14px;
+      border-radius: 999px;
+      text-align: center;
+    }
+
+    /* ================= RESULT MODAL ================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(8, 10, 24, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 430px;
+      background: #161936;
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      padding: 26px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+
+    .result-emoji { font-size: 46px; line-height: 1; margin-bottom: 10px; }
+    .result-heading { font-size: 26px; font-weight: 900; margin-bottom: 8px; color: var(--text-primary); }
+    .result-heading.win { color: var(--accent-gold); }
+    .result-heading.pop { color: var(--accent-ruby); }
+
+    .result-sub { font-size: 16px; font-weight: 600; color: var(--text-secondary); margin-bottom: 18px; }
+
+    .earned-box {
+      padding: 16px;
+      border-radius: 14px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border-strong);
+      margin-bottom: 16px;
+    }
+    .earned-label { font-size: 13px; font-weight: 700; color: var(--text-muted); margin-bottom: 4px; }
+    .earned-value { font-size: 24px; font-weight: 900; color: var(--accent-gold); }
+
+    .reveal-note {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--accent-ice);
+      background: rgba(125, 211, 252, 0.08);
+      border: 1px solid rgba(125, 211, 252, 0.3);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 18px;
+      line-height: 1.45;
+    }
+
+    .modal-actions { display: flex; gap: 10px; }
+    .modal-actions .btn-action { flex: 1; height: 48px; font-size: 16px; min-width: auto; }
+
+    /* Responsive adjustments */
+    @media (max-width: 1024px) {
+      .hud-layer { padding: 12px; }
+      .ladder-anchor { left: 12px; top: 88px; transform: none; }
+      .ladder-toggle-btn { display: inline-flex; }
+      .ladder-panel.collapsed { display: none; }
+      .toast-wrap { top: 136px; }
+      .toast-banner { font-size: 16px; padding: 10px 18px; white-space: normal; }
+    }
+
+    @media (max-width: 640px) {
+      .brand-badge { padding: 8px 12px; }
+      .brand-title { font-size: 16px; }
+      .stats-strip { padding: 6px 12px; gap: 10px; }
+      .stat-value { font-size: 18px; }
+      .btn-action { height: 46px; font-size: 15px; padding: 0 16px; min-width: auto; }
+      .hint-text { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Fullscreen 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- Left 10-Stage Reward Ladder -->
+  <aside class="ladder-anchor">
+    <button class="ladder-toggle-btn" id="ladder-toggle" onclick="toggleLadder()">🏆 보상표 보기</button>
+    <div class="glass-card ladder-panel collapsed" id="ladder-panel">
+      <div class="ladder-head">
+        <span class="ladder-title">🏆 10단계 보상</span>
+        <span class="ladder-count" id="ladder-count">0 / 10</span>
+      </div>
+      <div class="ladder-list" id="ladder-list"></div>
+    </div>
+  </aside>
+
+  <!-- Center-Top Event Toast & Hover Slot Indicator -->
+  <div class="toast-wrap">
+    <div class="toast-banner" id="toast-banner">번호가 적힌 구멍을 클릭하거나 스페이스바로 칼을 꽂아보세요!</div>
+    <div class="hover-slot-pill" id="hover-slot-pill">구멍 #1 선택</div>
+  </div>
+
+  <!-- Main HUD Overlay -->
+  <div class="hud-layer">
+    <!-- Top Bar (Clean: No Settings, No Trap Count, No Trap Probability) -->
+    <header class="top-bar">
+      <div class="top-left hud-interactive">
+        <div class="glass-card brand-badge">
+          <div class="brand-icon">❄️</div>
+          <div>
+            <div class="brand-title">제니 크리스탈 팝!</div>
+            <div class="brand-sub">JENNIE CRYSTAL POP · 3D</div>
+          </div>
+        </div>
+
+        <div class="glass-card stats-strip">
+          <div class="stat-block">
+            <span class="stat-label">연승</span>
+            <span class="stat-value streak-gold" id="stat-streak">0</span>
+          </div>
+
+          <div class="stat-divider"></div>
+
+          <div class="stat-block">
+            <span class="stat-label">최고 기록</span>
+            <span class="stat-value" id="stat-best">0</span>
+          </div>
+
+          <div class="stat-divider"></div>
+
+          <div class="stat-block">
+            <span class="stat-label">남은 구멍</span>
+            <span class="stat-value slots-ice" id="stat-remaining">16</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-card tools-bar hud-interactive">
+        <div class="vol-control">
+          <button class="vol-btn" id="btn-mute" onclick="toggleMute()" title="음소거">🔊</button>
+          <input class="vol-slider" id="vol-slider" type="range" min="0" max="100" value="45" oninput="onVolumeInput(this.value)">
+          <span class="vol-pct" id="vol-pct">45%</span>
+        </div>
+        <button class="tool-btn" onclick="resetCamera()">🎥 시점 초기화</button>
+      </div>
+    </header>
+
+    <!-- Bottom Action Dock -->
+    <footer class="bottom-dock-wrap">
+      <div class="glass-card action-dock hud-interactive">
+        <button class="btn-action btn-stab" id="btn-random-stab" onclick="stabRandomSlot()">
+          <span>🗡️</span>
+          <span>랜덤 찌르기 (SPACE)</span>
+        </button>
+        <button class="btn-action btn-claim" id="btn-claim" onclick="claimReward()" disabled>
+          <span>🎁</span>
+          <span>보상 확정 (STOP)</span>
+        </button>
+        <button class="btn-action btn-new" id="btn-new-game" onclick="startNewRound()">
+          <span>🔄</span>
+          <span>새 게임</span>
+        </button>
+      </div>
+      <div class="hint-text">1~16번 구멍 클릭 · 마우스 드래그 360° 회전 · 스크롤 확대/축소</div>
+    </footer>
+  </div>
+
+  <!-- ==================== RESULT MODAL ==================== -->
+  <div class="modal-backdrop" id="result-modal">
+    <div class="modal-card">
+      <div class="result-emoji" id="result-emoji">🎉</div>
+      <div class="result-heading" id="result-heading">보상 확정!</div>
+      <div class="result-sub" id="result-sub">안전하게 멈춰서 보상을 획득했어요!</div>
+
+      <div class="earned-box">
+        <div class="earned-label" id="result-earned-label">획득 보상</div>
+        <div class="earned-value" id="result-earned-value">역팬 200</div>
+      </div>
+
+      <div class="reveal-note" id="result-reveal-note">
+        숨겨진 함정 구멍을 크리스탈 통에 루비 마커로 공개했어요!
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-action btn-new" onclick="closeResultToInspect()">통 확인하기</button>
+        <button class="btn-action btn-stab" onclick="startNewRound()">다시 도전하기</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+     * 1. FIXED GAME RULES & STATE (16 SLOTS, 6 SECRET TRAPS, 10 SAFE = 10 REWARDS)
+     * ========================================================================= */
+    const TOTAL_SLOTS = 16;
+    const TRAP_COUNT = 6; // Kept strictly internal, never displayed in UI
+    const SAFE_SLOTS_TOTAL = TOTAL_SLOTS - TRAP_COUNT;
+
+    const REWARDS = [
+      "역팬 10",
+      "랜덤 시댄",
+      "한장 방셀",
+      "역팬 50",
+      "역팬 200",
+      "정성 방셀",
+      "움짤 방셀",
+      "역팬 500",
+      "카톡 확보",
+      "우리 커피 한잔 해요><"
+    ];
+
+    let currentStreak = 0;
+    let bestStreak = 0;
+
+    // State machine: 'IDLE' | 'STABBING' | 'SUSPENSE' | 'POPPED' | 'CLAIMED' | 'CLEARED'
+    let gameState = 'IDLE';
+    let stateTimer = 0;
+    let activeSlotIndex = -1;
+    let safeBounceTimer = 0;
+    let resultModalTimeout = null;
+    let screenShakeTimer = 0;
+
+    // Pop launch physics state
+    let popActive = false;
+    let popTime = 0;
+
+    const $ = (id) => document.getElementById(id);
+
+    /* =========================================================================
+     * 2. PROCEDURAL WEB AUDIO API SOUND ENGINE (DEFAULT 45% VOLUME)
+     * ========================================================================= */
+    let audioCtx = null;
+    let masterGain = null;
+    let masterVolume = 0.45;
+    let isMuted = false;
+
+    function ensureAudio() {
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          audioCtx = new AC();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = isMuted ? 0 : masterVolume;
+          masterGain.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        return audioCtx;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function applyAudioGain() {
+      if (masterGain && audioCtx) {
+        masterGain.gain.setTargetAtTime(isMuted ? 0 : masterVolume, audioCtx.currentTime, 0.025);
+      }
+    }
+
+    function onVolumeInput(val) {
+      const pct = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+      masterVolume = pct / 100;
+      $('vol-pct').textContent = `${pct}%`;
+      if (pct === 0) {
+        isMuted = true;
+        $('btn-mute').textContent = '🔇';
+      } else if (isMuted) {
+        isMuted = false;
+        $('btn-mute').textContent = '🔊';
+      }
+      applyAudioGain();
+    }
+
+    function toggleMute() {
+      isMuted = !isMuted;
+      $('btn-mute').textContent = isMuted ? '🔇' : '🔊';
+      applyAudioGain();
+      if (!isMuted) {
+        ensureAudio();
+        SoundFX.playHoverTick();
+      }
+    }
+
+    const SoundFX = {
+      tone(f0, f1, dur, type = 'sine', peak = 0.2, delay = 0) {
+        const ctx = ensureAudio();
+        if (!ctx || !masterGain || isMuted || masterVolume <= 0.001) return;
+        try {
+          const t0 = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(f0, t0);
+          if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t0 + dur);
+          gain.gain.setValueAtTime(0.0001, t0);
+          gain.gain.linearRampToValueAtTime(peak, t0 + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start(t0);
+          osc.stop(t0 + dur + 0.025);
+        } catch (e) {}
+      },
+
+      playHoverTick() {
+        this.tone(1180, 1460, 0.032, 'sine', 0.055, 0);
+      },
+
+      playSwordSlide() {
+        this.tone(880, 1580, 0.06, 'triangle', 0.16, 0);
+        this.tone(420, 210, 0.075, 'sine', 0.20, 0.025);
+      },
+
+      playHeartbeat() {
+        this.tone(94, 46, 0.11, 'sine', 0.30, 0);
+        this.tone(80, 42, 0.12, 'sine', 0.24, 0.15);
+      },
+
+      playSafeChime(streak) {
+        const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.5, 1567.98, 1760.0];
+        const base = scale[Math.min(streak - 1, scale.length - 1)];
+        this.tone(base, base, 0.24, 'triangle', 0.24, 0);
+        this.tone(base * 1.5, base * 1.5, 0.28, 'sine', 0.15, 0.055);
+        this.tone(base * 2.0, base * 2.0, 0.32, 'sine', 0.09, 0.11);
+      },
+
+      playPopSpring() {
+        const ctx = ensureAudio();
+        if (!ctx || !masterGain || isMuted || masterVolume <= 0.001) return;
+        try {
+          const t0 = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const lfo = ctx.createOscillator();
+          const lfoGain = ctx.createGain();
+          const gain = ctx.createGain();
+
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(165, t0);
+          osc.frequency.exponentialRampToValueAtTime(660, t0 + 0.16);
+          osc.frequency.exponentialRampToValueAtTime(290, t0 + 0.56);
+
+          lfo.frequency.value = 18;
+          lfoGain.gain.value = 46;
+          lfo.connect(lfoGain);
+          lfoGain.connect(osc.frequency);
+
+          gain.gain.setValueAtTime(0.001, t0);
+          gain.gain.linearRampToValueAtTime(0.32, t0 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.62);
+
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start(t0);
+          lfo.start(t0);
+          osc.stop(t0 + 0.65);
+          lfo.stop(t0 + 0.65);
+        } catch (e) {}
+
+        [987.77, 1174.66, 1479.98, 1760.0].forEach((f, i) => {
+          this.tone(f, f * 1.04, 0.22, 'sine', 0.12, 0.08 + i * 0.05);
+        });
+      },
+
+      playVictoryChord() {
+        const notes = [
+          [523.25, 0.00], [659.25, 0.06], [783.99, 0.12],
+          [1046.5, 0.19], [1318.5, 0.27], [1567.98, 0.36]
+        ];
+        notes.forEach(([f, d]) => this.tone(f, f, 0.45, 'triangle', 0.20, d));
+      }
+    };
+
+    /* =========================================================================
+     * 3. THREE.JS SCENE, LIGHTING & STUDIO ENVIRONMENT
+     * ========================================================================= */
+    let scene, camera, renderer, controls;
+    let barrelPivot, barrelGroup, springMesh;
+    let chibiGroup;
+    const chibiParts = {};
+
+    // High-res 1024x1024 transparent front-face canvas for zero-distortion expressions
+    let faceCanvas, faceCtx, faceTexture;
+    let currentExpression = 'idle';
+    let blinkTimer = 3.2;
+
+    // Interactive slots & dynamic round objects
+    let slotMeshes = [];
+    let slotData = [];
+    let hoveredSlotIdx = -1;
+    let ghostSword = null;
+    let activeSwords = [];
+    let trapMarkers = [];
+    let burstParticles = [];
+    let snowParticles = null;
+
+    // Camera animation
+    let targetCamAngle = null;
+    const DEFAULT_CAM_POS = new THREE.Vector3(0, 5.4, 11.4);
+    const DEFAULT_CAM_TARGET = new THREE.Vector3(0, 2.75, 0);
+
+    // Raycaster & strict 6px drag-vs-click threshold
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+    let isPointerTracking = false;
+
+    // Seated high enough so head, face, shoulders, fur bolero, and waving hand are 100% prominent above rim (y = 2.95)
+    const CHIBI_SEATED_Y = 2.48;
+    const HEAD_R = 0.62;
+    const HEAD_SCALE = { x: 1.02, y: 0.98, z: 0.96 };
+
+    function createStudioEnvMap(r) {
+      const pmrem = new THREE.PMREMGenerator(r);
+      pmrem.compileEquirectangularShader();
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x181638);
+
+      const addSoftbox = (w, h, col, pos) => {
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(w, h),
+          new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })
+        );
+        m.position.set(pos[0], pos[1], pos[2]);
+        m.lookAt(0, 0, 0);
+        envScene.add(m);
+      };
+
+      addSoftbox(18, 18, 0xfffaff, [0, 12, 3]);
+      addSoftbox(14, 9, 0x99dcff, [-12, 5, 8]);
+      addSoftbox(14, 9, 0xd8b4fe, [12, 5, 6]);
+      addSoftbox(12, 8, 0xfbcfe8, [0, 4, -12]);
+
+      const rt = pmrem.fromScene(envScene, 0.04);
+      pmrem.dispose();
+      return rt.texture;
+    }
+
+    function createSoftPlushTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fcfaff';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 3200; i++) {
+        const x = Math.random() * 256;
+        const y = Math.random() * 256;
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.24)' : 'rgba(186,196,230,0.12)';
+        ctx.fillRect(x, y, 2, 2);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function initScene() {
+      const container = $('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x11132e);
+      scene.fog = new THREE.FogExp2(0x131636, 0.02);
+
+      camera = new THREE.PerspectiveCamera(39, window.innerWidth / window.innerHeight, 0.1, 120);
+      camera.position.copy(DEFAULT_CAM_POS);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.14;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.appendChild(renderer.domElement);
+
+      scene.environment = createStudioEnvMap(renderer);
+
+      // OrbitControls
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.075;
+      controls.enablePan = false;
+      controls.minDistance = 7.0;
+      controls.maxDistance = 19.5;
+      controls.minPolarAngle = 0.28;
+      controls.maxPolarAngle = Math.PI / 2 - 0.04;
+      controls.target.copy(DEFAULT_CAM_TARGET);
+
+      // Radiant Winter Studio Lighting + Dedicated Soft Front Face Light at (0, 5, 10)
+      const hemi = new THREE.HemisphereLight(0xf0f9ff, 0x312361, 0.92);
+      scene.add(hemi);
+
+      const keyLight = new THREE.DirectionalLight(0xfffaf5, 1.15);
+      keyLight.position.set(5, 13, 10);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 2;
+      keyLight.shadow.camera.far = 36;
+      keyLight.shadow.camera.left = -8;
+      keyLight.shadow.camera.right = 8;
+      keyLight.shadow.camera.top = 10;
+      keyLight.shadow.camera.bottom = -6;
+      keyLight.shadow.bias = -0.0005;
+      scene.add(keyLight);
+
+      // Dedicated Front Face Fill Light so her face & outfit are always radiant and crystal-clear
+      const faceFillLight = new THREE.DirectionalLight(0xfff5f8, 0.78);
+      faceFillLight.position.set(0, 5, 10);
+      scene.add(faceFillLight);
+
+      const rimIce = new THREE.DirectionalLight(0x7dd3fc, 0.85);
+      rimIce.position.set(-10, 8, -8);
+      scene.add(rimIce);
+
+      const rimViolet = new THREE.DirectionalLight(0xd8b4fe, 0.6);
+      rimViolet.position.set(10, 6, -9);
+      scene.add(rimViolet);
+
+      buildWinterCrystalStage();
+      buildCrystalBarrelAndSpring();
+      buildAdorableChibiGirl();
+      buildGhostSword();
+      buildAmbientSnow();
+
+      setupPointerEvents();
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    /* =========================================================================
+     * 4. REUSABLE 3D 6-POINT SNOWFLAKE & TAPERED HAIR STRAND GEOMETRY HELPERS
+     * ========================================================================= */
+    function createSnowflake3D(scale = 1.0, material = null) {
+      const mat = material || new THREE.MeshStandardMaterial({
+        color: 0xf1f7ff,
+        metalness: 0.92,
+        roughness: 0.14
+      });
+      const g = new THREE.Group();
+
+      const centerGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), mat);
+      centerGem.scale.set(1, 1, 0.42);
+      g.add(centerGem);
+
+      const armGeo = new THREE.BoxGeometry(0.052, 0.56, 0.036);
+      const twigGeo = new THREE.BoxGeometry(0.038, 0.20, 0.032);
+
+      for (let i = 0; i < 6; i++) {
+        const branch = new THREE.Group();
+        branch.rotation.z = (i * Math.PI) / 3;
+
+        const arm = new THREE.Mesh(armGeo, mat);
+        arm.position.y = 0.26;
+        branch.add(arm);
+
+        const twigL = new THREE.Mesh(twigGeo, mat);
+        twigL.position.set(-0.08, 0.36, 0);
+        twigL.rotation.z = 0.72;
+        const twigR = new THREE.Mesh(twigGeo, mat);
+        twigR.position.set(0.08, 0.36, 0);
+        twigR.rotation.z = -0.72;
+        branch.add(twigL, twigR);
+
+        g.add(branch);
+      }
+
+      g.scale.setScalar(scale);
+      return g;
+    }
+
+    function createTaperedHairLock(points, baseRadius, tipRadius, tubularSegs = 18, radialSegs = 10, flattenRatio = 0.62) {
+      const curve = new THREE.CatmullRomCurve3(points);
+      const frames = curve.computeFrenetFrames(tubularSegs, false);
+
+      const positions = [];
+      const indices = [];
+
+      for (let i = 0; i <= tubularSegs; i++) {
+        const u = i / tubularSegs;
+        const P = curve.getPointAt(u);
+        const N = frames.normals[i];
+        const B = frames.binormals[i];
+
+        const rootScale = u < 0.08 ? (0.72 + (u / 0.08) * 0.28) : 1.0;
+        const tipFade = Math.pow(1 - u, 0.7);
+        const r = Math.max(tipRadius, baseRadius * rootScale * tipFade);
+
+        for (let j = 0; j <= radialSegs; j++) {
+          const theta = (j / radialSegs) * Math.PI * 2;
+          const nx = Math.cos(theta) * r;
+          const ny = Math.sin(theta) * r * flattenRatio;
+
+          positions.push(
+            P.x + nx * N.x + ny * B.x,
+            P.y + nx * N.y + ny * B.y,
+            P.z + nx * N.z + ny * B.z
+          );
+        }
+      }
+
+      const ringStride = radialSegs + 1;
+      for (let i = 0; i < tubularSegs; i++) {
+        for (let j = 0; j < radialSegs; j++) {
+          const a = i * ringStride + j;
+          const b = (i + 1) * ringStride + j;
+          const c = (i + 1) * ringStride + (j + 1);
+          const d = i * ringStride + (j + 1);
+          indices.push(a, b, d, b, c, d);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    /* =========================================================================
+     * 5. WINTER AMETHYST & ICE CRYSTAL STAGE + FALLING SNOW
+     * ========================================================================= */
+    function buildWinterCrystalStage() {
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(42, 48),
+        new THREE.MeshStandardMaterial({ color: 0x16193b, roughness: 0.44, metalness: 0.32 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = -0.45;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      const pedMat1 = new THREE.MeshStandardMaterial({ color: 0x262b5a, roughness: 0.28, metalness: 0.45 });
+      const pedMat2 = new THREE.MeshStandardMaterial({ color: 0x8ea8ff, roughness: 0.18, metalness: 0.62 });
+      const iceRingMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
+
+      const baseTier = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.85, 0.46, 12), pedMat1);
+      baseTier.position.y = -0.22;
+      baseTier.receiveShadow = true;
+      scene.add(baseTier);
+
+      const topTier = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 3.05, 0.26, 12), pedMat2);
+      topTier.position.y = 0.08;
+      topTier.receiveShadow = true;
+      scene.add(topTier);
+
+      const glowRing = new THREE.Mesh(new THREE.TorusGeometry(3.12, 0.042, 8, 36), iceRingMat);
+      glowRing.rotation.x = Math.PI / 2;
+      glowRing.position.y = 0.02;
+      scene.add(glowRing);
+
+      // Background Faceted Amethyst & Ice Crystal Pillars
+      const crystalCols = [0x7c5cff, 0xa78bfa, 0x7dd3fc, 0xc084fc];
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2 + 0.18;
+        const dist = 13.5 + (i % 3) * 4.2;
+        const h = 5.5 + (i % 4) * 2.8;
+        const r = 0.75 + (i % 3) * 0.36;
+
+        const cMat = new THREE.MeshPhysicalMaterial({
+          color: crystalCols[i % crystalCols.length],
+          roughness: 0.16,
+          metalness: 0.22,
+          clearcoat: 0.9,
+          transparent: true,
+          opacity: 0.56
+        });
+
+        const pillar = new THREE.Group();
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.72, r, h, 6), cMat);
+        shaft.position.y = h / 2;
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(r * 0.72, r * 1.6, 6), cMat);
+        tip.position.y = h + r * 0.8;
+        pillar.add(shaft, tip);
+
+        pillar.position.set(Math.cos(ang) * dist, -0.5, Math.sin(ang) * dist);
+        pillar.rotation.z = ((i % 3) - 1) * 0.11;
+        pillar.rotation.x = ((i % 2) - 0.5) * 0.12;
+        scene.add(pillar);
+      }
+    }
+
+    function buildAmbientSnow() {
+      const count = 240;
+      const geo = new THREE.BufferGeometry();
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * 30;
+        positions[i * 3 + 1] = Math.random() * 16;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * 30;
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+      const c = document.createElement('canvas');
+      c.width = 32; c.height = 32;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(16, 16, 1, 16, 16, 14);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.5, 'rgba(219,234,254,0.75)');
+      g.addColorStop(1, 'rgba(219,234,254,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 32, 32);
+
+      const mat = new THREE.PointsMaterial({
+        size: 0.22,
+        map: new THREE.CanvasTexture(c),
+        transparent: true,
+        opacity: 0.75,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      snowParticles = new THREE.Points(geo, mat);
+      scene.add(snowParticles);
+    }
+
+    /* =========================================================================
+     * 6. 12-SIDED AMETHYST-ICE CRYSTAL BARREL + 16 NUMBERED SLOTS (1 TO 16)
+     * ========================================================================= */
+    function createSlotNumberTexture(num, state = 'normal') {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+
+      ctx.clearRect(0, 0, 128, 128);
+
+      // Badge background
+      ctx.beginPath();
+      ctx.arc(64, 64, 54, 0, Math.PI * 2);
+      if (state === 'hover') {
+        ctx.fillStyle = '#fef3c7';
+      } else if (state === 'used') {
+        ctx.fillStyle = '#1e2440';
+      } else if (state === 'trap') {
+        ctx.fillStyle = '#4c0519';
+      } else {
+        ctx.fillStyle = '#161b3d';
+      }
+      ctx.fill();
+
+      // Bright outer border
+      ctx.lineWidth = 9;
+      ctx.strokeStyle = state === 'hover'
+        ? '#fbbf24'
+        : (state === 'used' ? '#64748b' : (state === 'trap' ? '#fb7185' : '#dbeafe'));
+      ctx.stroke();
+
+      // Bold number text
+      ctx.fillStyle = state === 'hover'
+        ? '#78350f'
+        : (state === 'used' ? '#94a3b8' : (state === 'trap' ? '#fda4af' : '#ffffff'));
+      ctx.font = num >= 10 ? '900 54px Pretendard, sans-serif' : '900 62px Pretendard, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(num), 64, 67);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function buildCrystalBarrelAndSpring() {
+      barrelPivot = new THREE.Group();
+      barrelPivot.position.set(0, 0.2, 0);
+      scene.add(barrelPivot);
+
+      barrelGroup = new THREE.Group();
+      barrelPivot.add(barrelGroup);
+
+      // 12-sided faceted crystal barrel
+      const profile = [
+        new THREE.Vector2(1.52, 0.0),
+        new THREE.Vector2(1.88, 0.55),
+        new THREE.Vector2(2.04, 1.45),
+        new THREE.Vector2(1.94, 2.38),
+        new THREE.Vector2(1.66, 2.95)
+      ];
+      const barrelGeo = new THREE.LatheGeometry(profile, 12);
+      const barrelMat = new THREE.MeshPhysicalMaterial({
+        color: 0x7b5cff,
+        roughness: 0.18,
+        metalness: 0.24,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.12,
+        flatShading: true
+      });
+      const barrelBody = new THREE.Mesh(barrelGeo, barrelMat);
+      barrelBody.castShadow = true;
+      barrelBody.receiveShadow = true;
+      barrelGroup.add(barrelBody);
+
+      const silverMat = new THREE.MeshStandardMaterial({ color: 0xe8effc, metalness: 0.88, roughness: 0.20 });
+      const iceTrimMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, metalness: 0.55, roughness: 0.16 });
+
+      const addHoop = (radius, tube, y, mat = silverMat) => {
+        const hoop = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 12, 36), mat);
+        hoop.rotation.x = Math.PI / 2;
+        hoop.position.y = y;
+        hoop.castShadow = true;
+        barrelGroup.add(hoop);
+      };
+      addHoop(1.70, 0.10, 0.30, silverMat);
+      addHoop(2.04, 0.08, 1.46, iceTrimMat);
+      addHoop(1.80, 0.10, 2.68, silverMat);
+      addHoop(1.64, 0.12, 2.94, silverMat);
+
+      // Dark interior cavity
+      const cavity = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.52, 1.38, 2.75, 24, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0x090b1a, roughness: 0.9, side: THREE.BackSide })
+      );
+      cavity.position.y = 1.54;
+      barrelGroup.add(cavity);
+
+      const cavityFloor = new THREE.Mesh(
+        new THREE.CircleGeometry(1.42, 24),
+        new THREE.MeshBasicMaterial({ color: 0x070814 })
+      );
+      cavityFloor.rotation.x = -Math.PI / 2;
+      cavityFloor.position.y = 0.25;
+      barrelGroup.add(cavityFloor);
+
+      // Internal Chrome Coil Spring
+      const springPts = [];
+      const coilTurns = 7;
+      const coilSamples = 110;
+      for (let i = 0; i <= coilSamples; i++) {
+        const u = i / coilSamples;
+        const a = u * coilTurns * Math.PI * 2;
+        springPts.push(new THREE.Vector3(Math.cos(a) * 0.56, u, Math.sin(a) * 0.56));
+      }
+      const springGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(springPts), 100, 0.062, 8, false);
+      const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.96, roughness: 0.12 });
+      springMesh = new THREE.Mesh(springGeo, chromeMat);
+      springMesh.position.y = 0.28;
+      springMesh.scale.y = 1.45;
+      barrelGroup.add(springMesh);
+
+      build16NumberedSlots();
+    }
+
+    function build16NumberedSlots() {
+      slotData.forEach(s => {
+        if (s.group) {
+          barrelGroup.remove(s.group);
+          disposeGroup(s.group);
+        }
+      });
+      slotData = [];
+      slotMeshes = [];
+
+      // Upper tier: 1..8 clockwise from front (+Z); Lower tier: 9..16 staggered clockwise
+      const perRing = 8;
+      const rings = [
+        { y: 2.04, radius: 1.99, angleOffset: 0 },
+        { y: 0.84, radius: 1.96, angleOffset: -Math.PI / perRing }
+      ];
+
+      const bezelBaseMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, metalness: 0.88, roughness: 0.18 });
+      const darkHoleMat = new THREE.MeshBasicMaterial({ color: 0x070914 });
+
+      let idx = 0;
+      rings.forEach(ring => {
+        for (let i = 0; i < perRing; i++) {
+          const slotNum = idx + 1; // 1 to 16
+          // Going clockwise when viewed from above starting at front (angle = 0)
+          const angle = -(i / perRing) * Math.PI * 2 + ring.angleOffset;
+          const slotGroup = new THREE.Group();
+          slotGroup.position.set(Math.sin(angle) * ring.radius, ring.y, Math.cos(angle) * ring.radius);
+          slotGroup.rotation.y = angle;
+
+          // Silver keyhole bezel
+          const bezelMat = bezelBaseMat.clone();
+          const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.26, 0.16), bezelMat);
+          bezel.castShadow = true;
+          slotGroup.add(bezel);
+
+          // Dark keyhole mouth
+          const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.12, 0.18), darkHoleMat);
+          slotGroup.add(mouth);
+
+          // Glowing ice rim
+          const rimMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.72 });
+          const rim = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.23, 4), rimMat);
+          rim.rotation.z = Math.PI / 4;
+          rim.scale.set(1.38, 0.78, 1);
+          rim.position.z = 0.095;
+          slotGroup.add(rim);
+
+          // Crisp 3D Circular Number Badge positioned neatly RIGHT ABOVE the keyhole
+          // (Remains 100% readable even after a sword is inserted!)
+          const badgeMat = new THREE.MeshBasicMaterial({
+            map: createSlotNumberTexture(slotNum, 'normal'),
+            transparent: true
+          });
+          const badgePlate = new THREE.Mesh(new THREE.CircleGeometry(0.22, 24), badgeMat);
+          badgePlate.position.set(0, 0.30, 0.11);
+          slotGroup.add(badgePlate);
+
+          // Enlarged invisible raycast hitbox covering both keyhole & number badge
+          const hitbox = new THREE.Mesh(
+            new THREE.BoxGeometry(0.68, 0.74, 0.44),
+            new THREE.MeshBasicMaterial({ visible: false })
+          );
+          hitbox.position.y = 0.12;
+          hitbox.userData.slotIndex = idx;
+          slotGroup.add(hitbox);
+
+          barrelGroup.add(slotGroup);
+          slotMeshes.push(hitbox);
+
+          slotData.push({
+            index: idx,
+            number: slotNum,
+            group: slotGroup,
+            bezelMat,
+            rimMat,
+            rimMesh: rim,
+            badgeMat,
+            angle,
+            y: ring.y,
+            radius: ring.radius,
+            used: false,
+            isTrap: false
+          });
+          idx++;
+        }
+      });
+    }
+
+    function updateSlotBadgeTexture(slot, state) {
+      if (!slot || !slot.badgeMat) return;
+      if (slot.badgeMat.map) slot.badgeMat.map.dispose();
+      slot.badgeMat.map = createSlotNumberTexture(slot.number, state);
+      slot.badgeMat.needsUpdate = true;
+    }
+
+    /* =========================================================================
+     * 7. 100% UNOBSTRUCTED, RADIANT 3D ANIME CHIBI GIRL (STRICT +Z FACING)
+     * ========================================================================= */
+    /**
+     * Builds a mathematically exact curved spherical patch directly on the +Z front
+     * surface of the head (R_face = 0.628, az in [-0.78, +0.78], el in [-0.68, +0.52]).
+     * Outward +Z normals & 1:1 UV mapping guarantee zero distortion.
+     */
+    function createFrontFacePatchGeometry() {
+      const R_face = 0.628;
+      const azMin = -0.78, azMax = 0.78;
+      const elMin = -0.68, elMax = 0.52;
+      const segs = 24;
+
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+
+      for (let j = 0; j <= segs; j++) {
+        const v = j / segs; // 0 (bottom) to 1 (top)
+        const el = elMin + v * (elMax - elMin);
+        const cosEl = Math.cos(el);
+        const sinEl = Math.sin(el);
+
+        for (let i = 0; i <= segs; i++) {
+          const u = i / segs; // 0 (left) to 1 (right)
+          const az = azMin + u * (azMax - azMin);
+
+          const x = R_face * Math.sin(az) * cosEl * HEAD_SCALE.x;
+          const y = R_face * sinEl * HEAD_SCALE.y;
+          const z = R_face * Math.cos(az) * cosEl * HEAD_SCALE.z;
+
+          positions.push(x, y, z);
+          uvs.push(u, v);
+        }
+      }
+
+      const stride = segs + 1;
+      for (let j = 0; j < segs; j++) {
+        for (let i = 0; i < segs; i++) {
+          const a = j * stride + i;
+          const b = j * stride + (i + 1);
+          const c = (j + 1) * stride + i;
+          const d = (j + 1) * stride + (i + 1);
+          // Winding (i,j)->(i+1,j)->(i,j+1) produces outward +Z normals!
+          indices.push(a, b, c);
+          indices.push(b, d, c);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    /**
+     * Builds the crown & back hair dome with STRICT MATHEMATICAL CLEARANCE:
+     * Any triangle touching (z > 0.05 && y < 0.28) is excluded so the hair cap
+     * can NEVER overlap or shadow the face!
+     */
+    function createClearedHairCapGeometry() {
+      const r = HEAD_R + 0.055;
+      const baseGeo = new THREE.SphereGeometry(r, 40, 32);
+      const posAttr = baseGeo.attributes.position;
+      const idxAttr = baseGeo.index;
+
+      const filteredIndices = [];
+      const vA = new THREE.Vector3();
+      const vB = new THREE.Vector3();
+      const vC = new THREE.Vector3();
+
+      const isInsideFaceWindow = (v) => (v.z > 0.05 && v.y < 0.28);
+
+      for (let k = 0; k < idxAttr.count; k += 3) {
+        const ia = idxAttr.getX(k);
+        const ib = idxAttr.getX(k + 1);
+        const ic = idxAttr.getX(k + 2);
+
+        vA.fromBufferAttribute(posAttr, ia);
+        vB.fromBufferAttribute(posAttr, ib);
+        vC.fromBufferAttribute(posAttr, ic);
+
+        if (isInsideFaceWindow(vA) || isInsideFaceWindow(vB) || isInsideFaceWindow(vC)) {
+          continue; // Strictly keep front face 100% open!
+        }
+        filteredIndices.push(ia, ib, ic);
+      }
+
+      baseGeo.setIndex(filteredIndices);
+      baseGeo.scale(1.04, 1.01, 1.02);
+      baseGeo.computeVertexNormals();
+      return baseGeo;
+    }
+
+    function initFaceCanvas() {
+      faceCanvas = document.createElement('canvas');
+      faceCanvas.width = 1024;
+      faceCanvas.height = 1024;
+      faceCtx = faceCanvas.getContext('2d');
+      faceTexture = new THREE.CanvasTexture(faceCanvas);
+      faceTexture.encoding = THREE.sRGBEncoding;
+      faceTexture.anisotropy = 4;
+      drawChibiFace('idle', 0);
+    }
+
+    function drawChibiFace(mode, blink = 0) {
+      const ctx = faceCtx;
+      if (!ctx) return;
+
+      ctx.clearRect(0, 0, 1024, 1024);
+
+      const cx = 512;
+      const eyeY = 512; // Centered cleanly at 50% of canvas height
+      const eyeSpread = 212;
+
+      // 1. Soft Rosy Pink-Peach Blush Ovals under outer corners of both eyes
+      const blushAlpha = mode === 'pop' ? 0.56 : (mode === 'safe' ? 0.48 : 0.38);
+      [-1, 1].forEach(side => {
+        const bx = cx + side * (eyeSpread + 72);
+        const by = eyeY + 132;
+        const grad = ctx.createRadialGradient(bx, by, 10, bx, by, 84);
+        grad.addColorStop(0, `rgba(255, 134, 168, ${blushAlpha})`);
+        grad.addColorStop(0.55, `rgba(255, 158, 184, ${blushAlpha * 0.45})`);
+        grad.addColorStop(1, 'rgba(255, 158, 184, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(bx, by, 84, 48, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tiny white highlight streaks on cheeks
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(bx - 16, by + 6); ctx.lineTo(bx - 6, by - 8);
+        ctx.moveTo(bx + 4, by + 8);  ctx.lineTo(bx + 14, by - 6);
+        ctx.stroke();
+      });
+
+      // 2. Delicate Tiny Anime Nose Dot / Shadow
+      ctx.fillStyle = 'rgba(204, 132, 118, 0.6)';
+      ctx.beginPath();
+      ctx.ellipse(cx, eyeY + 96, 7, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.beginPath();
+      ctx.arc(cx - 2, eyeY + 93, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3. Soft Thin Dark-Brown Arched Eyebrows cleanly above the eyes
+      ctx.strokeStyle = '#532e22';
+      ctx.lineWidth = 11;
+      ctx.lineCap = 'round';
+      [-1, 1].forEach(side => {
+        const ex = cx + side * eyeSpread;
+        ctx.beginPath();
+        if (mode === 'tense') {
+          ctx.moveTo(ex - side * 56, eyeY - 146);
+          ctx.quadraticCurveTo(ex, eyeY - 130, ex + side * 52, eyeY - 166);
+        } else if (mode === 'pop') {
+          ctx.moveTo(ex - 58, eyeY - 160);
+          ctx.quadraticCurveTo(ex, eyeY - 196, ex + 58, eyeY - 160);
+        } else {
+          ctx.moveTo(ex - 54, eyeY - 150);
+          ctx.quadraticCurveTo(ex, eyeY - 168, ex + 54, eyeY - 150);
+        }
+        ctx.stroke();
+      });
+
+      // 4. Eyes & Mouth per Expression
+      if (mode === 'tense') {
+        // Squeezed > < eyes
+        ctx.strokeStyle = '#3a1e14';
+        ctx.lineWidth = 20;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        ctx.beginPath();
+        ctx.moveTo(cx - eyeSpread - 62, eyeY - 46);
+        ctx.lineTo(cx - eyeSpread + 44, eyeY + 4);
+        ctx.lineTo(cx - eyeSpread - 62, eyeY + 54);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(cx + eyeSpread + 62, eyeY - 46);
+        ctx.lineTo(cx + eyeSpread - 44, eyeY + 4);
+        ctx.lineTo(cx + eyeSpread + 62, eyeY + 54);
+        ctx.stroke();
+
+        // Glossy blue anime sweat drop on cheek
+        const sx = cx + eyeSpread + 124;
+        const sy = eyeY - 96;
+        ctx.fillStyle = '#7dd3fc';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 46);
+        ctx.quadraticCurveTo(sx + 34, sy + 14, sx, sy + 36);
+        ctx.quadraticCurveTo(sx - 34, sy + 14, sx, sy - 46);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+
+        // Small wavy 'o' mouth
+        ctx.fillStyle = '#e06b82';
+        ctx.beginPath();
+        ctx.ellipse(cx, eyeY + 186, 26, 24, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#882b40';
+        ctx.lineWidth = 6;
+        ctx.stroke();
+
+      } else if (mode === 'safe') {
+        // Joyous curved ^ ^ smiling eyes
+        ctx.strokeStyle = '#3a1c12';
+        ctx.lineWidth = 22;
+        ctx.lineCap = 'round';
+        [-1, 1].forEach(side => {
+          const ex = cx + side * eyeSpread;
+          ctx.beginPath();
+          ctx.arc(ex, eyeY + 34, 76, Math.PI * 1.15, Math.PI * 1.85);
+          ctx.stroke();
+
+          // Sparkling cheek stars
+          const kx = ex + side * 98;
+          const ky = eyeY + 76;
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath();
+          ctx.moveTo(kx, ky - 24); ctx.lineTo(kx + 8, ky - 8);
+          ctx.lineTo(kx + 24, ky); ctx.lineTo(kx + 8, ky + 8);
+          ctx.lineTo(kx, ky + 24); ctx.lineTo(kx - 8, ky + 8);
+          ctx.lineTo(kx - 24, ky); ctx.lineTo(kx - 8, ky - 8);
+          ctx.closePath();
+          ctx.fill();
+        });
+
+        // Big happy smile
+        ctx.fillStyle = '#e05a74';
+        ctx.beginPath();
+        ctx.moveTo(cx - 70, eyeY + 152);
+        ctx.quadraticCurveTo(cx, eyeY + 142, cx + 70, eyeY + 152);
+        ctx.quadraticCurveTo(cx + 50, eyeY + 234, cx, eyeY + 234);
+        ctx.quadraticCurveTo(cx - 50, eyeY + 234, cx - 70, eyeY + 152);
+        ctx.fill();
+
+        ctx.fillStyle = '#ff9eb4';
+        ctx.beginPath();
+        ctx.ellipse(cx, eyeY + 208, 38, 17, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+      } else {
+        // 'idle' or 'pop': Huge expressive dark-brown to warm-amber anime eyes
+        const isPop = (mode === 'pop');
+        const openScaleY = isPop ? 1.08 : Math.max(0.06, 1 - blink * 0.94);
+
+        [-1, 1].forEach(side => {
+          const ex = cx + side * eyeSpread;
+          ctx.save();
+          ctx.translate(ex, eyeY);
+          ctx.scale(1, openScaleY);
+
+          // Crisp white sclera
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.ellipse(0, 4, 92, 102, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (isPop) {
+            // Huge shocked round eyes with small surprised pupils
+            ctx.fillStyle = '#52291b';
+            ctx.beginPath();
+            ctx.arc(0, 8, 38, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#180905';
+            ctx.beginPath();
+            ctx.arc(0, 8, 19, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(-12, -8, 11, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // Dark-brown to warm-amber gradient iris
+            const irisGrad = ctx.createLinearGradient(0, -86, 0, 92);
+            irisGrad.addColorStop(0.0, '#220e08');
+            irisGrad.addColorStop(0.48, '#5b2e1e');
+            irisGrad.addColorStop(0.80, '#a6633c');
+            irisGrad.addColorStop(1.0, '#e0a268');
+            ctx.fillStyle = irisGrad;
+            ctx.beginPath();
+            ctx.ellipse(0, 8, 74, 86, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Soft golden-brown lower iris glow
+            ctx.fillStyle = 'rgba(255, 224, 178, 0.38)';
+            ctx.beginPath();
+            ctx.ellipse(0, 52, 48, 26, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Deep central pupil
+            ctx.fillStyle = '#180a05';
+            ctx.beginPath();
+            ctx.ellipse(0, 8, 36, 42, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Large glossy white catchlight (top-left)
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.ellipse(-28, -28, 24, 28, -0.22, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Secondary glossy white catchlight (bottom-right)
+            ctx.beginPath();
+            ctx.arc(28, 38, 12, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Tiny upper-right sparkle
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            ctx.beginPath();
+            ctx.arc(26, -34, 7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Thick dark-brown curved upper eyelash line + outer flick
+          ctx.strokeStyle = '#24100b';
+          ctx.lineWidth = 22;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 14, 96, Math.PI * 1.12, Math.PI * 1.88);
+          ctx.stroke();
+
+          ctx.lineWidth = 13;
+          ctx.beginPath();
+          ctx.moveTo(side * 84, -30);
+          ctx.lineTo(side * 108, -48);
+          ctx.stroke();
+
+          // Cute lower lash accent
+          ctx.strokeStyle = 'rgba(58, 28, 18, 0.42)';
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.arc(0, 8, 96, Math.PI * 0.24, Math.PI * 0.76);
+          ctx.stroke();
+
+          ctx.restore();
+        });
+
+        if (isPop) {
+          // Surprised 'O' mouth
+          ctx.fillStyle = '#df5370';
+          ctx.beginPath();
+          ctx.ellipse(cx, eyeY + 190, 38, 46, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#802336';
+          ctx.lineWidth = 8;
+          ctx.stroke();
+        } else {
+          // Cute open happy smile with pink tongue
+          ctx.fillStyle = '#e05d76';
+          ctx.beginPath();
+          ctx.moveTo(cx - 58, eyeY + 158);
+          ctx.quadraticCurveTo(cx, eyeY + 148, cx + 58, eyeY + 158);
+          ctx.quadraticCurveTo(cx + 42, eyeY + 216, cx, eyeY + 216);
+          ctx.quadraticCurveTo(cx - 42, eyeY + 216, cx - 58, eyeY + 158);
+          ctx.fill();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(cx - 34, eyeY + 155, 68, 12);
+
+          ctx.fillStyle = '#ff9fb4';
+          ctx.beginPath();
+          ctx.ellipse(cx, eyeY + 198, 28, 13, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      faceTexture.needsUpdate = true;
+    }
+
+    function setChibiExpression(mode) {
+      if (currentExpression === mode) return;
+      currentExpression = mode;
+      drawChibiFace(mode, 0);
+    }
+
+    function buildAdorableChibiGirl() {
+      initFaceCanvas();
+
+      chibiGroup = new THREE.Group();
+      chibiGroup.position.set(0, CHIBI_SEATED_Y, 0);
+      barrelGroup.add(chibiGroup);
+
+      const plushTex = createSoftPlushTexture();
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe9dc, roughness: 0.55, metalness: 0.02 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: 0x4b2e21, roughness: 0.44, metalness: 0.08 });
+      const camisoleMat = new THREE.MeshStandardMaterial({ color: 0xfdfcff, roughness: 0.58, metalness: 0.04 });
+      const furMat = new THREE.MeshStandardMaterial({ map: plushTex, color: 0xffffff, roughness: 0.88, metalness: 0.02 });
+      const skirtMat = new THREE.MeshStandardMaterial({ color: 0xf8f9ff, roughness: 0.52, metalness: 0.05 });
+      const silverMat = new THREE.MeshStandardMaterial({ color: 0xf1f7ff, metalness: 0.92, roughness: 0.14 });
+      const bootMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.36, metalness: 0.08 });
+
+      /* ---------------- 1. HEAD & 100% UNOBSTRUCTED +Z FACE PATCH ---------------- */
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 1.72, 0);
+      chibiGroup.add(headGroup);
+      chibiParts.head = headGroup;
+
+      // Smooth slightly-oval chibi head sphere (R = 0.62, scaled [1.02, 0.98, 0.96])
+      const headMesh = new THREE.Mesh(new THREE.SphereGeometry(HEAD_R, 48, 36), skinMat);
+      headMesh.scale.set(HEAD_SCALE.x, HEAD_SCALE.y, HEAD_SCALE.z);
+      headMesh.castShadow = true;
+      headGroup.add(headMesh);
+
+      // Mathematically guaranteed +Z Front Face Patch using MeshBasicMaterial (never dark/shadowed!)
+      const facePatchGeo = createFrontFacePatchGeometry();
+      const facePatchMat = new THREE.MeshBasicMaterial({
+        map: faceTexture,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.FrontSide
+      });
+      const facePatchMesh = new THREE.Mesh(facePatchGeo, facePatchMat);
+      facePatchMesh.renderOrder = 3;
+      headGroup.add(facePatchMesh);
+
+      // Cute ears & dangling silver 6-point snowflake earrings
+      chibiParts.earrings = [];
+      [-1, 1].forEach(side => {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.10, 14, 12), skinMat);
+        ear.scale.set(0.50, 0.86, 0.72);
+        ear.position.set(side * 0.61, -0.04, 0.02);
+        headGroup.add(ear);
+
+        const ePivot = new THREE.Group();
+        ePivot.position.set(side * 0.64, -0.12, 0.03);
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.12, 8), silverMat);
+        pin.position.y = -0.06;
+        const flake = createSnowflake3D(0.22, silverMat);
+        flake.position.y = -0.19;
+        ePivot.add(pin, flake);
+        headGroup.add(ePivot);
+        chibiParts.earrings.push(ePivot);
+      });
+
+      /* ---------------- 2. HAIR WITH STRICT FACE CLEARANCE ---------------- */
+      const hairGroup = new THREE.Group();
+      headGroup.add(hairGroup);
+
+      // Crown & Back Hair Cap (mathematically cleared for z > 0.05 && y < 0.28!)
+      const hairCap = new THREE.Mesh(createClearedHairCapGeometry(), hairMat);
+      hairCap.castShadow = true;
+      hairGroup.add(hairCap);
+
+      // 5 Slender Wispy See-Through Bangs (시스루 뱅) ONLY on upper forehead (y: +0.62 -> +0.25)
+      const bangLocks = [
+        { x0: -0.18, xMid: -0.32, xEnd: -0.36, yEnd: 0.25, zEnd: 0.56, r: 0.055 },
+        { x0: -0.09, xMid: -0.17, xEnd: -0.19, yEnd: 0.26, zEnd: 0.60, r: 0.050 },
+        { x0:  0.00, xMid:  0.00, xEnd:  0.00, yEnd: 0.27, zEnd: 0.62, r: 0.048 },
+        { x0:  0.09, xMid:  0.17, xEnd:  0.19, yEnd: 0.26, zEnd: 0.60, r: 0.050 },
+        { x0:  0.18, xMid:  0.32, xEnd:  0.36, yEnd: 0.25, zEnd: 0.56, r: 0.055 }
+      ];
+      bangLocks.forEach(b => {
+        const pts = [
+          new THREE.Vector3(b.x0, 0.62, 0.14),
+          new THREE.Vector3(b.xMid, 0.48, 0.54),
+          new THREE.Vector3(b.xEnd, b.yEnd, b.zEnd)
+        ];
+        const mesh = new THREE.Mesh(createTaperedHairLock(pts, b.r, 0.01, 14, 8, 0.45), hairMat);
+        hairGroup.add(mesh);
+      });
+
+      // Side Face-Framing Locks strictly OUTSIDE cheeks (|x| >= 0.58)
+      [-1, 1].forEach(side => {
+        const sidePts = [
+          new THREE.Vector3(side * 0.58, 0.34, 0.16),
+          new THREE.Vector3(side * 0.68, -0.12, 0.16),
+          new THREE.Vector3(side * 0.65, -0.62, 0.12),
+          new THREE.Vector3(side * 0.72, -1.14, 0.06)
+        ];
+        const lock = new THREE.Mesh(createTaperedHairLock(sidePts, 0.105, 0.018, 18, 10, 0.58), hairMat);
+        lock.castShadow = true;
+        hairGroup.add(lock);
+      });
+
+      // Flowing Multi-Strand S-Wave Back Hair strictly behind neck/shoulders (z <= -0.18)
+      for (let i = 0; i < 10; i++) {
+        const u = i / 9;
+        const xSpread = -0.64 + u * 1.28;
+        const archZ = -0.22 - Math.sin(u * Math.PI) * 0.42;
+        const wave = (i % 2 === 0 ? 1 : -1) * 0.08;
+        const len = 1.62 + Math.sin(u * Math.PI) * 0.28;
+
+        const pts = [
+          new THREE.Vector3(xSpread * 0.88, 0.18, archZ),
+          new THREE.Vector3(xSpread + wave, -0.40, archZ - 0.06),
+          new THREE.Vector3(xSpread - wave, -0.98, archZ - 0.04),
+          new THREE.Vector3(xSpread * 1.08 + wave * 0.6, 0.18 - len, archZ - 0.10)
+        ];
+        const strand = new THREE.Mesh(createTaperedHairLock(pts, 0.16, 0.022, 20, 10, 0.68), hairMat);
+        strand.castShadow = true;
+        hairGroup.add(strand);
+      }
+
+      // Braided Headband arching smoothly across top crown
+      const braidPts = [];
+      for (let i = 0; i <= 18; i++) {
+        const u = i / 18;
+        const a = -1.24 + u * 2.48;
+        braidPts.push(new THREE.Vector3(
+          Math.sin(a) * (HEAD_R + 0.08),
+          Math.cos(a) * (HEAD_R + 0.06) + 0.03,
+          0.10 - Math.abs(Math.sin(a)) * 0.10
+        ));
+      }
+      const braidCurve = new THREE.CatmullRomCurve3(braidPts);
+      hairGroup.add(new THREE.Mesh(new THREE.TubeGeometry(braidCurve, 30, 0.056, 10, false), hairMat));
+
+      for (let i = 2; i <= 16; i++) {
+        const p = braidCurve.getPointAt(i / 18);
+        const t = braidCurve.getTangentAt(i / 18);
+        const link = new THREE.Mesh(new THREE.SphereGeometry(0.062, 8, 8), hairMat);
+        link.scale.set(1.22, 0.78, 0.85);
+        link.position.copy(p);
+        link.lookAt(p.clone().add(t));
+        hairGroup.add(link);
+      }
+
+      // Two Crisp Silver 6-Point Snowflake Hairpins on Upper Hair
+      const pinL = createSnowflake3D(0.28, silverMat);
+      pinL.position.set(-0.44, 0.52, 0.34);
+      pinL.rotation.set(-0.34, -0.52, -0.2);
+      const pinR = createSnowflake3D(0.30, silverMat);
+      pinR.position.set(0.44, 0.54, 0.34);
+      pinR.rotation.set(-0.34, 0.52, 0.2);
+      hairGroup.add(pinL, pinR);
+
+      /* ---------------- 3. CUTE BODY, WHITE CAMISOLE & FUR BOLERO ---------------- */
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.125, 0.28, 16), skinMat);
+      neck.position.set(0, 1.06, 0);
+      chibiGroup.add(neck);
+
+      // Upper chest & shoulder skin
+      const chestProfile = [
+        new THREE.Vector2(0.22, 0.80),
+        new THREE.Vector2(0.29, 0.90),
+        new THREE.Vector2(0.26, 0.98),
+        new THREE.Vector2(0.12, 1.02)
+      ];
+      const chestSkin = new THREE.Mesh(new THREE.LatheGeometry(chestProfile, 24), skinMat);
+      chestSkin.scale.set(1.08, 1.0, 0.84);
+      chibiGroup.add(chestSkin);
+
+      // Silver Snowflake Pendant Necklace
+      const neckChain = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.01, 8, 24), silverMat);
+      neckChain.rotation.x = Math.PI / 2 + 0.34;
+      neckChain.position.set(0, 0.93, 0.04);
+      const neckPendant = createSnowflake3D(0.14, silverMat);
+      neckPendant.position.set(0, 0.84, 0.22);
+      chibiGroup.add(neckChain, neckPendant);
+
+      // White Camisole Crop Top
+      const camiProfile = [
+        new THREE.Vector2(0.20, 0.42),
+        new THREE.Vector2(0.24, 0.56),
+        new THREE.Vector2(0.285, 0.70),
+        new THREE.Vector2(0.27, 0.83),
+        new THREE.Vector2(0.23, 0.84)
+      ];
+      const camisole = new THREE.Mesh(new THREE.LatheGeometry(camiProfile, 26), camisoleMat);
+      camisole.scale.set(1.06, 1.0, 0.88);
+      camisole.castShadow = true;
+      chibiGroup.add(camisole);
+
+      const camiTrim = new THREE.Mesh(new THREE.TorusGeometry(0.265, 0.032, 10, 26), furMat);
+      camiTrim.rotation.x = Math.PI / 2;
+      camiTrim.scale.set(1.04, 0.86, 1.0);
+      camiTrim.position.set(0, 0.82, 0);
+      chibiGroup.add(camiTrim);
+
+      [-0.18, 0.18].forEach(sx => {
+        const strapPts = [
+          new THREE.Vector3(sx, 0.82, 0.15),
+          new THREE.Vector3(sx * 1.06, 0.99, 0.02),
+          new THREE.Vector3(sx, 0.82, -0.14)
+        ];
+        chibiGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strapPts), 10, 0.013, 6, false), camisoleMat));
+      });
+
+      // Slender Waist & Silver Waist Snowflake Chain
+      const waistProfile = [
+        new THREE.Vector2(0.24, 0.20),
+        new THREE.Vector2(0.20, 0.32),
+        new THREE.Vector2(0.195, 0.43)
+      ];
+      const waistSkin = new THREE.Mesh(new THREE.LatheGeometry(waistProfile, 22), skinMat);
+      waistSkin.scale.set(1.04, 1.0, 0.86);
+      chibiGroup.add(waistSkin);
+
+      const waistChain = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.011, 8, 26), silverMat);
+      waistChain.rotation.x = Math.PI / 2;
+      waistChain.scale.set(1.04, 0.88, 1.0);
+      waistChain.position.set(0, 0.22, 0);
+      const waistFlake = createSnowflake3D(0.20, silverMat);
+      waistFlake.position.set(0, 0.18, 0.24);
+      waistFlake.rotation.x = -0.18;
+      chibiGroup.add(waistChain, waistFlake);
+
+      // Fluffy Off-the-Shoulder White Fur Bolero Wrap (clear of neck & chin!)
+      const boleroPts = [
+        new THREE.Vector3(-0.42, 0.68, 0.15),
+        new THREE.Vector3(-0.40, 0.74, -0.08),
+        new THREE.Vector3(-0.20, 0.78, -0.25),
+        new THREE.Vector3( 0.00, 0.77, -0.30),
+        new THREE.Vector3( 0.20, 0.78, -0.25),
+        new THREE.Vector3( 0.40, 0.74, -0.08),
+        new THREE.Vector3( 0.42, 0.68, 0.15)
+      ];
+      const boleroShawl = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(boleroPts), 32, 0.14, 14, false), furMat);
+      boleroShawl.scale.set(1.0, 1.12, 1.0);
+      boleroShawl.castShadow = true;
+      chibiGroup.add(boleroShawl);
+
+      /* ---------------- 4. JOINTED ARMS & CHEERFUL WAVING HAND ---------------- */
+      function createBoleroSleeve() {
+        const sp = [
+          new THREE.Vector2(0.08, 0.00),
+          new THREE.Vector2(0.155, -0.08),
+          new THREE.Vector2(0.175, -0.21),
+          new THREE.Vector2(0.165, -0.32),
+          new THREE.Vector2(0.095, -0.38)
+        ];
+        const m = new THREE.Mesh(new THREE.LatheGeometry(sp, 18), furMat);
+        m.castShadow = true;
+        return m;
+      }
+
+      function createCuteHand(isOpenWave = false, sideSign = -1) {
+        const hg = new THREE.Group();
+        const palm = new THREE.Mesh(new THREE.SphereGeometry(0.082, 14, 12), skinMat);
+        palm.scale.set(1.02, 1.12, 0.62);
+        hg.add(palm);
+
+        const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.021, 0.09, 8), skinMat);
+        thumb.position.set(-sideSign * 0.072, -0.01, 0.015);
+        thumb.rotation.z = sideSign * 0.72;
+        hg.add(thumb);
+
+        if (isOpenWave) {
+          const fOffsets = [-0.045, -0.015, 0.015, 0.044];
+          const fLengths = [0.09, 0.106, 0.102, 0.084];
+          const fAngles  = [0.22, 0.07, -0.07, -0.22];
+          fOffsets.forEach((fx, fi) => {
+            const f = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.017, fLengths[fi], 8), skinMat);
+            f.position.set(fx, 0.09 + fLengths[fi] * 0.25, 0);
+            f.rotation.z = fAngles[fi];
+            const tip = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), skinMat);
+            tip.position.set(fx - Math.sin(fAngles[fi]) * (fLengths[fi] * 0.5), 0.09 + fLengths[fi] * 0.72, 0);
+            hg.add(f, tip);
+          });
+        } else {
+          const tipMitten = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 10), skinMat);
+          tipMitten.scale.set(0.95, 1.0, 0.65);
+          tipMitten.position.set(0, -0.052, 0.01);
+          hg.add(tipMitten);
+        }
+        return hg;
+      }
+
+      // RIGHT ARM (viewer's left, -X — Friendly Waving Pose!)
+      const rightShoulder = new THREE.Group();
+      rightShoulder.position.set(-0.32, 0.82, 0.03);
+      chibiGroup.add(rightShoulder);
+      chibiParts.rightShoulder = rightShoulder;
+
+      rightShoulder.add(new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 10), skinMat));
+      const rUpperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.062, 0.34, 12), skinMat);
+      rUpperArm.position.y = -0.17;
+      rightShoulder.add(rUpperArm);
+
+      const rSleeve = createBoleroSleeve();
+      rSleeve.position.y = -0.02;
+      rightShoulder.add(rSleeve);
+
+      const rightElbow = new THREE.Group();
+      rightElbow.position.set(0, -0.34, 0);
+      rightShoulder.add(rightElbow);
+      chibiParts.rightElbow = rightElbow;
+
+      const rForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.050, 0.32, 12), skinMat);
+      rForearm.position.y = 0.16;
+      rightElbow.add(rForearm);
+
+      const rHand = createCuteHand(true, -1);
+      rHand.position.set(0, 0.36, 0.01);
+      rightElbow.add(rHand);
+
+      rightShoulder.rotation.set(-0.22, 0.12, -0.82);
+      rightElbow.rotation.set(0.18, 0.0, 0.68);
+
+      // LEFT ARM (viewer's right, +X — Relaxed gracefully)
+      const leftShoulder = new THREE.Group();
+      leftShoulder.position.set(0.32, 0.82, 0.03);
+      chibiGroup.add(leftShoulder);
+      chibiParts.leftShoulder = leftShoulder;
+
+      leftShoulder.add(new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 10), skinMat));
+      const lUpperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.062, 0.34, 12), skinMat);
+      lUpperArm.position.y = -0.17;
+      leftShoulder.add(lUpperArm);
+
+      const lSleeve = createBoleroSleeve();
+      lSleeve.position.y = -0.02;
+      leftShoulder.add(lSleeve);
+
+      const leftElbow = new THREE.Group();
+      leftElbow.position.set(0, -0.34, 0);
+      leftShoulder.add(leftElbow);
+      chibiParts.leftElbow = leftElbow;
+
+      const lForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.050, 0.32, 12), skinMat);
+      lForearm.position.y = -0.16;
+      leftElbow.add(lForearm);
+
+      const lHand = createCuteHand(false, 1);
+      lHand.position.set(0, -0.34, 0.01);
+      leftElbow.add(lHand);
+
+      leftShoulder.rotation.set(-0.08, 0, 0.28);
+      leftElbow.rotation.set(-0.22, 0, -0.08);
+
+      /* ---------------- 5. PLEATED MINI-SKIRT & WINTER BOOTS ---------------- */
+      const skirtGeo = new THREE.CylinderGeometry(0.24, 0.54, 0.48, 72, 6, false);
+      const sPos = skirtGeo.attributes.position;
+      for (let i = 0; i < sPos.count; i++) {
+        const vx = sPos.getX(i), vy = sPos.getY(i), vz = sPos.getZ(i);
+        const r = Math.hypot(vx, vz);
+        if (r > 0.01) {
+          const ang = Math.atan2(vz, vx);
+          const hf = (0.24 - vy) / 0.48;
+          const nr = r + Math.sin(ang * 18) * 0.022 * Math.pow(hf, 0.85);
+          sPos.setX(i, (vx / r) * nr);
+          sPos.setZ(i, (vz / r) * nr);
+        }
+      }
+      skirtGeo.computeVertexNormals();
+      const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
+      skirtMesh.position.set(0, -0.02, 0);
+      skirtMesh.castShadow = true;
+      chibiGroup.add(skirtMesh);
+
+      const waistband = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.255, 0.08, 26), camisoleMat);
+      waistband.position.set(0, 0.21, 0);
+      chibiGroup.add(waistband);
+
+      [-0.145, 0.145].forEach(lx => {
+        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.072, 0.52, 14), skinMat);
+        thigh.position.set(lx, -0.44, 0);
+        chibiGroup.add(thigh);
+
+        const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.094, 0.088, 0.36, 16), bootMat);
+        bootShaft.position.set(lx, -0.82, 0.01);
+        chibiGroup.add(bootShaft);
+
+        const bootShoe = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 10), bootMat);
+        bootShoe.scale.set(0.92, 0.68, 1.48);
+        bootShoe.position.set(lx, -1.00, 0.08);
+        chibiGroup.add(bootShoe);
+
+        const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.042, 10, 18), furMat);
+        cuff.rotation.x = Math.PI / 2;
+        cuff.position.set(lx, -0.64, 0.01);
+        chibiGroup.add(cuff);
+      });
+
+      /* ---------------- 6. ORBITING 3D GOLDEN STARS (ON POP!) ---------------- */
+      const starsGroup = new THREE.Group();
+      starsGroup.position.set(0, 2.72, 0);
+      starsGroup.visible = false;
+      chibiGroup.add(starsGroup);
+      chibiParts.popStars = starsGroup;
+
+      const goldStarMat = new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.45,
+        metalness: 0.65,
+        roughness: 0.2
+      });
+      for (let s = 0; s < 5; s++) {
+        const sa = (s / 5) * Math.PI * 2;
+        const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), goldStarMat);
+        st.scale.set(1.1, 1.1, 0.42);
+        st.position.set(Math.cos(sa) * 0.80, Math.sin(sa * 2) * 0.10, Math.sin(sa) * 0.80);
+        starsGroup.add(st);
+      }
+    }
+
+    /* =========================================================================
+     * 8. SNOWFLAKE CRYSTAL SWORDS & GHOST PREVIEW
+     * ========================================================================= */
+    const SWORD_PALETTE = [
+      { hilt: 0xc4b5fd, blade: 0xddd6fe },
+      { hilt: 0x7dd3fc, blade: 0xbae6fd },
+      { hilt: 0xfda4af, blade: 0xfecdd3 },
+      { hilt: 0x6ee7b7, blade: 0xa7f3d0 }
+    ];
+
+    function createSnowflakeSword(paletteIdx, isGhost = false) {
+      const pal = SWORD_PALETTE[paletteIdx % SWORD_PALETTE.length];
+      const g = new THREE.Group();
+
+      const hiltMat = isGhost
+        ? new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.42 })
+        : new THREE.MeshStandardMaterial({ color: pal.hilt, roughness: 0.22, metalness: 0.36 });
+
+      const bladeMat = isGhost
+        ? new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.36 })
+        : new THREE.MeshPhysicalMaterial({
+            color: pal.blade,
+            emissive: pal.hilt,
+            emissiveIntensity: 0.28,
+            roughness: 0.12,
+            metalness: 0.15,
+            transparent: true,
+            opacity: 0.88
+          });
+
+      const silverMat = isGhost
+        ? new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 })
+        : new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.92, roughness: 0.14 });
+
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.11, 1.48, 4), bladeMat);
+      blade.rotation.x = -Math.PI / 2;
+      blade.position.z = -0.74;
+      g.add(blade);
+
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.13, 0.12), silverMat);
+      guard.position.z = 0.04;
+      g.add(guard);
+
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.096, 0.56, 10), hiltMat);
+      grip.rotation.x = Math.PI / 2;
+      grip.position.z = 0.36;
+      g.add(grip);
+
+      const pommel = createSnowflake3D(0.40, silverMat);
+      pommel.position.z = 0.72;
+      g.add(pommel);
+
+      g.userData.bladeMat = bladeMat;
+      return g;
+    }
+
+    function buildGhostSword() {
+      ghostSword = createSnowflakeSword(0, true);
+      ghostSword.visible = false;
+      barrelGroup.add(ghostSword);
+    }
+
+    /* =========================================================================
+     * 9. PARTICLES, TRAP REVEAL & CLEAN DISPOSAL
+     * ========================================================================= */
+    function spawnSparkleBurst(worldPos, count = 26) {
+      const palette = [0x7dd3fc, 0xffffff, 0xc4b5fd, 0xfbbf24];
+      const geo = new THREE.OctahedronGeometry(0.10, 0);
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: palette[i % palette.length], transparent: true, opacity: 1 });
+        const m = new THREE.Mesh(geo, mat);
+        m.position.copy(worldPos);
+        scene.add(m);
+        const speed = 2.2 + Math.random() * 4.0;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.random() * Math.PI * 0.75;
+        burstParticles.push({
+          mesh: m,
+          vx: Math.sin(phi) * Math.cos(theta) * speed,
+          vy: Math.cos(phi) * speed + 2.2,
+          vz: Math.sin(phi) * Math.sin(theta) * speed,
+          rx: (Math.random() - 0.5) * 9,
+          ry: (Math.random() - 0.5) * 9,
+          life: 1.1 + Math.random() * 0.65,
+          maxLife: 1.75
+        });
+      }
+    }
+
+    function spawnCrystalConfetti(isGoldVictory = false) {
+      const palette = isGoldVictory
+        ? [0xfbbf24, 0xfef08a, 0xffffff, 0x7dd3fc, 0x34d399]
+        : [0xfda4af, 0xfbbf24, 0xc4b5fd, 0x7dd3fc, 0xffffff];
+      const geo = new THREE.PlaneGeometry(0.24, 0.15);
+      for (let i = 0; i < 68; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: palette[i % palette.length],
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 1
+        });
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(
+          (Math.random() - 0.5) * 1.4,
+          3.3 + Math.random() * 0.8,
+          (Math.random() - 0.5) * 1.4
+        );
+        scene.add(m);
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 2.4 + Math.random() * 4.5;
+        burstParticles.push({
+          mesh: m,
+          vx: Math.cos(ang) * spd,
+          vy: 5.5 + Math.random() * 5.2,
+          vz: Math.sin(ang) * spd,
+          rx: (Math.random() - 0.5) * 11,
+          ry: (Math.random() - 0.5) * 11,
+          life: 1.8 + Math.random() * 0.9,
+          maxLife: 2.7
+        });
+      }
+    }
+
+    function disposeGroup(group) {
+      group.traverse(child => {
+        if (child.isMesh) {
+          if (child.geometry) child.geometry.dispose();
+          if (child.material) {
+            if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+            else {
+              if (child.material.map && child.material.map !== faceTexture) child.material.map.dispose();
+              child.material.dispose();
+            }
+          }
+        }
+      });
+    }
+
+    function clearDynamicObjects() {
+      activeSwords.forEach(s => { barrelGroup.remove(s.group); disposeGroup(s.group); });
+      activeSwords = [];
+
+      trapMarkers.forEach(m => { barrelGroup.remove(m.group); disposeGroup(m.group); });
+      trapMarkers = [];
+
+      burstParticles.forEach(p => {
+        scene.remove(p.mesh);
+        if (p.mesh.material) p.mesh.material.dispose();
+      });
+      burstParticles = [];
+    }
+
+    function revealHiddenTraps() {
+      trapMarkers.forEach(m => { barrelGroup.remove(m.group); disposeGroup(m.group); });
+      trapMarkers = [];
+
+      const rubyMat = new THREE.MeshStandardMaterial({
+        color: 0xf43f5e,
+        emissive: 0xe11d48,
+        emissiveIntensity: 0.78,
+        roughness: 0.16,
+        metalness: 0.2
+      });
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: 0xfb7185,
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide
+      });
+
+      slotData.forEach(s => {
+        if (!s.isTrap) return;
+        s.bezelMat.color.setHex(0xfb7185);
+        s.rimMat.color.setHex(0xf43f5e);
+        s.rimMat.opacity = 1.0;
+        s.rimMesh.visible = true;
+        updateSlotBadgeTexture(s, 'trap');
+
+        const g = new THREE.Group();
+        const dirX = Math.sin(s.angle);
+        const dirZ = Math.cos(s.angle);
+        g.position.set(dirX * (s.radius + 0.54), s.y, dirZ * (s.radius + 0.54));
+        g.rotation.y = s.angle;
+
+        const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), rubyMat);
+        crystal.scale.set(0.85, 1.38, 0.85);
+        const halo = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.43, 20), haloMat);
+        g.add(crystal, halo);
+
+        barrelGroup.add(g);
+        trapMarkers.push({ group: g, crystal, halo, phase: Math.random() * Math.PI * 2 });
+      });
+    }
+
+    /* =========================================================================
+     * 10. CORE GAMEPLAY FLOW (0.36s TENSION BEAT, CLEAN MESSAGES)
+     * ========================================================================= */
+    function startNewRound() {
+      if (resultModalTimeout) {
+        clearTimeout(resultModalTimeout);
+        resultModalTimeout = null;
+      }
+      $('result-modal').classList.remove('open');
+
+      clearDynamicObjects();
+      build16NumberedSlots();
+
+      // Shuffle 16 slots and secretly assign 6 traps (never shown in UI)
+      const indices = Array.from({ length: TOTAL_SLOTS }, (_, i) => i);
+      for (let i = indices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [indices[i], indices[j]] = [indices[j], indices[i]];
+      }
+      for (let t = 0; t < TRAP_COUNT; t++) {
+        slotData[indices[t]].isTrap = true;
+      }
+
+      currentStreak = 0;
+      gameState = 'IDLE';
+      stateTimer = 0;
+      activeSlotIndex = -1;
+      hoveredSlotIdx = -1;
+      safeBounceTimer = 0;
+      screenShakeTimer = 0;
+      popActive = false;
+      popTime = 0;
+
+      chibiGroup.position.set(0, CHIBI_SEATED_Y, 0);
+      chibiGroup.rotation.set(0, 0, 0);
+      if (chibiParts.popStars) chibiParts.popStars.visible = false;
+      if (springMesh) springMesh.scale.y = 1.45;
+      if (ghostSword) ghostSword.visible = false;
+      $('hover-slot-pill').classList.remove('visible');
+      setChibiExpression('idle');
+
+      setToast('번호가 적힌 구멍을 클릭하거나 스페이스바로 칼을 꽂아보세요!', 'normal');
+      updateHUD();
+    }
+
+    function stabSlot(index) {
+      if (gameState !== 'IDLE') return;
+      const slot = slotData[index];
+      if (!slot || slot.used) return;
+
+      ensureAudio();
+      slot.used = true;
+      slot.rimMesh.visible = false;
+      slot.bezelMat.color.setHex(0x94a3b8);
+      updateSlotBadgeTexture(slot, 'used');
+
+      if (ghostSword) ghostSword.visible = false;
+      hoveredSlotIdx = -1;
+      $('canvas-container').classList.remove('slot-hover');
+      $('hover-slot-pill').classList.remove('visible');
+
+      activeSlotIndex = index;
+      gameState = 'STABBING';
+      stateTimer = 0;
+
+      const sword = createSnowflakeSword(activeSwords.length, false);
+      const dirX = Math.sin(slot.angle);
+      const dirZ = Math.cos(slot.angle);
+      const startPos = new THREE.Vector3(dirX * (slot.radius + 1.85), slot.y, dirZ * (slot.radius + 1.85));
+      const endPos = new THREE.Vector3(dirX * (slot.radius + 0.12), slot.y, dirZ * (slot.radius + 0.12));
+      sword.position.copy(startPos);
+      sword.rotation.y = slot.angle;
+      barrelGroup.add(sword);
+
+      activeSwords.push({ group: sword, startPos, endPos, progress: 0 });
+
+      SoundFX.playSwordSlide();
+      setToast(`#${slot.number} 구멍 찌르는 중... 두근두근!`, 'suspense');
+      updateHUD();
+    }
+
+    function stabRandomSlot() {
+      if (gameState !== 'IDLE') return;
+      const openSlots = slotData.filter(s => !s.used);
+      if (openSlots.length === 0) return;
+
+      const pick = openSlots[Math.floor(Math.random() * openSlots.length)];
+      targetCamAngle = pick.angle;
+      stabSlot(pick.index);
+    }
+
+    function enterSuspensePhase() {
+      gameState = 'SUSPENSE';
+      stateTimer = 0;
+      setChibiExpression('tense');
+      SoundFX.playHeartbeat();
+    }
+
+    function resolveStabOutcome() {
+      const slot = slotData[activeSlotIndex];
+      if (!slot) {
+        gameState = 'IDLE';
+        return;
+      }
+
+      if (slot.isTrap) {
+        // POP!!
+        gameState = 'POPPED';
+        popActive = true;
+        popTime = 0;
+        screenShakeTimer = 0.42;
+        setChibiExpression('pop');
+        if (chibiParts.popStars) chibiParts.popStars.visible = true;
+
+        SoundFX.playPopSpring();
+        revealHiddenTraps();
+        spawnCrystalConfetti(false);
+        setToast(`💥 POP! #${slot.number} 구멍에서 제니가 튀어나왔어요!`, 'pop');
+        updateHUD();
+
+        resultModalTimeout = setTimeout(() => openResultModal('POPPED', slot.number), 1250);
+      } else {
+        // SAFE!!
+        currentStreak++;
+        if (currentStreak > bestStreak) bestStreak = currentStreak;
+
+        const lastSword = activeSwords[activeSwords.length - 1];
+        if (lastSword && lastSword.group.userData.bladeMat) {
+          lastSword.group.userData.bladeMat.emissive.setHex(currentStreak >= 7 ? 0xfbbf24 : 0x38bdf8);
+          lastSword.group.userData.bladeMat.emissiveIntensity = 0.65;
+        }
+
+        const worldSlotPos = new THREE.Vector3();
+        slot.group.getWorldPosition(worldSlotPos);
+        spawnSparkleBurst(worldSlotPos, 26);
+        SoundFX.playSafeChime(currentStreak);
+
+        setChibiExpression('safe');
+        safeBounceTimer = 0.90;
+
+        if (currentStreak >= SAFE_SLOTS_TOTAL) {
+          gameState = 'CLEARED';
+          revealHiddenTraps();
+          spawnCrystalConfetti(true);
+          SoundFX.playVictoryChord();
+          setToast(`👑 10연승 ALL CLEAR!! [${REWARDS[9]}]`, 'win');
+          updateHUD();
+
+          resultModalTimeout = setTimeout(() => openResultModal('CLEARED', slot.number), 1150);
+        } else {
+          gameState = 'IDLE';
+          const earnedNow = REWARDS[currentStreak - 1];
+          setToast(`✨ #${slot.number} 세이프! ${currentStreak}연승 달성 (${earnedNow})`, 'safe');
+          updateHUD();
+        }
+      }
+    }
+
+    function claimReward() {
+      if (gameState !== 'IDLE' || currentStreak < 1) return;
+      ensureAudio();
+
+      gameState = 'CLAIMED';
+      setChibiExpression('safe');
+      safeBounceTimer = 1.25;
+      revealHiddenTraps();
+      spawnCrystalConfetti(true);
+      SoundFX.playVictoryChord();
+
+      const earned = REWARDS[Math.min(currentStreak - 1, REWARDS.length - 1)];
+      setToast(`🎁 보상 확정! ${currentStreak}연승 [${earned}] 획득!`, 'win');
+      updateHUD();
+
+      resultModalTimeout = setTimeout(() => openResultModal('CLAIMED', -1), 900);
+    }
+
+    /* =========================================================================
+     * 11. HUD UPDATES & RESULT MODAL (ZERO TRAP COUNT / PROBABILITY)
+     * ========================================================================= */
+    function setToast(msg, state = 'normal') {
+      const el = $('toast-banner');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = 'toast-banner';
+      if (state === 'suspense') el.classList.add('state-suspense');
+      else if (state === 'safe') el.classList.add('state-safe');
+      else if (state === 'pop') el.classList.add('state-pop');
+      else if (state === 'win') el.classList.add('state-win');
+      void el.offsetWidth;
+      el.classList.add('pop-anim');
+    }
+
+    function updateHUD() {
+      $('stat-streak').textContent = currentStreak;
+      $('stat-best').textContent = bestStreak;
+      const openSlots = slotData.filter(s => !s.used).length;
+      $('stat-remaining').textContent = openSlots;
+
+      const canAct = (gameState === 'IDLE');
+      $('btn-random-stab').disabled = !canAct;
+      $('btn-claim').disabled = !(canAct && currentStreak >= 1);
+
+      renderRewardLadder();
+    }
+
+    function renderRewardLadder() {
+      const list = $('ladder-list');
+      const clamped = Math.min(currentStreak, 10);
+      $('ladder-count').textContent = `${clamped} / 10`;
+
+      list.innerHTML = '';
+      REWARDS.forEach((text, i) => {
+        const tier = i + 1;
+        const row = document.createElement('div');
+        row.className = 'ladder-row';
+        if (tier < currentStreak) row.classList.add('done');
+        else if (tier === currentStreak) row.classList.add('current');
+        else if (tier === currentStreak + 1 && gameState !== 'POPPED') row.classList.add('next');
+
+        row.innerHTML = `
+          <span class="ladder-step-num">${tier}</span>
+          <span class="ladder-reward-text">${text}</span>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    function toggleLadder() {
+      $('ladder-panel').classList.toggle('collapsed');
+    }
+
+    function openResultModal(type, slotNumber) {
+      const modal = $('result-modal');
+      const emoji = $('result-emoji');
+      const heading = $('result-heading');
+      const sub = $('result-sub');
+      const earnedLabel = $('result-earned-label');
+      const earnedValue = $('result-earned-value');
+      const revealNote = $('result-reveal-note');
+
+      heading.className = 'result-heading';
+
+      if (type === 'CLEARED') {
+        emoji.textContent = '👑';
+        heading.textContent = '10연승 ALL CLEAR!';
+        heading.classList.add('win');
+        sub.textContent = '모든 위기를 피해 10단계까지 완벽 클리어했어요!';
+        earnedLabel.textContent = '최종 획득 보상';
+        earnedValue.textContent = REWARDS[9];
+        revealNote.textContent = '숨어있던 함정 구멍을 통에 루비 마커로 공개했어요!';
+      } else if (type === 'CLAIMED') {
+        emoji.textContent = '🎁';
+        heading.textContent = '보상 확정 성공!';
+        heading.classList.add('win');
+        sub.textContent = `${currentStreak}연승에서 멋지게 멈춰 보상을 챙겼어요!`;
+        earnedLabel.textContent = '확정된 보상';
+        earnedValue.textContent = REWARDS[Math.min(currentStreak - 1, 9)];
+        revealNote.textContent = '숨어있던 함정 구멍을 통에 루비 마커로 공개했어요. 돌려보며 확인해 보세요!';
+      } else {
+        emoji.textContent = '💥';
+        heading.textContent = `POP! #${slotNumber} 구멍!`;
+        heading.classList.add('pop');
+        sub.textContent = currentStreak > 0
+          ? `${currentStreak}연승 후 #${slotNumber} 구멍에서 제니가 튀어나왔어요!`
+          : `#${slotNumber} 구멍에서 바로 제니가 튀어나왔어요!`;
+        earnedLabel.textContent = '최종 결과';
+        earnedValue.textContent = '꽝 (다음 기회에!)';
+        revealNote.textContent = '숨어있던 함정 구멍들이 통에 루비 마커로 공개되었습니다.';
+      }
+
+      modal.classList.add('open');
+    }
+
+    function closeResultToInspect() {
+      $('result-modal').classList.remove('open');
+    }
+
+    function resetCamera() {
+      targetCamAngle = null;
+      camera.position.copy(DEFAULT_CAM_POS);
+      controls.target.copy(DEFAULT_CAM_TARGET);
+      controls.update();
+    }
+
+    /* =========================================================================
+     * 12. RAYCASTER POINTER INTERACTION (STRICT 6px DRAG-VS-CLICK THRESHOLD)
+     * ========================================================================= */
+    function updatePointerNDC(clientX, clientY) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    function raycastOpenSlot() {
+      if (gameState !== 'IDLE') return -1;
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hits = raycaster.intersectObjects(slotMeshes, false);
+      for (let i = 0; i < hits.length; i++) {
+        const idx = hits[i].object.userData.slotIndex;
+        if (idx !== undefined && slotData[idx] && !slotData[idx].used) {
+          return idx;
+        }
+      }
+      return -1;
+    }
+
+    function setupPointerEvents() {
+      const dom = renderer.domElement;
+
+      dom.addEventListener('pointerdown', (e) => {
+        targetCamAngle = null;
+        pointerDownPos.x = e.clientX;
+        pointerDownPos.y = e.clientY;
+        isPointerTracking = true;
+      });
+
+      dom.addEventListener('pointermove', (e) => {
+        updatePointerNDC(e.clientX, e.clientY);
+        const hitIdx = raycastOpenSlot();
+
+        if (hitIdx !== hoveredSlotIdx) {
+          if (hoveredSlotIdx >= 0 && slotData[hoveredSlotIdx] && !slotData[hoveredSlotIdx].used) {
+            const prev = slotData[hoveredSlotIdx];
+            prev.bezelMat.color.setHex(0xdbeafe);
+            prev.rimMat.color.setHex(0x7dd3fc);
+            updateSlotBadgeTexture(prev, 'normal');
+          }
+
+          hoveredSlotIdx = hitIdx;
+          const container = $('canvas-container');
+          const hoverPill = $('hover-slot-pill');
+
+          if (hoveredSlotIdx >= 0) {
+            const s = slotData[hoveredSlotIdx];
+            s.bezelMat.color.setHex(0xfbbf24);
+            s.rimMat.color.setHex(0xfef08a);
+            updateSlotBadgeTexture(s, 'hover');
+            container.classList.add('slot-hover');
+
+            hoverPill.textContent = `구멍 #${s.number} 선택`;
+            hoverPill.classList.add('visible');
+
+            const dist = s.radius + 1.25;
+            ghostSword.position.set(Math.sin(s.angle) * dist, s.y, Math.cos(s.angle) * dist);
+            ghostSword.rotation.y = s.angle;
+            ghostSword.visible = true;
+            SoundFX.playHoverTick();
+          } else {
+            container.classList.remove('slot-hover');
+            hoverPill.classList.remove('visible');
+            ghostSword.visible = false;
+          }
+        }
+      });
+
+      dom.addEventListener('pointerup', (e) => {
+        if (!isPointerTracking) return;
+        isPointerTracking = false;
+
+        const dragDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        if (dragDist >= 6) return;
+
+        updatePointerNDC(e.clientX, e.clientY);
+        const hitIdx = raycastOpenSlot();
+        if (hitIdx >= 0) {
+          stabSlot(hitIdx);
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if ($('result-modal').classList.contains('open')) {
+            startNewRound();
+            return;
+          }
+          stabRandomSlot();
+        }
+      });
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    /* =========================================================================
+     * 13. MAIN ANIMATION LOOP (CLAMPED performance.now() dt)
+     * ========================================================================= */
+    let lastTimeMs = performance.now();
+
+    function animate(nowMs) {
+      requestAnimationFrame(animate);
+
+      const tNow = typeof nowMs === 'number' ? nowMs : performance.now();
+      const dt = Math.min(Math.max((tNow - lastTimeMs) / 1000, 0.001), 0.05);
+      lastTimeMs = tNow;
+      const elapsed = tNow * 0.001;
+
+      // 1. Smoothly orbit toward randomly chosen slot if triggered
+      if (targetCamAngle !== null) {
+        const offset = camera.position.clone().sub(controls.target);
+        const curRadius = Math.hypot(offset.x, offset.z);
+        const curAngle = Math.atan2(offset.x, offset.z);
+        let diff = targetCamAngle - curAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+
+        if (Math.abs(diff) < 0.03) {
+          targetCamAngle = null;
+        } else {
+          const nextAng = curAngle + diff * Math.min(1, dt * 6.5);
+          camera.position.x = controls.target.x + Math.sin(nextAng) * curRadius;
+          camera.position.z = controls.target.z + Math.cos(nextAng) * curRadius;
+        }
+      }
+      controls.update();
+
+      // Gentle camera shake on POP!
+      if (screenShakeTimer > 0) {
+        screenShakeTimer = Math.max(0, screenShakeTimer - dt);
+        const amp = (screenShakeTimer / 0.42) * 0.16;
+        barrelPivot.position.x = (Math.random() - 0.5) * amp;
+        barrelPivot.position.z = (Math.random() - 0.5) * amp;
+        if (screenShakeTimer === 0) barrelPivot.position.set(0, 0.2, 0);
+      }
+
+      // 2. Plunging Sword & 0.36s Tension Beat
+      if (gameState === 'STABBING' && activeSwords.length > 0) {
+        const sw = activeSwords[activeSwords.length - 1];
+        sw.progress = Math.min(1, sw.progress + dt * 5.8);
+        const ease = 1 - Math.pow(1 - sw.progress, 3);
+        sw.group.position.lerpVectors(sw.startPos, sw.endPos, ease);
+        if (sw.progress >= 1) {
+          enterSuspensePhase();
+        }
+      } else if (gameState === 'SUSPENSE') {
+        stateTimer += dt;
+        const beat = Math.sin((stateTimer / 0.36) * Math.PI);
+        barrelPivot.position.x = (Math.random() - 0.5) * 0.09;
+        barrelPivot.position.z = (Math.random() - 0.5) * 0.09;
+        springMesh.scale.y = 1.45 - beat * 0.28;
+        chibiGroup.position.y = CHIBI_SEATED_Y - beat * 0.14;
+
+        if (chibiParts.rightShoulder && chibiParts.rightElbow) {
+          chibiParts.rightShoulder.rotation.set(-0.55, 0.25, -0.45);
+          chibiParts.rightElbow.rotation.set(0.55, 0, 0.95);
+        }
+        if (chibiParts.leftShoulder && chibiParts.leftElbow) {
+          chibiParts.leftShoulder.rotation.set(-0.52, -0.22, 0.45);
+          chibiParts.leftElbow.rotation.set(-0.95, 0, -0.32);
+        }
+
+        if (stateTimer >= 0.36) {
+          barrelPivot.position.set(0, 0.2, 0);
+          springMesh.scale.y = 1.45;
+          resolveStabOutcome();
+        }
+      }
+
+      // 3. Chibi Girl Character Animation
+      if (popActive) {
+        popTime += dt;
+
+        const springStretch = 1.45 + Math.exp(-popTime * 3.0) * Math.sin(popTime * 19.0) * 1.45 + (popTime < 0.45 ? 1.65 : 0.65);
+        springMesh.scale.y = Math.max(0.75, springStretch);
+
+        const liftY = popTime < 1.05
+          ? Math.sin((popTime / 1.05) * Math.PI * 0.88) * 3.55
+          : 1.75 + Math.sin((popTime - 1.05) * 3.6) * 0.16;
+        chibiGroup.position.y = CHIBI_SEATED_Y + liftY;
+        chibiGroup.position.x = Math.sin(popTime * 2.4) * 0.16 * Math.exp(-popTime * 1.3);
+
+        chibiGroup.rotation.y = popTime < 0.95
+          ? (popTime / 0.95) * Math.PI * 2
+          : Math.sin(popTime * 3.0) * 0.12;
+
+        const jitter = Math.sin(popTime * 18) * 0.08;
+        if (chibiParts.rightShoulder && chibiParts.rightElbow) {
+          chibiParts.rightShoulder.rotation.set(-0.18, 0.1, -1.35 + jitter);
+          chibiParts.rightElbow.rotation.set(0.08, 0, 0.45);
+        }
+        if (chibiParts.leftShoulder && chibiParts.leftElbow) {
+          chibiParts.leftShoulder.rotation.set(-0.18, -0.1, 2.55 - jitter);
+          chibiParts.leftElbow.rotation.set(-0.15, 0, 0.12);
+        }
+
+        if (chibiParts.popStars) {
+          chibiParts.popStars.rotation.y += dt * 3.4;
+          chibiParts.popStars.position.y = 2.74 + Math.sin(popTime * 6) * 0.07;
+        }
+      } else {
+        let hopY = 0;
+        if (safeBounceTimer > 0) {
+          safeBounceTimer = Math.max(0, safeBounceTimer - dt);
+          hopY = Math.abs(Math.sin(safeBounceTimer * Math.PI * 3.0)) * 0.34;
+          if (safeBounceTimer === 0 && gameState === 'IDLE') {
+            setChibiExpression('idle');
+          }
+        }
+
+        if (gameState !== 'SUSPENSE') {
+          chibiGroup.position.y = CHIBI_SEATED_Y + Math.sin(elapsed * 2.3) * 0.04 + hopY;
+
+          const isCheer = safeBounceTimer > 0;
+          if (chibiParts.rightShoulder && chibiParts.rightElbow) {
+            const waveSpeed = isCheer ? 10.5 : 4.2;
+            const waveAmp = isCheer ? 0.24 : 0.16;
+            chibiParts.rightShoulder.rotation.set(-0.22, 0.12, -0.82 + Math.sin(elapsed * waveSpeed) * 0.08);
+            chibiParts.rightElbow.rotation.set(0.18, 0.0, 0.68 + Math.sin(elapsed * waveSpeed) * waveAmp);
+          }
+          if (chibiParts.leftShoulder && chibiParts.leftElbow) {
+            if (isCheer) {
+              chibiParts.leftShoulder.rotation.set(-0.20, -0.10, 2.25 + Math.sin(elapsed * 10) * 0.14);
+              chibiParts.leftElbow.rotation.set(-0.25, 0, 0.10);
+            } else {
+              chibiParts.leftShoulder.rotation.set(-0.08, 0, 0.28 + Math.sin(elapsed * 2.0) * 0.04);
+              chibiParts.leftElbow.rotation.set(-0.22, 0, -0.08);
+            }
+          }
+        }
+
+        if (chibiParts.head) {
+          chibiParts.head.rotation.z = Math.sin(elapsed * 1.45) * 0.045;
+          chibiParts.head.rotation.y = Math.sin(elapsed * 0.85) * 0.07;
+        }
+
+        if (chibiParts.earrings) {
+          chibiParts.earrings.forEach((er, idx) => {
+            er.rotation.z = Math.sin(elapsed * 3.0 + idx) * 0.08;
+          });
+        }
+
+        // Gentle periodic eye blink every ~3.2s during idle
+        if (currentExpression === 'idle') {
+          blinkTimer -= dt;
+          if (blinkTimer <= 0) {
+            const phase = -blinkTimer / 0.14;
+            if (phase < 1) {
+              drawChibiFace('idle', Math.sin(phase * Math.PI));
+            } else {
+              drawChibiFace('idle', 0);
+              blinkTimer = 2.8 + Math.random() * 1.0;
+            }
+          }
+        }
+      }
+
+      // 4. Open Slot Rim Pulse & Ghost Sword Hover Bob
+      const pulse = 0.45 + Math.sin(elapsed * 3.5) * 0.30;
+      slotData.forEach((s, i) => {
+        if (!s.used && i !== hoveredSlotIdx && !(gameState !== 'IDLE' && s.isTrap)) {
+          s.rimMat.opacity = pulse;
+        }
+      });
+      if (ghostSword && ghostSword.visible && hoveredSlotIdx >= 0) {
+        const s = slotData[hoveredSlotIdx];
+        const bobDist = s.radius + 1.25 + Math.sin(elapsed * 6.5) * 0.14;
+        ghostSword.position.set(Math.sin(s.angle) * bobDist, s.y, Math.cos(s.angle) * bobDist);
+      }
+
+      // 5. Ruby-Red Trap Reveal Beacon Pulse
+      trapMarkers.forEach(m => {
+        m.phase += dt * 4.2;
+        m.crystal.rotation.y += dt * 3.2;
+        const sc = 1.0 + Math.sin(m.phase) * 0.22;
+        m.halo.scale.set(sc, sc, 1);
+      });
+
+      // 6. Burst Confetti & Ice Sparkles
+      for (let i = burstParticles.length - 1; i >= 0; i--) {
+        const p = burstParticles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          if (p.mesh.material) p.mesh.material.dispose();
+          burstParticles.splice(i, 1);
+        } else {
+          p.vy -= 8.8 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.rotation.x += p.rx * dt;
+          p.mesh.rotation.y += p.ry * dt;
+          p.mesh.material.opacity = Math.min(1, p.life / (p.maxLife * 0.45));
+        }
+      }
+
+      // 7. Ambient Falling Snow
+      if (snowParticles) {
+        const pos = snowParticles.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          let y = pos.getY(i) - (0.72 + (i % 5) * 0.12) * dt;
+          let x = pos.getX(i) + Math.sin(elapsed * 0.75 + i) * 0.16 * dt;
+          if (y < -0.5) {
+            y = 15.5;
+            x = (Math.random() - 0.5) * 30;
+          }
+          pos.setXY(i, x, y);
+        }
+        pos.needsUpdate = true;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    /* =========================================================================
+     * 14. BOOTSTRAP
+     * ========================================================================= */
+    window.onload = function () {
+      initScene();
+      startNewRound();
+      lastTimeMs = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
