@@ -1,600 +1,3275 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>JENNIE LAND - ARCADE EDITION</title>
-    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-    <style>
-        * { box-sizing: border-box; font-family: 'Pretendard', sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
-        body { 
-            margin: 0; padding: 0; 
-            background: radial-gradient(circle at center, #1e1b4b 0%, #090914 100%);
-            display: flex; flex-direction: column; align-items: center; justify-content: center; 
-            min-height: 100vh; overflow: hidden; 
-        }
-        
-        /* 네온 사인 타이틀 */
-        .header-sign {
-            background: #141428;
-            border: 3px solid #ff4081;
-            border-radius: 16px;
-            padding: 8px 36px;
-            margin-bottom: 14px;
-            box-shadow: 0 0 20px rgba(255, 64, 129, 0.5), inset 0 0 15px rgba(255, 64, 129, 0.3);
-        }
-        h1 { 
-            margin: 0;
-            color: #fff;
-            font-size: 2rem; 
-            font-weight: 900;
-            letter-spacing: 3px;
-            text-shadow: 0 0 7px #fff, 0 0 15px #ffeb3b, 0 0 30px #ff9800;
-            animation: neonPulse 2.5s infinite alternate;
-        }
-        @keyframes neonPulse {
-            0%, 100% { text-shadow: 0 0 7px #fff, 0 0 15px #ffeb3b, 0 0 30px #ff9800; }
-            50% { text-shadow: 0 0 4px #fff, 0 0 10px #ffeb3b, 0 0 18px #ff9800; }
-        }
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>JENNIE LAND - 리얼 3D 인형뽑기</title>
 
-        /* 오락실 본체 캐비닛 */
-        #game-wrapper { 
-            position: relative; 
-            background: linear-gradient(145deg, #252542, #151528); 
-            padding: 18px; 
-            border-radius: 24px; 
-            box-shadow: 0 25px 60px rgba(0,0,0,0.8), 0 0 40px rgba(41, 182, 246, 0.2), inset 0 2px 3px rgba(255,255,255,0.2); 
-            border: 3px solid #3a3a66; 
-        }
-        #game-container { 
-            width: 700px; height: 600px; 
-            border-radius: 14px; 
-            overflow: hidden; 
-            background: 
-                radial-gradient(circle at 50% 20%, rgba(255, 235, 59, 0.08), transparent 60%),
-                linear-gradient(to bottom, #0d0d1f 0%, #1a1a3a 75%, #121226 100%);
-            border: 4px solid #ffeb3b; 
-            box-shadow: inset 0 0 40px rgba(0,0,0,0.8);
-            position: relative; 
-        }
-        /* 유리 반사광 효과 */
-        #game-container::after {
-            content: '';
-            position: absolute;
-            top: 0; left: -50%; width: 200%; height: 100%;
-            background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,0.03) 45%, rgba(255,255,255,0.06) 50%, transparent 55%);
-            pointer-events: none;
-            z-index: 5;
-        }
-        canvas { display: block; position: relative; z-index: 2; }
+  <!-- Google Fonts: Orbitron (7-Segment Arcade LED) & Pretendard (Korean UI) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
 
-        /* LED 전광판 스타일 상태창 */
-        .status-panel { 
-            position: absolute; top: 52px; right: 18px; 
-            background: rgba(10, 12, 24, 0.9); 
-            color: #00e676; 
-            padding: 12px 18px; 
-            border-radius: 12px; 
-            font-weight: 800; 
-            border: 2px solid #00e676; 
-            box-shadow: 0 0 15px rgba(0, 230, 118, 0.25), inset 0 0 10px rgba(0, 230, 118, 0.15);
-            text-align: right; min-width: 210px; z-index: 10; line-height: 1.5; font-size: 0.95rem;
-        }
-        .status-panel .chance-dots {
-            display: inline-flex; gap: 6px; margin-left: 6px; vertical-align: middle;
-        }
-        .dot { width: 10px; height: 10px; border-radius: 50%; background: #ffeb3b; box-shadow: 0 0 8px #ffeb3b; }
-        .dot.used { background: #333; box-shadow: none; }
+  <!-- Three.js r128 & Cannon.js 0.6.2 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
 
-        /* 컨트롤 데크 */
-        .controls { 
-            display: flex; justify-content: center; gap: 18px; margin-top: 20px; 
-            background: #16162c; padding: 14px 28px; border-radius: 20px;
-            border: 2px solid #2e2e54; box-shadow: 0 10px 25px rgba(0,0,0,0.6);
-        }
-        button { 
-            padding: 16px 32px; font-size: 18px; font-weight: 900; color: #fff; 
-            background: linear-gradient(to bottom, #4fc3f7, #0288d1); 
-            border: 2px solid #81d4fa; border-radius: 14px; cursor: pointer; 
-            box-shadow: 0 7px 0 #01579b, 0 10px 15px rgba(0,0,0,0.4); 
-            transition: all 0.06s ease; text-shadow: 0 2px 2px rgba(0,0,0,0.4);
-        }
-        button:active:not(:disabled), button.active-key:not(:disabled) { 
-            transform: translateY(5px); 
-            box-shadow: 0 2px 0 #01579b, 0 4px 8px rgba(0,0,0,0.4); 
-        }
-        button:disabled { 
-            background: #37474f; border-color: #546e7a;
-            box-shadow: 0 7px 0 #1c262b; opacity: 0.6; cursor: not-allowed;
-        }
-        #btn-down { 
-            background: linear-gradient(to bottom, #ff4081, #d81b60); 
-            border-color: #ff80ab;
-            box-shadow: 0 7px 0 #880e4f, 0 10px 15px rgba(255, 64, 129, 0.3); 
-        }
-        #btn-down:active:not(:disabled), #btn-down.active-key:not(:disabled) { 
-            box-shadow: 0 2px 0 #880e4f, 0 4px 8px rgba(255, 64, 129, 0.3); 
-        }
+  <style>
+    :root {
+      --panel-bg: rgba(16, 18, 29, 0.84);
+      --panel-border: rgba(255, 198, 224, 0.25);
+      --pink-neon: #ff4d94;
+      --pink-soft: #ff9ec7;
+      --mint-led: #00f5a0;
+      --amber-led: #ffd166;
+      --red-led: #ff4757;
+      --cyan-led: #38bdf8;
+      --text-main: #f8fafc;
+      --text-dim: rgba(248, 250, 252, 0.65);
+      --font-led: 'Orbitron', monospace;
+      --font-ui: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
 
-        /* 결과 모달 */
-        #modal-overlay { 
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
-            background: rgba(5, 5, 15, 0.88); backdrop-filter: blur(4px);
-            display: none; align-items: center; justify-content: center; z-index: 100; 
-        }
-        #result-modal { 
-            background: linear-gradient(145deg, #242444, #181830); 
-            border: 3px solid #ffeb3b; border-radius: 22px; padding: 32px; width: 420px; 
-            text-align: center; color: white; 
-            box-shadow: 0 0 40px rgba(255, 235, 59, 0.35);
-            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-        }
-        @keyframes popIn {
-            from { transform: scale(0.8); opacity: 0; }
-            to { transform: scale(1); opacity: 1; }
-        }
-        #result-modal h2 { margin-top: 0; color: #ffeb3b; font-size: 2rem; text-shadow: 0 0 10px rgba(255,235,59,0.5); }
-        #result-list { 
-            margin: 20px 0; padding: 15px; background: rgba(0,0,0,0.4); 
-            border: 1px solid #3a3a66; border-radius: 12px; max-height: 160px; 
-            overflow-y: auto; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
-        }
-        .prize-badge {
-            background: linear-gradient(to right, #ff4081, #7c4dff);
-            padding: 6px 14px; border-radius: 20px; font-weight: 800; font-size: 0.9rem;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.4);
-        }
-        .restart-btn { 
-            background: linear-gradient(to bottom, #00e676, #00c853); border-color: #69f0ae;
-            color: #051b0e; font-weight: 900; padding: 14px 36px; border-radius: 12px; 
-            cursor: pointer; font-size: 1.1rem; box-shadow: 0 6px 0 #007e33;
-        }
-        .restart-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #007e33; }
-    </style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #231b35 0%, #110e1c 60%, #090710 100%);
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      touch-action: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Fullscreen 3D Canvas */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      cursor: grab;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    /* HUD Layer */
+    .hud-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px 16px;
+    }
+
+    .hud-interactive {
+      pointer-events: auto;
+    }
+
+    .glass-box {
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    /* ================= TOP STATUS & CAMERA BAR ================= */
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .brand-and-leds {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-chip {
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--pink-neon);
+      box-shadow: 0 0 10px var(--pink-neon);
+      animation: pulseDot 1.6s infinite ease-in-out;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.25); opacity: 0.7; }
+    }
+
+    .brand-title {
+      font-family: var(--font-led);
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      background: linear-gradient(90deg, #fff5f9 0%, #ff9ec7 50%, #ffd166 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.1;
+    }
+
+    .brand-sub {
+      font-size: 10px;
+      color: var(--text-dim);
+      font-weight: 600;
+      letter-spacing: 0.06em;
+    }
+
+    /* 7-Segment LED Readouts */
+    .led-strip {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 14px;
+    }
+
+    .led-unit {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 52px;
+    }
+
+    .led-label {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+
+    .led-val {
+      font-family: var(--font-led);
+      font-size: 20px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+      background: #07090f;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 6px;
+      padding: 2px 8px;
+      margin-top: 2px;
+      min-width: 48px;
+      text-align: center;
+    }
+
+    .led-credit { color: var(--mint-led); text-shadow: 0 0 8px rgba(0, 245, 160, 0.55); }
+    .led-timer  { color: var(--amber-led); text-shadow: 0 0 8px rgba(255, 209, 102, 0.55); }
+    .led-timer.urgent { color: var(--red-led); text-shadow: 0 0 10px rgba(255, 71, 87, 0.8); animation: pulseTimer 0.5s infinite alternate; }
+    .led-won    { color: var(--pink-soft); text-shadow: 0 0 8px rgba(255, 158, 199, 0.55); }
+
+    @keyframes pulseTimer {
+      from { transform: scale(1); }
+      to   { transform: scale(1.06); }
+    }
+
+    .coin-btn {
+      background: linear-gradient(180deg, #ffd166 0%, #f59e0b 100%);
+      color: #1f1300;
+      border: 1px solid #fff3c4;
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 3px 0 #b45309, 0 4px 12px rgba(245, 158, 11, 0.35);
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+      white-space: nowrap;
+    }
+    .coin-btn:hover { filter: brightness(1.06); }
+    .coin-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #b45309; }
+
+    /* Top Right Tool Strip */
+    .tools-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      flex-wrap: wrap;
+    }
+
+    .cam-group {
+      display: flex;
+      background: rgba(0, 0, 0, 0.38);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 3px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .cam-btn {
+      background: transparent;
+      color: var(--text-dim);
+      border: none;
+      border-radius: 7px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .cam-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+    .cam-btn.active {
+      background: linear-gradient(135deg, #ff4d94 0%, #d81b60 100%);
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(255, 77, 148, 0.45);
+    }
+
+    .mini-btn {
+      background: rgba(255, 255, 255, 0.07);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 9px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+    .mini-btn:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 198, 224, 0.45); }
+    .mini-btn.active-toggle { background: rgba(0, 245, 160, 0.16); border-color: var(--mint-led); color: var(--mint-led); }
+
+    .vol-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 9px;
+      padding: 4px 8px;
+    }
+
+    .vol-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 62px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.22);
+      outline: none;
+      cursor: pointer;
+    }
+    .vol-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--pink-soft);
+      border: 2px solid #fff;
+      cursor: pointer;
+    }
+
+    /* ================= CENTER STATUS & AIM BANNER ================= */
+    .center-alerts {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      pointer-events: none;
+    }
+
+    .status-toast {
+      padding: 8px 20px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: #fff;
+      border: 1px solid rgba(255, 198, 224, 0.45);
+      background: rgba(14, 16, 28, 0.86);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      transition: all 0.22s ease;
+    }
+    .status-toast.alert-win  { border-color: var(--mint-led); color: var(--mint-led); box-shadow: 0 0 22px rgba(0, 245, 160, 0.35); }
+    .status-toast.alert-slip { border-color: var(--pink-neon); color: #ff8fb8; box-shadow: 0 0 22px rgba(255, 77, 148, 0.38); }
+    .status-toast.alert-info { border-color: var(--amber-led); color: var(--amber-led); }
+
+    .aim-pill {
+      padding: 4px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #e2e8f0;
+      background: rgba(12, 14, 24, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      opacity: 0.92;
+    }
+    .aim-pill strong { color: var(--cyan-led); }
+    .aim-pill.rare strong { color: var(--amber-led); }
+
+    /* ================= BOTTOM ARCADE CONTROL DECK ================= */
+    .bottom-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+
+    /* Caught Prizes Tray Strip */
+    .prizes-tray {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      max-width: 92vw;
+      overflow-x: auto;
+    }
+
+    .tray-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--amber-led);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .tray-list {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .prize-pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: linear-gradient(135deg, rgba(255, 77, 148, 0.32), rgba(139, 92, 246, 0.32));
+      border: 1px solid rgba(255, 198, 224, 0.55);
+      color: #fff;
+      white-space: nowrap;
+      animation: popBadge 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    .prize-pill.rare {
+      background: linear-gradient(135deg, rgba(255, 209, 102, 0.35), rgba(245, 158, 11, 0.35));
+      border-color: var(--amber-led);
+      color: #fffbeb;
+    }
+    @keyframes popBadge {
+      from { transform: scale(0.5); opacity: 0; }
+      to   { transform: scale(1); opacity: 1; }
+    }
+
+    .tray-empty {
+      font-size: 11px;
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+
+    /* Tactile Arcade Control Console */
+    .arcade-deck {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      padding: 12px 26px;
+      border-radius: 22px;
+      background: linear-gradient(180deg, rgba(28, 31, 48, 0.9) 0%, rgba(14, 16, 26, 0.94) 100%);
+      border: 1.5px solid rgba(255, 198, 224, 0.32);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+
+    /* 4-Way Ball-Top Arcade Joystick */
+    .joystick-assembly {
+      position: relative;
+      width: 112px;
+      height: 112px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .joystick-plate {
+      position: absolute;
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 45%, #2a2f44 0%, #10131e 75%, #07080d 100%);
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.85), 0 4px 10px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Clickable Directional Arrows around Joystick */
+    .dir-pad-btn {
+      position: absolute;
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
+      color: rgba(255, 255, 255, 0.78);
+      font-size: 11px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 4;
+      transition: all 0.1s ease;
+    }
+    .dir-pad-btn:hover { background: rgba(255, 77, 148, 0.35); color: #fff; border-color: var(--pink-soft); }
+    .dir-pad-btn.pressed { background: var(--pink-neon); color: #fff; transform: scale(0.92); }
+    .dir-up    { top: -2px; left: 50%; transform: translateX(-50%); }
+    .dir-down  { bottom: -2px; left: 50%; transform: translateX(-50%); }
+    .dir-left  { left: -2px; top: 50%; transform: translateY(-50%); }
+    .dir-right { right: -2px; top: 50%; transform: translateY(-50%); }
+
+    /* Draggable Stick + Ball Top */
+    .joystick-zone {
+      position: relative;
+      width: 74px;
+      height: 74px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      z-index: 5;
+    }
+    .joystick-zone:active { cursor: grabbing; }
+
+    .joystick-shaft {
+      position: absolute;
+      width: 10px;
+      height: 28px;
+      border-radius: 5px;
+      background: linear-gradient(90deg, #64748b, #f8fafc, #475569);
+      transform-origin: center center;
+      pointer-events: none;
+    }
+
+    .joystick-ball {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 32% 28%, #ffe4f0 0%, #ff5c9e 35%, #c2185b 82%, #7a0936 100%);
+      border: 1.5px solid rgba(255, 228, 240, 0.7);
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.65), 0 0 16px rgba(255, 77, 148, 0.45);
+      transition: transform 0.06s ease-out;
+      pointer-events: none;
+    }
+
+    /* Illuminated Big Arcade Push Button */
+    .grab-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .grab-bezel {
+      padding: 6px;
+      border-radius: 50px;
+      background: linear-gradient(180deg, #3b4259, #151824);
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+      box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.8);
+    }
+
+    #btn-grab {
+      min-width: 175px;
+      height: 62px;
+      padding: 0 26px;
+      border-radius: 44px;
+      border: 2px solid #ffb3d1;
+      background: radial-gradient(circle at 50% 25%, #ff80b5 0%, #ff2a7f 55%, #b80f52 100%);
+      color: #ffffff;
+      font-family: var(--font-ui);
+      font-size: 17px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      box-shadow: 0 7px 0 #780834, 0 10px 24px rgba(255, 42, 127, 0.45), inset 0 2px 6px rgba(255, 255, 255, 0.55);
+      transition: transform 0.06s ease, box-shadow 0.06s ease, filter 0.15s ease;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.15;
+    }
+
+    #btn-grab .sub-hint {
+      font-family: var(--font-led);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      opacity: 0.88;
+      font-weight: 700;
+    }
+
+    #btn-grab:hover:not(:disabled) {
+      filter: brightness(1.08);
+    }
+
+    #btn-grab:active:not(:disabled),
+    #btn-grab.pressed:not(:disabled) {
+      transform: translateY(5px);
+      box-shadow: 0 2px 0 #780834, 0 4px 12px rgba(255, 42, 127, 0.4), inset 0 2px 4px rgba(255, 255, 255, 0.4);
+    }
+
+    #btn-grab.timing-mode {
+      background: radial-gradient(circle at 50% 25%, #ffe066 0%, #f59e0b 55%, #b45309 100%);
+      border-color: #fff3c4;
+      color: #1c1000;
+      text-shadow: none;
+      box-shadow: 0 7px 0 #78350f, 0 10px 24px rgba(245, 158, 11, 0.55), inset 0 2px 6px rgba(255, 255, 255, 0.65);
+    }
+
+    #btn-grab:disabled {
+      opacity: 0.42;
+      filter: grayscale(0.5);
+      cursor: not-allowed;
+      transform: translateY(3px);
+      box-shadow: 0 3px 0 #4a1228;
+    }
+
+    .key-hints {
+      font-size: 10px;
+      color: var(--text-dim);
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    /* ================= MODALS (SETTINGS & GAME OVER) ================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(6, 7, 14, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 460px;
+      background: linear-gradient(155deg, #1f2238 0%, #121422 100%);
+      border: 2px solid rgba(255, 158, 199, 0.55);
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75), 0 0 30px rgba(255, 77, 148, 0.2);
+      animation: modalPop 0.24s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    @keyframes modalPop {
+      from { transform: scale(0.88); opacity: 0; }
+      to   { transform: scale(1); opacity: 1; }
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      margin-bottom: 16px;
+    }
+
+    .modal-title {
+      font-size: 19px;
+      font-weight: 900;
+      color: #fff;
+    }
+
+    .modal-close {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-size: 15px;
+      font-weight: 800;
+    }
+    .modal-close:hover { background: rgba(255, 77, 148, 0.35); }
+
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--pink-soft);
+      margin-bottom: 6px;
+    }
+
+    .form-textarea {
+      width: 100%;
+      min-height: 76px;
+      background: rgba(7, 9, 16, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: #fff;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      resize: vertical;
+      outline: none;
+    }
+    .form-textarea:focus { border-color: var(--pink-neon); }
+
+    .seg-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .seg-row.three {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .opt-btn {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-dim);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 9px;
+      padding: 9px 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+    .opt-btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+    .opt-btn.selected {
+      background: linear-gradient(135deg, rgba(255, 77, 148, 0.35), rgba(216, 27, 96, 0.45));
+      border-color: var(--pink-soft);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(255, 77, 148, 0.35);
+    }
+
+    .modal-inline-msg {
+      display: none;
+      margin-bottom: 12px;
+      padding: 8px 12px;
+      border-radius: 9px;
+      background: rgba(255, 71, 87, 0.18);
+      border: 1px solid rgba(255, 71, 87, 0.6);
+      color: #ffb3ba;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 18px;
+    }
+
+    .btn-primary-modal {
+      flex: 1;
+      padding: 12px 18px;
+      border-radius: 12px;
+      border: 1px solid #ffd6e8;
+      background: linear-gradient(135deg, #ff4d94 0%, #d81b60 100%);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 5px 0 #880e4f;
+    }
+    .btn-primary-modal:active { transform: translateY(3px); box-shadow: 0 2px 0 #880e4f; }
+
+    .btn-secondary-modal {
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-secondary-modal:hover { background: rgba(255, 255, 255, 0.15); }
+
+    /* Game Over Result List */
+    .result-box {
+      margin: 16px 0 20px;
+      padding: 14px;
+      background: rgba(6, 8, 15, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      max-height: 170px;
+      overflow-y: auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+
+    .result-badge {
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+      background: linear-gradient(135deg, #ff4d94, #8b5cf6);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+    }
+    .result-badge.rare {
+      background: linear-gradient(135deg, #fbbf24, #f59e0b);
+      color: #1f1300;
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.55);
+    }
+
+    /* ================= RESPONSIVE MOBILE ================= */
+    @media (max-width: 780px) {
+      .hud-overlay { padding: 8px 10px; }
+      .brand-chip { display: none; }
+      .led-strip { gap: 8px; padding: 5px 10px; }
+      .led-val { font-size: 16px; min-width: 40px; }
+      .tools-strip { padding: 5px 7px; gap: 4px; }
+      .cam-btn { padding: 4px 7px; font-size: 10px; }
+      .vol-slider { width: 46px; }
+      .arcade-deck { gap: 16px; padding: 10px 16px; }
+      .joystick-assembly { width: 96px; height: 96px; }
+      .joystick-plate { width: 70px; height: 70px; }
+      .joystick-ball { width: 34px; height: 34px; }
+      #btn-grab { min-width: 142px; height: 54px; font-size: 15px; padding: 0 18px; }
+      .key-hints { display: none; }
+    }
+  </style>
 </head>
 <body>
 
-    <div class="header-sign">
-        <h1>🕹️ JENNIE LAND 🕹️</h1>
-    </div>
+  <!-- Full-Viewport 3D WebGL Canvas -->
+  <div id="canvas-container"></div>
 
-    <audio id="snd-move" src="move.mp3" preload="auto"></audio>
-    <audio id="snd-grab" src="grab.mp3" preload="auto"></audio>
-    <audio id="snd-success" src="success.mp3" preload="auto"></audio>
-    <audio id="snd-fail" src="fail.mp3" preload="auto"></audio>
-    <audio id="bgm" src="bgm.mp3" loop></audio>
+  <!-- Arcade HUD Overlay -->
+  <div class="hud-overlay">
 
-    <div id="game-wrapper">
-        <div id="game-container">
-            <div class="status-panel" id="status-text"></div>
-            <div id="modal-overlay">
-                <div id="result-modal">
-                    <h2>🎉 GAME OVER 🎉</h2>
-                    <p id="total-count" style="font-size: 1.1rem; color: #e0e0e0;">총 0개를 뽑았습니다!</p>
-                    <div id="result-list"></div>
-                    <button class="restart-btn" onclick="initGame()">다시 플레이하기</button>
-                </div>
-            </div>
+    <!-- TOP BAR -->
+    <div class="top-bar">
+      <!-- Brand + Digital 7-Segment LEDs -->
+      <div class="brand-and-leds hud-interactive">
+        <div class="glass-box brand-chip">
+          <span class="brand-dot"></span>
+          <div>
+            <div class="brand-title">JENNIE LAND</div>
+            <div class="brand-sub">리얼 3D 인형뽑기 · UFO CATCHER</div>
+          </div>
         </div>
+
+        <div class="glass-box led-strip">
+          <div class="led-unit">
+            <span class="led-label">CREDIT</span>
+            <div class="led-val led-credit" id="led-credit">03</div>
+          </div>
+          <div class="led-unit">
+            <span class="led-label">TIME</span>
+            <div class="led-val led-timer" id="led-timer">30</div>
+          </div>
+          <div class="led-unit">
+            <span class="led-label">PRIZE</span>
+            <div class="led-val led-won" id="led-won">00</div>
+          </div>
+          <button class="coin-btn" id="btn-coin" onclick="insertCoin()">🪙 + 코인 투입</button>
+        </div>
+      </div>
+
+      <!-- Camera Switcher + Audio + Restock + Settings -->
+      <div class="glass-box tools-strip hud-interactive">
+        <div class="cam-group">
+          <button class="cam-btn active" id="cam-3d" onclick="setCameraView('3d')">입체 3D</button>
+          <button class="cam-btn" id="cam-front" onclick="setCameraView('front')">정면</button>
+          <button class="cam-btn" id="cam-side" onclick="setCameraView('side')">측면 유리</button>
+          <button class="cam-btn" id="cam-top" onclick="setCameraView('top')">위에서</button>
+        </div>
+
+        <div class="vol-wrap">
+          <button class="mini-btn" id="btn-mute" onclick="toggleMute()" style="padding:3px 6px; border:none; background:transparent;">🔊</button>
+          <input class="vol-slider" id="vol-slider" type="range" min="0" max="100" value="40" oninput="onVolumeChange(this.value)">
+        </div>
+
+        <button class="mini-btn active-toggle" id="btn-bgm" onclick="toggleBgm()">🎵 BGM</button>
+        <button class="mini-btn" id="btn-restock" onclick="restockToys()">🧸 인형 재배치</button>
+        <button class="mini-btn" id="btn-settings" onclick="openSettings()">⚙️ 설정</button>
+      </div>
     </div>
 
-    <div class="controls">
-        <button id="btn-left">◀ LEFT</button>
-        <button id="btn-right">RIGHT ▶</button>
-        <button id="btn-down">👇 GRAB!</button>
+    <!-- CENTER STATUS TOAST & AIM TARGET INDICATOR -->
+    <div class="center-alerts">
+      <div class="status-toast" id="status-toast">조이스틱으로 위치를 맞추고 GRAB을 눌러주세요!</div>
+      <div class="aim-pill" id="aim-pill">🎯 조준: <strong id="aim-label">인형 위로 이동하세요</strong></div>
     </div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
-    <script>
-        function playSound(type) {
-            let sound;
-            switch(type) {
-                case 'move': sound = document.getElementById('snd-move'); break;
-                case 'grab': 
-                case 'drop': sound = document.getElementById('snd-grab'); break;
-                case 'success': sound = document.getElementById('snd-success'); break;
-                case 'fail': sound = document.getElementById('snd-fail'); break;
-            }
-            if (sound) {
-                sound.currentTime = 0;
-                sound.play().catch(() => {});
-            }
+    <!-- BOTTOM AREA: CAUGHT PRIZES TRAY + ARCADE CONTROL DECK -->
+    <div class="bottom-area">
+      <div class="glass-box prizes-tray hud-interactive">
+        <span class="tray-title">🎁 획득 경품함</span>
+        <div class="tray-list" id="caught-tray-list">
+          <span class="tray-empty">아직 뽑은 경품이 없습니다</span>
+        </div>
+      </div>
+
+      <div class="arcade-deck hud-interactive">
+        <!-- 4-Way Ball-Top Joystick -->
+        <div class="joystick-assembly">
+          <div class="joystick-plate"></div>
+          <button class="dir-pad-btn dir-up" id="dir-up" aria-label="뒤로">▲</button>
+          <button class="dir-pad-btn dir-down" id="dir-down" aria-label="앞으로">▼</button>
+          <button class="dir-pad-btn dir-left" id="dir-left" aria-label="왼쪽">◀</button>
+          <button class="dir-pad-btn dir-right" id="dir-right" aria-label="오른쪽">▶</button>
+          <div class="joystick-zone" id="joystick-zone">
+            <div class="joystick-shaft" id="joystick-shaft"></div>
+            <div class="joystick-ball" id="joystick-ball"></div>
+          </div>
+        </div>
+
+        <!-- Big Illuminated Push Button -->
+        <div class="grab-wrap">
+          <div class="grab-bezel">
+            <button id="btn-grab">
+              <span id="grab-main-text">GRAB / DROP</span>
+              <span class="sub-hint" id="grab-sub-text">SPACE · 2단 타이밍 잡기</span>
+            </button>
+          </div>
+          <div class="key-hints">방향키 / WASD 이동 · SPACE 하강 및 즉시 잡기 · 마우스 드래그 시점 회전</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SETTINGS MODAL ==================== -->
+  <div class="modal-backdrop" id="settings-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">⚙️ JENNIE LAND 기기 설정</div>
+        <button class="modal-close" onclick="closeSettings()">✕</button>
+      </div>
+
+      <div class="modal-inline-msg" id="settings-error"></div>
+
+      <div class="form-group">
+        <label class="form-label" for="prize-input">경품 목록 (쉼표 , 로 구분 · 배민/방셀/역팬200은 골드 레어박스)</label>
+        <textarea class="form-textarea" id="prize-input"></textarea>
+      </div>
+
+      <div class="form-group">
+        <span class="form-label">게임당 기회 (CREDIT)</span>
+        <div class="seg-row" id="attempts-seg">
+          <button class="opt-btn selected" data-val="3" onclick="pickAttempts(3)">3회</button>
+          <button class="opt-btn" data-val="5" onclick="pickAttempts(5)">5회</button>
+          <button class="opt-btn" data-val="10" onclick="pickAttempts(10)">10회</button>
+          <button class="opt-btn" data-val="999" onclick="pickAttempts(999)">무제한</button>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <span class="form-label">집게 악력 모드</span>
+        <div class="seg-row three" id="strength-seg">
+          <button class="opt-btn" data-val="mild" onclick="pickStrength('mild')">순한맛<br><small style="opacity:0.75">잘 잡힘</small></button>
+          <button class="opt-btn selected" data-val="real" onclick="pickStrength('real')">리얼 오락실<br><small style="opacity:0.75">밸런스</small></button>
+          <button class="opt-btn" data-val="spicy" onclick="pickStrength('spicy')">매운맛<br><small style="opacity:0.75">도파민</small></button>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-secondary-modal" onclick="resetDefaultSettings()">기본값 복원</button>
+        <button class="btn-primary-modal" onclick="applySettings()">적용 및 인형 재배치</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== GAME OVER RESULT MODAL ==================== -->
+  <div class="modal-backdrop" id="result-modal">
+    <div class="modal-card" style="text-align:center;">
+      <div style="font-size:36px; margin-bottom:4px;">🎉🧸🎉</div>
+      <div class="modal-title" style="font-size:24px; color:#ffd166; margin-bottom:6px;">GAME OVER</div>
+      <p id="result-summary" style="font-size:15px; color:#e2e8f0; font-weight:700;">총 0개의 경품을 뽑았습니다!</p>
+
+      <div class="result-box" id="result-prize-list"></div>
+
+      <button class="btn-primary-modal" style="width:100%; font-size:15px;" onclick="restartSession()">
+        🪙 동전 넣고 다시 플레이
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+     * 0. UTILITIES & SAFE DOM HELPERS
+     * ========================================================================= */
+    const $ = (id) => document.getElementById(id);
+    const setText = (id, text) => { const el = $(id); if (el) el.textContent = text; };
+
+    // Cross-browser rounded-rect helper (never relies on ctx.roundRect)
+    function drawRoundRect(ctx, x, y, w, h, r) {
+      const rr = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.lineTo(x + w - rr, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+      ctx.lineTo(x + w, y + h - rr);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+      ctx.lineTo(x + rr, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+      ctx.lineTo(x, y + rr);
+      ctx.quadraticCurveTo(x, y, x + rr, y);
+      ctx.closePath();
+    }
+
+    /* =========================================================================
+     * 1. GAME CONFIGURATION & STATE
+     * ========================================================================= */
+    const DEFAULT_PRIZES = [
+      "구독", "퀵뷰", "신청곡", "노래", "역구독", "댄스", "셀카",
+      "방셀", "스쿼트20", "뽑기5", "배민", "꽝", "임티", "역팬200"
+    ];
+    const RARE_LABELS = new Set(["배민", "방셀", "역팬200"]);
+
+    let prizePool = [...DEFAULT_PRIZES];
+    let configAttempts = 3; // 3 | 5 | 10 | 999 (unlimited)
+    let configStrength = 'real'; // 'mild' | 'real' | 'spicy'
+    let tempAttempts = 3;
+    let tempStrength = 'real';
+
+    let creditsLeft = 3;
+    let turnTimer = 30.0;
+    let turnTimerActive = false;
+    let caughtPrizes = [];
+
+    // Claw Machine State Machine:
+    // 'IDLE' -> 'DROPPING' -> 'GRABBING' -> 'ASCENDING' -> 'RETURNING' -> 'RELEASING' -> 'RESETTING' -> 'GAMEOVER'
+    let gameState = 'IDLE';
+    let stateTimer = 0;
+
+    // Cabinet Interior Dimensions (meters-like units)
+    const CAB_W = 10.0;       // x: -5 .. +5
+    const CAB_D = 8.0;        // z: -4 .. +4
+    const CAB_H = 10.0;       // y: 0 .. 10
+    const RAIL_Y = 9.35;
+
+    // Front-Left Chute Geometry
+    const CHUTE_MAX_X = -2.1; // chute spans x: -5.0 .. -2.1
+    const CHUTE_MIN_Z = 1.3;  // chute spans z: +1.3 .. +4.0
+    const CHUTE_CENTER_X = -3.55;
+    const CHUTE_CENTER_Z = 2.65;
+    const CHUTE_WALL_H = 2.25;
+
+    // Gantry & Claw Movement Limits
+    const GANTRY_MIN_X = -3.95;
+    const GANTRY_MAX_X = 3.95;
+    const GANTRY_MIN_Z = -3.0;
+    const GANTRY_MAX_Z = 3.0;
+    const HOME_X = 0.6;
+    const HOME_Z = 0.0;
+
+    let gantryX = HOME_X;
+    let gantryZ = HOME_Z;
+    let gantryVx = 0;
+    let gantryVz = 0;
+
+    const CABLE_MIN_LEN = 1.35;
+    const CABLE_MAX_LEN = 7.45;
+    let cableLen = CABLE_MIN_LEN;
+
+    // Pendulum sway state
+    let swayAngleX = 0; // rotation around Z (caused by X acceleration)
+    let swayAngleZ = 0; // rotation around X (caused by Z acceleration)
+    let swayVelX = 0;
+    let swayVelZ = 0;
+
+    // Claw prong open/close angle
+    const PRONG_OPEN = 0.72;
+    const PRONG_CLOSE = 0.09;
+    let prongAngle = PRONG_OPEN;
+    let targetProngAngle = PRONG_OPEN;
+
+    // Grabbed toy & Arcade Suspense Slip state
+    let grabbedToy = null;
+    let grabOffsetLocal = new THREE.Vector3();
+    let grabTiltPhase = 0;
+    let grabOffCenterFactor = 0;
+    let slipPlan = { mode: 'NONE', triggerVal: 0, triggered: false, targetAngle: 0.42 };
+
+    // Input state
+    const inputDir = { x: 0, z: 0 };
+    const keysDown = { left: false, right: false, up: false, down: false };
+    let joyDragActive = false;
+    let joyVecX = 0;
+    let joyVecZ = 0;
+
+    /* =========================================================================
+     * 2. WEB AUDIO API SYNTHESIZED ARCADE SOUND ENGINE
+     * ========================================================================= */
+    let audioCtx = null;
+    let masterGain = null;
+    let masterVol = 0.40;
+    let isMuted = false;
+    let bgmEnabled = true;
+    let bgmInterval = null;
+    let bgmStep = 0;
+
+    // Continuous gentle motor & winch oscillators
+    let motorOsc = null, motorGain = null;
+    let winchOsc = null, winchGain = null;
+
+    function initAudio() {
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          audioCtx = new AC();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = isMuted ? 0 : masterVol;
+          masterGain.connect(audioCtx.destination);
+
+          // Stepper motor soft hum
+          motorOsc = audioCtx.createOscillator();
+          const motorFilter = audioCtx.createBiquadFilter();
+          motorGain = audioCtx.createGain();
+          motorOsc.type = 'triangle';
+          motorOsc.frequency.value = 118;
+          motorFilter.type = 'lowpass';
+          motorFilter.frequency.value = 320;
+          motorGain.gain.value = 0.0001;
+          motorOsc.connect(motorFilter);
+          motorFilter.connect(motorGain);
+          motorGain.connect(masterGain);
+          motorOsc.start();
+
+          // Winch pulley hum
+          winchOsc = audioCtx.createOscillator();
+          const winchFilter = audioCtx.createBiquadFilter();
+          winchGain = audioCtx.createGain();
+          winchOsc.type = 'sine';
+          winchOsc.frequency.value = 220;
+          winchFilter.type = 'lowpass';
+          winchFilter.frequency.value = 500;
+          winchGain.gain.value = 0.0001;
+          winchOsc.connect(winchFilter);
+          winchFilter.connect(winchGain);
+          winchGain.connect(masterGain);
+          winchOsc.start();
+
+          startBgmLoop();
         }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        return audioCtx;
+      } catch (e) {
+        return null;
+      }
+    }
 
-        const { Engine, Render, Runner, Bodies, Body, Composite, Events, Constraint } = Matter;
-        let engine = Engine.create();
-        let world = engine.world;
-        world.gravity.y = 1.6;
-        engine.positionIterations = 12; 
-        engine.velocityIterations = 12;
+    function updateMasterAudio() {
+      if (masterGain && audioCtx) {
+        masterGain.gain.setTargetAtTime(isMuted ? 0 : masterVol, audioCtx.currentTime, 0.03);
+      }
+    }
 
-        const render = Render.create({
-            element: document.getElementById('game-container'), engine: engine,
-            options: { width: 700, height: 600, wireframes: false, background: 'transparent' }
-        });
-        Render.run(render);
-        const runner = Runner.create();
-        Runner.run(runner, engine);
+    function onVolumeChange(val) {
+      const pct = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+      masterVol = pct / 100;
+      if (pct === 0) {
+        isMuted = true;
+        setText('btn-mute', '🔇');
+      } else if (isMuted) {
+        isMuted = false;
+        setText('btn-mute', '🔊');
+      }
+      updateMasterAudio();
+    }
 
-        let attempts = 0; const MAX_ATTEMPTS = 3;
-        let caughtItems = []; let toys = [];
-        let particles = []; let floatingTexts = [];
-        let gameState = 'IDLE'; 
-        let isMovingLeft = false, isMovingRight = false;
-        let actionTimer = 0;
-        
-        const PIVOT_X = 22; const PIVOT_Y = 22; 
-        const ANGLE_OPEN = 1.1; const ANGLE_CLOSE = 0.15;
-        let targetAngle = ANGLE_OPEN; let currentAngle = ANGLE_OPEN;
-        let releaseType = 'NONE'; let releasePoint = 0; let releaseStrength = 0;
+    function toggleMute() {
+      isMuted = !isMuted;
+      setText('btn-mute', isMuted ? '🔇' : '🔊');
+      updateMasterAudio();
+      if (!isMuted) {
+        initAudio();
+        ArcadeAudio.playClick();
+      }
+    }
 
-        const uiStatus = document.getElementById('status-text'), btnLeft = document.getElementById('btn-left'), btnRight = document.getElementById('btn-right'), btnDown = document.getElementById('btn-down');
-        const modalOverlay = document.getElementById('modal-overlay'), totalCountTxt = document.getElementById('total-count'), resultListTxt = document.getElementById('result-list');
-        const bgm = document.getElementById('bgm');
-        let trolley, clawBase, leftArm, rightArm, rope, ropeBody;
+    function toggleBgm() {
+      bgmEnabled = !bgmEnabled;
+      const btn = $('btn-bgm');
+      if (btn) btn.classList.toggle('active-toggle', bgmEnabled);
+      initAudio();
+      ArcadeAudio.playClick();
+    }
 
-        const itemNames = ["구독", "퀵뷰", "신청곡", "노래", "역구독", "댄스", "셀카", "방셀", "스쿼트20", "뽑기5", "배민", "꽝", "임티", "역팬200"];
-        const capsuleThemes = [
-            { top: "#ff1744", glow: "rgba(255, 23, 68, 0.4)" },
-            { top: "#00b0ff", glow: "rgba(0, 176, 255, 0.4)" },
-            { top: "#ffea00", glow: "rgba(255, 234, 0, 0.4)" },
-            { top: "#d500f9", glow: "rgba(213, 0, 249, 0.4)" },
-            { top: "#00e676", glow: "rgba(0, 230, 118, 0.4)" }
+    function startBgmLoop() {
+      if (bgmInterval) return;
+      // Soft, cheerful pastel arcade melody (C major pentatonic toy-box groove)
+      const melody = [
+        523.25, 0, 659.25, 783.99, 659.25, 0, 880.00, 783.99,
+        659.25, 0, 587.33, 523.25, 587.33, 659.25, 523.25, 0,
+        698.46, 0, 880.00, 783.99, 659.25, 0, 587.33, 659.25,
+        783.99, 0, 659.25, 587.33, 523.25, 0, 392.00, 0
+      ];
+      const bass = [
+        261.63, 0, 0, 0, 196.00, 0, 0, 0,
+        220.00, 0, 0, 0, 196.00, 0, 0, 0,
+        174.61, 0, 0, 0, 261.63, 0, 0, 0,
+        196.00, 0, 0, 0, 261.63, 0, 0, 0
+      ];
+      bgmInterval = setInterval(() => {
+        if (!audioCtx || audioCtx.state !== 'running' || isMuted || !bgmEnabled || masterVol <= 0.001) return;
+        const idx = bgmStep % melody.length;
+        bgmStep++;
+        const note = melody[idx];
+        const bNote = bass[idx];
+        if (note > 0) ArcadeAudio.playTone(note, note, 0.16, 'sine', 0.042, 0);
+        if (bNote > 0) ArcadeAudio.playTone(bNote, bNote, 0.24, 'triangle', 0.032, 0);
+      }, 210);
+    }
+
+    const ArcadeAudio = {
+      playTone(f0, f1, dur, type = 'sine', peak = 0.2, delay = 0) {
+        const ctx = initAudio();
+        if (!ctx || !masterGain || isMuted || masterVol <= 0.001) return;
+        try {
+          const t = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(f0, t);
+          if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(peak, t + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          osc.connect(g);
+          g.connect(masterGain);
+          osc.start(t);
+          osc.stop(t + dur + 0.02);
+        } catch (e) {}
+      },
+
+      setMotor(active, speedMag = 1) {
+        if (!motorGain || !motorOsc || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        const vol = (!isMuted && active) ? Math.min(0.075, 0.045 * speedMag) : 0.0001;
+        motorOsc.frequency.setTargetAtTime(112 + speedMag * 28, now, 0.04);
+        motorGain.gain.setTargetAtTime(vol, now, 0.04);
+      },
+
+      setWinch(mode) {
+        if (!winchGain || !winchOsc || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        if (isMuted || mode === 'off') {
+          winchGain.gain.setTargetAtTime(0.0001, now, 0.04);
+          return;
+        }
+        const freq = mode === 'down' ? 195 : 265;
+        winchOsc.frequency.setTargetAtTime(freq, now, 0.05);
+        winchGain.gain.setTargetAtTime(0.055, now, 0.04);
+      },
+
+      playClick() {
+        this.playTone(620, 420, 0.045, 'triangle', 0.14);
+      },
+
+      playSolenoidClack() {
+        this.playTone(340, 90, 0.07, 'square', 0.14, 0);
+        this.playTone(980, 320, 0.045, 'triangle', 0.12, 0.01);
+      },
+
+      playCoinClink() {
+        this.playTone(1318.5, 1318.5, 0.10, 'sine', 0.22, 0);
+        this.playTone(1760.0, 1760.0, 0.28, 'sine', 0.24, 0.07);
+      },
+
+      playSlipTension() {
+        this.playTone(540, 220, 0.22, 'sawtooth', 0.12, 0);
+        this.playTone(320, 150, 0.22, 'triangle', 0.15, 0.10);
+      },
+
+      playPrizeWinFanfare() {
+        const notes = [
+          [523.25, 0.00], [659.25, 0.08], [783.99, 0.16],
+          [1046.5, 0.25], [880.00, 0.36], [1046.5, 0.46], [1318.5, 0.56]
         ];
+        notes.forEach(([f, d]) => this.playTone(f, f, 0.28, 'triangle', 0.22, d));
+      },
 
-        function updateUI(msg, color = '#00e676') { 
-            let dotsHtml = '<span class="chance-dots">';
-            for(let i = 0; i < MAX_ATTEMPTS; i++) {
-                dotsHtml += `<span class="dot ${i < (MAX_ATTEMPTS - attempts) ? '' : 'used'}"></span>`;
+      playTimerBeep() {
+        this.playTone(880, 880, 0.06, 'sine', 0.12, 0);
+      }
+    };
+
+    /* =========================================================================
+     * 3. THREE.JS & CANNON.JS SCENE, LIGHTING & REALISTIC CABINET
+     * ========================================================================= */
+    let scene, camera, renderer, world;
+    let toyPhysicsMat, wallPhysicsMat;
+    let toys = []; // { mesh, body, label, isRare, radius, caught, tagSprite }
+
+    // Animated cabinet parts
+    let bridgeBeam, trolleyCarriage, clawPivotGroup, clawHub, cableMesh, coiledCordMesh;
+    let prongPivots = [];
+    let clawStatusLedMat = null;
+    let targetRingMesh = null, laserLineMesh = null;
+    let chuteFlapPivot = null;
+    let flapAngle = 0, flapVel = 0;
+    let marqueeBulbs = [];
+    let cornerLedMats = [];
+    let winFlashTimer = 0;
+
+    // 3D Confetti particles
+    let confettiMeshList = [];
+
+    // Kinematic claw physics bumper (nudges toys during descent / 밀어내기!)
+    let clawNudgeBody = null;
+
+    // Camera Orbit & Presets
+    const CAM_PRESETS = {
+      '3d':    { yaw: 0.24, pitch: 0.28, dist: 16.8, targetY: 4.1 },
+      'front': { yaw: 0.00, pitch: 0.14, dist: 15.8, targetY: 3.9 },
+      'side':  { yaw: 1.48, pitch: 0.16, dist: 15.6, targetY: 3.9 },
+      'top':   { yaw: 0.00, pitch: 1.18, dist: 15.2, targetY: 2.2 }
+    };
+    let camYaw = CAM_PRESETS['3d'].yaw;
+    let camPitch = CAM_PRESETS['3d'].pitch;
+    let camDist = CAM_PRESETS['3d'].dist;
+    let camTargetY = CAM_PRESETS['3d'].targetY;
+    let desiredCam = { ...CAM_PRESETS['3d'] };
+    let isOrbitDragging = false;
+    let lastOrbitX = 0, lastOrbitY = 0;
+
+    function createStudioEnvMap(rendererInstance) {
+      const pmrem = new THREE.PMREMGenerator(rendererInstance);
+      pmrem.compileEquirectangularShader();
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x1a1528);
+
+      const addPanel = (w, h, col, pos, look = [0, 0, 0]) => {
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(w, h),
+          new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })
+        );
+        m.position.set(pos[0], pos[1], pos[2]);
+        m.lookAt(look[0], look[1], look[2]);
+        envScene.add(m);
+      };
+
+      // Bright overhead arcade ceiling strips & soft pink/cyan neon reflections
+      addPanel(16, 16, 0xfff8f0, [0, 12, 0]);
+      addPanel(12, 8, 0xffb3d9, [-12, 4, 8]);
+      addPanel(12, 8, 0x99e9ff, [12, 4, 8]);
+      addPanel(10, 6, 0xffe8a3, [0, 5, -12]);
+
+      const rt = pmrem.fromScene(envScene, 0.04);
+      pmrem.dispose();
+      return rt.texture;
+    }
+
+    function createBrushedMetalTexture(baseHex = '#cbd5e1', streakAlpha = 0.08) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 420; i++) {
+        const y = Math.random() * 256;
+        ctx.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${streakAlpha})` : `rgba(0,0,0,${streakAlpha})`;
+        ctx.fillRect(0, y, 256, 1 + Math.random() * 1.5);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createPastelBackPanelTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 0, 512);
+      grad.addColorStop(0, '#fff5fa');
+      grad.addColorStop(0.55, '#ffe3f1');
+      grad.addColorStop(1, '#f3e8ff');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Subtle pastel diamond / checker pattern
+      const step = 64;
+      for (let y = 0; y < 512; y += step) {
+        for (let x = 0; x < 512; x += step) {
+          if (((x / step) + (y / step)) % 2 === 0) {
+            ctx.fillStyle = 'rgba(255, 133, 184, 0.13)';
+            ctx.fillRect(x, y, step, step);
+          }
+        }
+      }
+
+      // Soft JENNIE LAND watermark in center of back mirror
+      ctx.fillStyle = 'rgba(255, 77, 148, 0.16)';
+      ctx.font = '900 44px Orbitron, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('JENNIE LAND', 256, 200);
+      ctx.font = '700 22px Pretendard, sans-serif';
+      ctx.fillText('★ PREMIUM CATCHER ★', 256, 248);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function createMarqueeTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 220;
+      const ctx = c.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 1024, 220);
+      grad.addColorStop(0, '#ff4d94');
+      grad.addColorStop(0.5, '#ff77b7');
+      grad.addColorStop(1, '#ff4d94');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1024, 220);
+
+      // Inner cream illuminated sign plate
+      ctx.fillStyle = '#fff9fc';
+      drawRoundRect(ctx, 26, 24, 972, 172, 26);
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#ffd166';
+      ctx.stroke();
+
+      // Bold arcade lettering
+      ctx.fillStyle = '#ff2a7f';
+      ctx.font = '900 84px Orbitron, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('JENNIE LAND', 512, 98);
+
+      ctx.fillStyle = '#6b21a8';
+      ctx.font = '800 26px Pretendard, sans-serif';
+      ctx.fillText('✦ REAL 3D UFO CATCHER · 인형뽑기 ✦', 512, 158);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function createChuteSignTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#181024';
+      ctx.fillRect(0, 0, 256, 128);
+      ctx.strokeStyle = '#ff4d94';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(6, 6, 244, 116);
+      ctx.fillStyle = '#ffd166';
+      ctx.font = '900 32px Orbitron, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('PRIZE EXIT', 128, 48);
+      ctx.fillStyle = '#ff4d94';
+      ctx.font = '900 34px Pretendard, sans-serif';
+      ctx.fillText('▼  ▼  ▼', 128, 92);
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function createPlushFabricTexture(baseHex, accentHex = null) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Soft woven plush micro-fibers
+      for (let i = 0; i < 4200; i++) {
+        const x = Math.random() * 256;
+        const y = Math.random() * 256;
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.11)' : 'rgba(0,0,0,0.08)';
+        ctx.fillRect(x, y, 2, 2);
+      }
+      if (accentHex) {
+        ctx.fillStyle = accentHex;
+        ctx.globalAlpha = 0.25;
+        ctx.fillRect(0, 110, 256, 36);
+        ctx.globalAlpha = 1;
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function init3DAndPhysics() {
+      const container = $('canvas-container');
+      scene = new THREE.Scene();
+
+      camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.2, 120);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.appendChild(renderer.domElement);
+
+      scene.environment = createStudioEnvMap(renderer);
+
+      // Soft Arcade-Hall Lighting
+      const amb = new THREE.AmbientLight(0xfef2f8, 0.42);
+      scene.add(amb);
+
+      // Bright interior ceiling fluorescent key light inside the cabinet
+      const interiorKey = new THREE.SpotLight(0xfffaf2, 2.2, 34, Math.PI / 2.2, 0.45, 0.8);
+      interiorKey.position.set(0.5, 9.8, 1.5);
+      interiorKey.target.position.set(0, 0, 0);
+      interiorKey.castShadow = true;
+      interiorKey.shadow.mapSize.width = 2048;
+      interiorKey.shadow.mapSize.height = 2048;
+      interiorKey.shadow.bias = -0.0005;
+      scene.add(interiorKey, interiorKey.target);
+
+      // Soft warm front fill so plushie faces pop through glass
+      const frontFill = new THREE.DirectionalLight(0xfff0f6, 0.72);
+      frontFill.position.set(4, 8, 14);
+      scene.add(frontFill);
+
+      // Cool arcade hall rim light
+      const sideRim = new THREE.DirectionalLight(0xbae6fd, 0.48);
+      sideRim.position.set(-12, 9, -6);
+      scene.add(sideRim);
+
+      // Cannon.js Physics World
+      world = new CANNON.World();
+      world.gravity.set(0, -18.5, 0);
+      world.broadphase = new CANNON.NaiveBroadphase();
+      world.solver.iterations = 14;
+      world.allowSleep = false;
+
+      toyPhysicsMat = new CANNON.Material('toy');
+      wallPhysicsMat = new CANNON.Material('wall');
+
+      world.addContactMaterial(new CANNON.ContactMaterial(toyPhysicsMat, toyPhysicsMat, {
+        friction: 0.65,
+        restitution: 0.08
+      }));
+      world.addContactMaterial(new CANNON.ContactMaterial(toyPhysicsMat, wallPhysicsMat, {
+        friction: 0.52,
+        restitution: 0.06
+      }));
+
+      // Kinematic sphere inside claw that gently nudges toys during descent ("밀어내기")
+      clawNudgeBody = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC, material: wallPhysicsMat });
+      clawNudgeBody.addShape(new CANNON.Sphere(0.52));
+      clawNudgeBody.position.set(0, 20, 0);
+      world.addBody(clawNudgeBody);
+
+      buildArcadeHallBackground();
+      buildClawMachineCabinet();
+      buildGantryAndClaw();
+      spawnPlushiePile();
+
+      setupCameraOrbitControls();
+      setupJoystickAndButtons();
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    function buildArcadeHallBackground() {
+      // Dark glossy arcade floor beneath cabinet
+      const hallFloor = new THREE.Mesh(
+        new THREE.PlaneGeometry(90, 90),
+        new THREE.MeshStandardMaterial({ color: 0x100d1c, roughness: 0.65, metalness: 0.2 })
+      );
+      hallFloor.rotation.x = -Math.PI / 2;
+      hallFloor.position.y = -6.5;
+      hallFloor.receiveShadow = true;
+      scene.add(hallFloor);
+
+      // Softly blurred distant pastel neon arcade pillars for depth
+      const decoCols = [0xff4d94, 0x38bdf8, 0xffd166, 0xa855f7];
+      for (let i = 0; i < 6; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const x = side * (11.5 + Math.floor(i / 2) * 5.5);
+        const z = -6 - Math.floor(i / 2) * 5;
+        const pillar = new THREE.Mesh(
+          new THREE.BoxGeometry(2.6, 18, 2.6),
+          new THREE.MeshStandardMaterial({ color: 0x18142b, roughness: 0.6 })
+        );
+        pillar.position.set(x, 2.5, z);
+        scene.add(pillar);
+
+        const neonStrip = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, 14, 0.18),
+          new THREE.MeshBasicMaterial({ color: decoCols[i % decoCols.length] })
+        );
+        neonStrip.position.set(x - side * 1.32, 3.0, z + 1.32);
+        scene.add(neonStrip);
+      }
+    }
+
+    function buildClawMachineCabinet() {
+      const group = new THREE.Group();
+      scene.add(group);
+
+      const brushedTex = createBrushedMetalTexture('#d8dee9', 0.07);
+      const aluminumMat = new THREE.MeshStandardMaterial({
+        map: brushedTex,
+        color: 0xe2e8f0,
+        metalness: 0.84,
+        roughness: 0.24
+      });
+      const floorSteelMat = new THREE.MeshStandardMaterial({
+        map: createBrushedMetalTexture('#cfd6e2', 0.05),
+        color: 0xdce3ee,
+        metalness: 0.68,
+        roughness: 0.32
+      });
+      const pinkBodyMat = new THREE.MeshPhysicalMaterial({
+        color: 0xff8fbd,
+        roughness: 0.18,
+        metalness: 0.1,
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.12
+      });
+      const pearlWhiteMat = new THREE.MeshPhysicalMaterial({
+        color: 0xfff8fb,
+        roughness: 0.22,
+        metalness: 0.05,
+        clearcoat: 0.7
+      });
+      const darkShaftMat = new THREE.MeshStandardMaterial({ color: 0x0d0b16, roughness: 0.85 });
+
+      // 1. Stainless-Steel Floor Bed WITH Real Cutout for Front-Left Prize Chute
+      // Piece A (Right Main Floor): x from -2.1 to +5.0 (w=7.1, center=1.45), z from -4 to +4 (d=8)
+      const floorRightMesh = new THREE.Mesh(new THREE.BoxGeometry(7.1, 0.3, 8.0), floorSteelMat);
+      floorRightMesh.position.set(1.45, -0.15, 0);
+      floorRightMesh.receiveShadow = true;
+      group.add(floorRightMesh);
+
+      const floorRightBody = new CANNON.Body({ mass: 0, material: wallPhysicsMat });
+      floorRightBody.addShape(new CANNON.Box(new CANNON.Vec3(3.55, 0.5, 4.0)));
+      floorRightBody.position.set(1.45, -0.5, 0);
+      world.addBody(floorRightBody);
+
+      // Piece B (Back-Left Floor): x from -5.0 to -2.1 (w=2.9, center=-3.55), z from -4 to +1.3 (d=5.3, center=-1.35)
+      const floorBackLeftMesh = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.3, 5.3), floorSteelMat);
+      floorBackLeftMesh.position.set(-3.55, -0.15, -1.35);
+      floorBackLeftMesh.receiveShadow = true;
+      group.add(floorBackLeftMesh);
+
+      const floorBackLeftBody = new CANNON.Body({ mass: 0, material: wallPhysicsMat });
+      floorBackLeftBody.addShape(new CANNON.Box(new CANNON.Vec3(1.45, 0.5, 2.65)));
+      floorBackLeftBody.position.set(-3.55, -0.5, -1.35);
+      world.addBody(floorBackLeftBody);
+
+      // 2. Front-Left Prize Drop Chute (Clear Acrylic Dividers + Red/White Trimmed Lip + Drop Shaft)
+      const acrylicMat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.08,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.28,
+        clearcoat: 1.0,
+        depthWrite: false
+      });
+      const lipRedMat = new THREE.MeshStandardMaterial({ color: 0xff2a6d, roughness: 0.3 });
+      const lipWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+
+      // Right acrylic divider of chute (x = -2.1, z = 1.3 .. 4.0 -> len = 2.7, center z = 2.65)
+      const divRight = new THREE.Mesh(new THREE.BoxGeometry(0.14, CHUTE_WALL_H, 2.74), acrylicMat);
+      divRight.position.set(CHUTE_MAX_X, CHUTE_WALL_H / 2, CHUTE_CENTER_Z);
+      group.add(divRight);
+
+      const lipRight1 = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.14, 2.78), lipRedMat);
+      lipRight1.position.set(CHUTE_MAX_X, CHUTE_WALL_H + 0.04, CHUTE_CENTER_Z);
+      const lipRight2 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 2.78), lipWhiteMat);
+      lipRight2.position.set(CHUTE_MAX_X, CHUTE_WALL_H - 0.08, CHUTE_CENTER_Z);
+      group.add(lipRight1, lipRight2);
+
+      const divRightBody = new CANNON.Body({ mass: 0, material: wallPhysicsMat });
+      divRightBody.addShape(new CANNON.Box(new CANNON.Vec3(0.09, CHUTE_WALL_H / 2, 1.38)));
+      divRightBody.position.set(CHUTE_MAX_X, CHUTE_WALL_H / 2, CHUTE_CENTER_Z);
+      world.addBody(divRightBody);
+
+      // Back acrylic divider of chute (z = 1.3, x = -5.0 .. -2.1 -> len = 2.9, center x = -3.55)
+      const divBack = new THREE.Mesh(new THREE.BoxGeometry(2.94, CHUTE_WALL_H, 0.14), acrylicMat);
+      divBack.position.set(CHUTE_CENTER_X, CHUTE_WALL_H / 2, CHUTE_MIN_Z);
+      group.add(divBack);
+
+      const lipBack1 = new THREE.Mesh(new THREE.BoxGeometry(2.98, 0.14, 0.20), lipRedMat);
+      lipBack1.position.set(CHUTE_CENTER_X, CHUTE_WALL_H + 0.04, CHUTE_MIN_Z);
+      const lipBack2 = new THREE.Mesh(new THREE.BoxGeometry(2.98, 0.08, 0.18), lipWhiteMat);
+      lipBack2.position.set(CHUTE_CENTER_X, CHUTE_WALL_H - 0.08, CHUTE_MIN_Z);
+      group.add(lipBack1, lipBack2);
+
+      const divBackBody = new CANNON.Body({ mass: 0, material: wallPhysicsMat });
+      divBackBody.addShape(new CANNON.Box(new CANNON.Vec3(1.48, CHUTE_WALL_H / 2, 0.09)));
+      divBackBody.position.set(CHUTE_CENTER_X, CHUTE_WALL_H / 2, CHUTE_MIN_Z);
+      world.addBody(divBackBody);
+
+      // Dark Recessed Drop Shaft walls below y = 0
+      const shaftBack = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 3.2), darkShaftMat);
+      shaftBack.position.set(CHUTE_CENTER_X, -1.6, CHUTE_MIN_Z + 0.02);
+      const shaftRight = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 3.2), darkShaftMat);
+      shaftRight.rotation.y = -Math.PI / 2;
+      shaftRight.position.set(CHUTE_MAX_X - 0.02, -1.6, CHUTE_CENTER_Z);
+      const shaftBottom = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 2.7), darkShaftMat);
+      shaftBottom.rotation.x = -Math.PI / 2;
+      shaftBottom.position.set(CHUTE_CENTER_X, -3.15, CHUTE_CENTER_Z);
+      group.add(shaftBack, shaftRight, shaftBottom);
+
+      // Illuminated "PRIZE EXIT ▼" interior sign inside the chute shaft
+      const signMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.2, 1.1),
+        new THREE.MeshBasicMaterial({ map: createChuteSignTexture() })
+      );
+      signMesh.position.set(CHUTE_CENTER_X, -0.85, CHUTE_MIN_Z + 0.08);
+      group.add(signMesh);
+
+      // Swinging Translucent Acrylic Prize Flap inside chute
+      chuteFlapPivot = new THREE.Group();
+      chuteFlapPivot.position.set(CHUTE_CENTER_X, -0.15, CHUTE_MIN_Z + 0.15);
+      const flapMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 0.08, 2.3),
+        new THREE.MeshPhysicalMaterial({
+          color: 0xffd6e8,
+          transparent: true,
+          opacity: 0.36,
+          roughness: 0.15,
+          clearcoat: 0.8
+        })
+      );
+      flapMesh.position.set(0, 0, 1.15);
+      chuteFlapPivot.add(flapMesh);
+      group.add(chuteFlapPivot);
+
+      // 3. Back Panel (Pastel Checkered Mirrored Wall)
+      const backMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(CAB_W, CAB_H),
+        new THREE.MeshStandardMaterial({
+          map: createPastelBackPanelTexture(),
+          roughness: 0.25,
+          metalness: 0.25
+        })
+      );
+      backMesh.position.set(0, CAB_H / 2, -CAB_D / 2);
+      backMesh.receiveShadow = true;
+      group.add(backMesh);
+
+      // 4. Outer Physics Enclosure Walls (Left, Right, Back, Front)
+      const addWallBody = (w, h, d, x, y, z) => {
+        const b = new CANNON.Body({ mass: 0, material: wallPhysicsMat });
+        b.addShape(new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2)));
+        b.position.set(x, y, z);
+        world.addBody(b);
+      };
+      addWallBody(0.6, CAB_H + 4, CAB_D + 1, -CAB_W / 2 - 0.3, CAB_H / 2, 0);
+      addWallBody(0.6, CAB_H + 4, CAB_D + 1,  CAB_W / 2 + 0.3, CAB_H / 2, 0);
+      addWallBody(CAB_W + 1, CAB_H + 4, 0.6, 0, CAB_H / 2, -CAB_D / 2 - 0.3);
+      addWallBody(CAB_W + 1, CAB_H + 4, 0.6, 0, CAB_H / 2,  CAB_D / 2 + 0.3);
+
+      // 5. Brushed Aluminum Corner Pillars & Vertical Interior LED Corner Strips
+      const pillarGeo = new THREE.BoxGeometry(0.42, CAB_H + 0.5, 0.42);
+      const ledGeo = new THREE.BoxGeometry(0.11, CAB_H - 0.5, 0.11);
+      const corners = [
+        [-CAB_W / 2 - 0.1, -CAB_D / 2 - 0.1,  1,  1],
+        [ CAB_W / 2 + 0.1, -CAB_D / 2 - 0.1, -1,  1],
+        [-CAB_W / 2 - 0.1,  CAB_D / 2 + 0.1,  1, -1],
+        [ CAB_W / 2 + 0.1,  CAB_D / 2 + 0.1, -1, -1]
+      ];
+      corners.forEach(([cx, cz, dx, dz]) => {
+        const pillar = new THREE.Mesh(pillarGeo, aluminumMat);
+        pillar.position.set(cx, CAB_H / 2, cz);
+        group.add(pillar);
+
+        const ledMat = new THREE.MeshBasicMaterial({ color: 0xf4f9ff });
+        const strip = new THREE.Mesh(ledGeo, ledMat);
+        strip.position.set(cx + dx * 0.22, CAB_H / 2, cz + dz * 0.22);
+        group.add(strip);
+        cornerLedMats.push(ledMat);
+      });
+
+      // 6. Lower Cabinet Base Housing (Glossy Pastel Pink + White Trim + Prize Dispenser Bay)
+      const lowerBase = new THREE.Mesh(new THREE.BoxGeometry(CAB_W + 0.65, 6.2, CAB_D + 0.65), pinkBodyMat);
+      lowerBase.position.set(0, -3.4, 0);
+      group.add(lowerBase);
+
+      const collarTrim = new THREE.Mesh(new THREE.BoxGeometry(CAB_W + 0.78, 0.48, CAB_D + 0.78), pearlWhiteMat);
+      collarTrim.position.set(0, -0.22, 0);
+      group.add(collarTrim);
+
+      // Front prize pickup door window on lower cabinet
+      const pickupFrame = new THREE.Mesh(new THREE.BoxGeometry(3.1, 2.3, 0.22), aluminumMat);
+      pickupFrame.position.set(CHUTE_CENTER_X, -2.5, CAB_D / 2 + 0.34);
+      const pickupHole = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.9, 0.26), darkShaftMat);
+      pickupHole.position.set(CHUTE_CENTER_X, -2.5, CAB_D / 2 + 0.36);
+      group.add(pickupFrame, pickupHole);
+
+      // Coin acceptor plate on lower-right front
+      const coinPlate = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.9, 0.18), aluminumMat);
+      coinPlate.position.set(3.2, -2.4, CAB_D / 2 + 0.34);
+      const coinSlot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.52, 0.22), new THREE.MeshBasicMaterial({ color: 0xff2a6d }));
+      coinSlot.position.set(3.2, -2.2, CAB_D / 2 + 0.36);
+      group.add(coinPlate, coinSlot);
+
+      // 7. Top Canopy & Illuminated "JENNIE LAND" Marquee Lightbox + Chasing Bulbs
+      const topCap = new THREE.Mesh(new THREE.BoxGeometry(CAB_W + 0.75, 2.2, CAB_D + 0.75), pinkBodyMat);
+      topCap.position.set(0, CAB_H + 1.15, 0);
+      group.add(topCap);
+
+      const topTrim = new THREE.Mesh(new THREE.BoxGeometry(CAB_W + 0.85, 0.25, CAB_D + 0.85), pearlWhiteMat);
+      topTrim.position.set(0, CAB_H + 0.12, 0);
+      group.add(topTrim);
+
+      const marqueeSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(CAB_W - 0.1, 1.85),
+        new THREE.MeshBasicMaterial({ map: createMarqueeTexture() })
+      );
+      marqueeSign.position.set(0, CAB_H + 1.18, CAB_D / 2 + 0.40);
+      group.add(marqueeSign);
+
+      // Chasing arcade marquee bulbs along top & bottom of sign
+      const bulbGeo = new THREE.SphereGeometry(0.11, 10, 8);
+      for (let i = 0; i < 12; i++) {
+        const bx = -4.6 + (i / 11) * 9.2;
+        [CAB_H + 2.15, CAB_H + 0.22].forEach((by, rowIdx) => {
+          const bMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+          const bulb = new THREE.Mesh(bulbGeo, bMat);
+          bulb.position.set(bx, by, CAB_D / 2 + 0.42);
+          group.add(bulb);
+          marqueeBulbs.push({ mat: bMat, phase: i + rowIdx * 6 });
+        });
+      }
+
+      // 8. Clear Tempered Front & Side Glass Panels (Subtle Specular Sheen, Never Obscuring Toys)
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.05,
+        metalness: 0.08,
+        transparent: true,
+        opacity: 0.11,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+        depthWrite: false
+      });
+
+      const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(CAB_W, CAB_H), glassMat);
+      frontGlass.position.set(0, CAB_H / 2, CAB_D / 2 + 0.04);
+      const leftGlass = new THREE.Mesh(new THREE.PlaneGeometry(CAB_D, CAB_H), glassMat);
+      leftGlass.rotation.y = -Math.PI / 2;
+      leftGlass.position.set(-CAB_W / 2 - 0.04, CAB_H / 2, 0);
+      const rightGlass = new THREE.Mesh(new THREE.PlaneGeometry(CAB_D, CAB_H), glassMat);
+      rightGlass.rotation.y = Math.PI / 2;
+      rightGlass.position.set(CAB_W / 2 + 0.04, CAB_H / 2, 0);
+      group.add(frontGlass, leftGlass, rightGlass);
+    }
+
+    /* =========================================================================
+     * 4. 2-AXIS OVERHEAD X-Y GANTRY, COILED CABLE & 3-PRONG MECHANICAL CLAW
+     * ========================================================================= */
+    function buildGantryAndClaw() {
+      const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe8eef5, metalness: 0.94, roughness: 0.14 });
+      const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x262b38, metalness: 0.72, roughness: 0.34 });
+      const rubberMat = new THREE.MeshStandardMaterial({ color: 0x161922, roughness: 0.92, metalness: 0.04 });
+
+      // Fixed Side Chrome Slide Rails (along Z)
+      [-4.75, 4.75].forEach(rx => {
+        const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, CAB_D - 0.3, 12), chromeMat);
+        rail.rotation.x = Math.PI / 2;
+        rail.position.set(rx, RAIL_Y, 0);
+        scene.add(rail);
+      });
+
+      // Moving Bridge Beam (moves along Z)
+      bridgeBeam = new THREE.Group();
+      bridgeBeam.position.set(0, RAIL_Y, gantryZ);
+      [-0.24, 0.24].forEach(oz => {
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, CAB_W - 0.4, 12), chromeMat);
+        rod.rotation.z = Math.PI / 2;
+        rod.position.set(0, 0, oz);
+        bridgeBeam.add(rod);
+      });
+      [-4.72, 4.72].forEach(ex => {
+        const endBlock = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.42, 0.85), darkMetalMat);
+        endBlock.position.set(ex, 0, 0);
+        bridgeBeam.add(endBlock);
+      });
+      scene.add(bridgeBeam);
+
+      // Moving Aluminum Trolley Carriage (slides along X on bridgeBeam)
+      trolleyCarriage = new THREE.Group();
+      trolleyCarriage.position.set(gantryX, 0, 0);
+      const carBox = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.56, 0.96), chromeMat);
+      const motorCap = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.55, 16), darkMetalMat);
+      motorCap.rotation.z = Math.PI / 2;
+      motorCap.position.set(0.35, 0.22, 0);
+      trolleyCarriage.add(carBox, motorCap);
+      bridgeBeam.add(trolleyCarriage);
+
+      // Pendulum Pivot mounted under Trolley
+      clawPivotGroup = new THREE.Group();
+      clawPivotGroup.position.set(0, -0.25, 0);
+      trolleyCarriage.add(clawPivotGroup);
+
+      // Purely Visual Steel Winch Cable (unit height cylinder scaled dynamically)
+      const cableGeo = new THREE.CylinderGeometry(0.032, 0.032, 1.0, 8);
+      cableGeo.translate(0, -0.5, 0);
+      cableMesh = new THREE.Mesh(cableGeo, darkMetalMat);
+      clawPivotGroup.add(cableMesh);
+
+      // Purely Visual Coiled Spiral Power Cord (unit-height helical curve scaled dynamically)
+      const coilPts = [];
+      const turns = 12;
+      const samples = 96;
+      for (let i = 0; i <= samples; i++) {
+        const u = i / samples;
+        const ang = u * turns * Math.PI * 2;
+        coilPts.push(new THREE.Vector3(Math.cos(ang) * 0.16, -u, Math.sin(ang) * 0.16));
+      }
+      const coilCurve = new THREE.CatmullRomCurve3(coilPts);
+      const coilGeo = new THREE.TubeGeometry(coilCurve, 84, 0.028, 6, false);
+      coiledCordMesh = new THREE.Mesh(coilGeo, new THREE.MeshStandardMaterial({ color: 0x1e222e, roughness: 0.45 }));
+      clawPivotGroup.add(coiledCordMesh);
+
+      // 3-Prong Brushed Stainless-Steel Claw Assembly
+      clawHub = new THREE.Group();
+      clawHub.position.set(0, -cableLen, 0);
+      clawPivotGroup.add(clawHub);
+
+      // Upper cylindrical solenoid housing + pink accent ring + status LED ring
+      const hubBody = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.44, 0.72, 18), chromeMat);
+      hubBody.castShadow = true;
+      const hubCap = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.24, 16), darkMetalMat);
+      hubCap.position.y = 0.46;
+      clawStatusLedMat = new THREE.MeshBasicMaterial({ color: 0x00f5a0 });
+      const ledRing = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.055, 8, 24), clawStatusLedMat);
+      ledRing.rotation.x = Math.PI / 2;
+      ledRing.position.y = 0.08;
+      clawHub.add(hubBody, hubCap, ledRing);
+
+      // 3 Curved Hinged Fingers spaced at 120° with knuckle bolts & rubber anti-slip tips
+      prongPivots = [];
+      for (let i = 0; i < 3; i++) {
+        const mountAngle = (i * Math.PI * 2) / 3;
+        const mountGroup = new THREE.Group();
+        mountGroup.rotation.y = mountAngle;
+        mountGroup.position.y = -0.32;
+        clawHub.add(mountGroup);
+
+        // Knuckle hinge bracket
+        const hingeBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.22, 10), darkMetalMat);
+        hingeBolt.rotation.x = Math.PI / 2;
+        hingeBolt.position.set(0.30, 0, 0);
+        mountGroup.add(hingeBolt);
+
+        const pivot = new THREE.Group();
+        pivot.position.set(0.30, 0, 0);
+        mountGroup.add(pivot);
+
+        // Upper angled steel strut (outward & down)
+        const upperSeg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.88, 0.14), chromeMat);
+        upperSeg.position.set(0.26, -0.36, 0);
+        upperSeg.rotation.z = 0.58;
+        upperSeg.castShadow = true;
+        pivot.add(upperSeg);
+
+        // Elbow knuckle rivet
+        const elbow = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.18, 10), darkMetalMat);
+        elbow.rotation.x = Math.PI / 2;
+        elbow.position.set(0.52, -0.72, 0);
+        pivot.add(elbow);
+
+        // Lower inward-curved gripping blade
+        const lowerSeg = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.86, 0.13), chromeMat);
+        lowerSeg.position.set(0.30, -1.06, 0);
+        lowerSeg.rotation.z = -0.52;
+        lowerSeg.castShadow = true;
+        pivot.add(lowerSeg);
+
+        // Dark rubber anti-slip tip pad
+        const tipPad = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), rubberMat);
+        tipPad.scale.set(1.3, 0.75, 1.0);
+        tipPad.position.set(0.06, -1.40, 0);
+        pivot.add(tipPad);
+
+        prongPivots.push(pivot);
+      }
+
+      // Subtle Downward Target Reticle Ring & Faint Drop Alignment Line
+      const ringGeo = new THREE.RingGeometry(0.45, 0.56, 28);
+      ringGeo.rotateX(-Math.PI / 2);
+      targetRingMesh = new THREE.Mesh(
+        ringGeo,
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false })
+      );
+      scene.add(targetRingMesh);
+
+      const laserGeo = new THREE.CylinderGeometry(0.015, 0.015, 1.0, 6);
+      laserGeo.translate(0, -0.5, 0);
+      laserLineMesh = new THREE.Mesh(
+        laserGeo,
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22, depthWrite: false })
+      );
+      scene.add(laserLineMesh);
+    }
+
+    /* =========================================================================
+     * 5. PROCEDURAL 3D PLUSHIES (6 TYPES) & LUXURY RARE PRIZE BOXES
+     * ========================================================================= */
+    function addPlushFace(parent, zFront, yEye, spread = 0.17) {
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x11131a, roughness: 0.12, metalness: 0.25 });
+      const blushMat = new THREE.MeshBasicMaterial({ color: 0xff8fab });
+      [-spread, spread].forEach(ex => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), eyeMat);
+        eye.position.set(ex, yEye, zFront);
+        parent.add(eye);
+
+        const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), blushMat);
+        cheek.scale.set(1.3, 0.7, 0.4);
+        cheek.position.set(ex * 1.4, yEye - 0.1, zFront - 0.02);
+        parent.add(cheek);
+      });
+    }
+
+    function createPlushieMesh(typeIndex) {
+      const g = new THREE.Group();
+      const types = ['bear', 'bunny', 'cat', 'duck', 'shiba', 'penguin'];
+      const kind = types[typeIndex % types.length];
+
+      const creamMat = new THREE.MeshStandardMaterial({ map: createPlushFabricTexture('#fff6eb'), roughness: 0.92 });
+      const pinkInner = new THREE.MeshStandardMaterial({ color: 0xffb3cf, roughness: 0.85 });
+      const orangeMat = new THREE.MeshStandardMaterial({ color: 0xff9f1c, roughness: 0.55 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e202c, roughness: 0.5 });
+
+      if (kind === 'bear') {
+        const mat = new THREE.MeshStandardMaterial({ map: createPlushFabricTexture('#c68652'), roughness: 0.92 });
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.46, 14, 12), mat); body.scale.set(1, 1.05, 0.92); body.position.y = -0.18;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.40, 14, 12), mat); head.position.y = 0.36;
+        const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), creamMat); muzzle.scale.set(1.2, 0.9, 0.8); muzzle.position.set(0, 0.30, 0.34);
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), darkMat); nose.position.set(0, 0.34, 0.46);
+        const belly = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), creamMat); belly.scale.set(1, 1.0, 0.5); belly.position.set(0, -0.18, 0.32);
+        g.add(body, head, muzzle, nose, belly);
+        [-0.28, 0.28].forEach(x => {
+          const ear = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), mat); ear.position.set(x, 0.68, 0);
+          const arm = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), mat); arm.scale.set(0.8, 1.25, 0.8); arm.position.set(x * 1.45, -0.05, 0.1);
+          const leg = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), mat); leg.position.set(x * 0.9, -0.55, 0.14);
+          g.add(ear, arm, leg);
+        });
+        addPlushFace(g, 0.36, 0.42, 0.15);
+
+      } else if (kind === 'bunny') {
+        const mat = new THREE.MeshStandardMaterial({ map: createPlushFabricTexture('#ffd6e8'), roughness: 0.92 });
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.44, 14, 12), mat); body.scale.set(0.95, 1.08, 0.92); body.position.y = -0.20;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.39, 14, 12), mat); head.position.y = 0.34;
+        const tail = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), creamMat); tail.position.set(0, -0.32, -0.42);
+        g.add(body, head, tail);
+        [-0.18, 0.18].forEach((x, idx) => {
+          const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.56, 10), mat);
+          ear.position.set(x, 0.86, 0); ear.rotation.z = idx === 0 ? 0.18 : -0.18;
+          const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.44, 8), pinkInner);
+          inner.position.set(x, 0.86, 0.06); inner.rotation.z = ear.rotation.z;
+          const arm = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), mat); arm.position.set(x * 2.2, -0.08, 0.14);
+          const leg = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), mat); leg.position.set(x * 1.4, -0.55, 0.15);
+          g.add(ear, inner, arm, leg);
+        });
+        addPlushFace(g, 0.35, 0.38, 0.15);
+
+      } else if (kind === 'cat') {
+        const mat = new THREE.MeshStandardMaterial({ map: createPlushFabricTexture('#ffe3a3', '#f4a261'), roughness: 0.9 });
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 12), mat); body.position.y = -0.18;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.41, 14, 12), mat); head.scale.set(1.06, 0.94, 0.96); head.position.y = 0.35;
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), pinkInner); nose.position.set(0, 0.32, 0.40);
+        const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.52, 8), mat); tail.position.set(0, -0.12, -0.48); tail.rotation.x = 0.65;
+        g.add(body, head, nose, tail);
+        [-0.24, 0.24].forEach((x, idx) => {
+          const ear = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.32, 4), mat);
+          ear.position.set(x, 0.72, 0); ear.rotation.y = Math.PI / 4; ear.rotation.z = idx === 0 ? 0.2 : -0.2;
+          const paw = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), creamMat); paw.position.set(x * 1.5, -0.12, 0.24);
+          g.add(ear, paw);
+        });
+        addPlushFace(g, 0.36, 0.39, 0.16);
+
+      } else if (kind === 'duck') {
+        const mat = new THREE.MeshStandardMaterial({ map: createPlushFabricTexture('#ffe066'), roughness: 0.9 });
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.48, 14, 12), mat); body.scale.set(1.04, 1.0, 0.98); body.position.y = -0.12;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.39, 14, 12), mat); head.position.y = 0.38;
+        const beak = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), orangeMat); beak.scale.set(1.3, 0.6, 1.15); beak.position.set(0, 0.33, 0.38);
+        const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 6), mat); tuft.position.set(0, 0.80, 0);
+        g.add(body, head, beak, tuft);
+        [-0.45, 0.45].forEach((x, idx) => {
+          const wing = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), mat);
+          wing.scale.set(0.55, 1.15, 0.95); wing.position.set(x, -0.05, 0); wing.rotation.z = idx === 0 ? 0.25 : -0.25;
+          const foot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.26), orangeMat); foot.position.set(x * 0.48, -0.56, 0.12);
+          g.add(wing, foot);
+        });
+        addPlushFace(g, 0.34, 0.44, 0.16);
+
+      } else if (kind === 'shiba') {
+        const mat = new THREE.MeshStandardMaterial({ map: createPlushFabricTexture('#f49d56'), roughness: 0.92 });
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 12), mat); body.position.y = -0.18;
+        const belly = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), creamMat); belly.scale.set(0.95, 1.0, 0.6); belly.position.set(0, -0.18, 0.26);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.40, 14, 12), mat); head.position.y = 0.36;
+        const snout = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), creamMat); snout.scale.set(1.25, 0.85, 0.85); snout.position.set(0, 0.28, 0.32);
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), darkMat); nose.position.set(0, 0.32, 0.47);
+        const tail = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.06, 8, 12, Math.PI * 1.4), creamMat); tail.position.set(0, -0.1, -0.45); tail.rotation.y = Math.PI / 2;
+        g.add(body, belly, head, snout, nose, tail);
+        [-0.25, 0.25].forEach((x, idx) => {
+          const ear = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.30, 4), mat);
+          ear.position.set(x, 0.72, 0); ear.rotation.y = Math.PI / 4; ear.rotation.z = idx === 0 ? 0.22 : -0.22;
+          const leg = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), creamMat); leg.position.set(x * 1.1, -0.52, 0.16);
+          g.add(ear, leg);
+        });
+        addPlushFace(g, 0.35, 0.42, 0.16);
+
+      } else {
+        // 'penguin'
+        const mat = new THREE.MeshStandardMaterial({ map: createPlushFabricTexture('#7dd3fc'), roughness: 0.88 });
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.50, 16, 12), mat); body.scale.set(0.96, 1.18, 0.94); body.position.y = 0.04;
+        const front = new THREE.Mesh(new THREE.SphereGeometry(0.40, 12, 10), creamMat); front.scale.set(0.92, 1.12, 0.65); front.position.set(0, -0.02, 0.25);
+        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.22, 8), orangeMat); beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.26, 0.48);
+        g.add(body, front, beak);
+        [-0.46, 0.46].forEach((x, idx) => {
+          const flip = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), mat);
+          flip.scale.set(0.45, 1.35, 0.8); flip.position.set(x, 0.02, 0.05); flip.rotation.z = idx === 0 ? 0.28 : -0.28;
+          const foot = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), orangeMat); foot.scale.set(1.1, 0.5, 1.4); foot.position.set(x * 0.45, -0.52, 0.16);
+          g.add(flip, foot);
+        });
+        addPlushFace(g, 0.42, 0.35, 0.16);
+      }
+
+      g.traverse(child => {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+      return g;
+    }
+
+    function createRareLuxuryBoxMesh() {
+      const g = new THREE.Group();
+      const boxMat = new THREE.MeshPhysicalMaterial({
+        color: 0xff2a7f,
+        roughness: 0.2,
+        metalness: 0.22,
+        clearcoat: 1.0
+      });
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xffd166,
+        metalness: 0.88,
+        roughness: 0.18
+      });
+
+      const cube = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.84, 0.84), boxMat);
+      cube.castShadow = true;
+      cube.receiveShadow = true;
+      g.add(cube);
+
+      // Gold satin ribbon straps
+      const rib1 = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.88, 0.16), goldMat);
+      const rib2 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.88, 0.88), goldMat);
+      g.add(rib1, rib2);
+
+      // Golden ribbon bow on top
+      const bowL = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.055, 8, 14), goldMat);
+      bowL.position.set(-0.14, 0.50, 0); bowL.rotation.z = 0.5;
+      const bowR = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.055, 8, 14), goldMat);
+      bowR.position.set(0.14, 0.50, 0); bowR.rotation.z = -0.5;
+      g.add(bowL, bowR);
+
+      return g;
+    }
+
+    function createPrizeTagSprite(label, isRare) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 84;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = isRare ? '#fff8dc' : 'rgba(255, 255, 255, 0.94)';
+      drawRoundRect(ctx, 8, 8, 240, 68, 24);
+      ctx.fill();
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = isRare ? '#f59e0b' : '#ff4d94';
+      ctx.stroke();
+
+      ctx.fillStyle = isRare ? '#92400e' : '#1e1b2e';
+      ctx.font = '900 34px Pretendard, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const display = isRare ? `★ ${label}` : label;
+      ctx.fillText(display.slice(0, 9), 128, 44);
+
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: new THREE.CanvasTexture(c),
+        transparent: true,
+        depthTest: true
+      }));
+      sprite.scale.set(1.28, 0.42, 1);
+      return sprite;
+    }
+
+    function clearAllToys() {
+      toys.forEach(t => {
+        scene.remove(t.mesh);
+        scene.remove(t.tagSprite);
+        world.removeBody(t.body);
+      });
+      toys = [];
+      grabbedToy = null;
+    }
+
+    function spawnPlushiePile() {
+      clearAllToys();
+
+      const totalCount = 26;
+      for (let i = 0; i < totalCount; i++) {
+        const label = prizePool[i % prizePool.length];
+        const isRare = RARE_LABELS.has(label);
+        const radius = isRare ? 0.52 : 0.64;
+        const mass = isRare ? 1.45 : 1.0;
+
+        const mesh = isRare ? createRareLuxuryBoxMesh() : createPlushieMesh(i);
+        scene.add(mesh);
+
+        const tagSprite = createPrizeTagSprite(label, isRare);
+        scene.add(tagSprite);
+
+        // Pick spawn (x, z) inside the playable floor, safely away from front-left chute!
+        let sx = 0, sz = 0;
+        let attemptsTry = 0;
+        do {
+          sx = -4.1 + Math.random() * 8.2;
+          sz = -3.1 + Math.random() * 6.2;
+          attemptsTry++;
+        } while ((sx < CHUTE_MAX_X + 0.75 && sz > CHUTE_MIN_Z - 0.75) && attemptsTry < 40);
+
+        const sy = 1.0 + Math.floor(i / 8) * 1.45 + Math.random() * 0.6;
+
+        const body = new CANNON.Body({
+          mass: mass,
+          material: toyPhysicsMat,
+          linearDamping: 0.36,
+          angularDamping: 0.46
+        });
+        if (isRare) {
+          body.addShape(new CANNON.Box(new CANNON.Vec3(0.43, 0.43, 0.43)));
+        } else {
+          body.addShape(new CANNON.Sphere(radius));
+        }
+        body.position.set(sx, sy, sz);
+        body.quaternion.setFromEuler(
+          (Math.random() - 0.5) * 0.6,
+          Math.random() * Math.PI * 2,
+          (Math.random() - 0.5) * 0.6
+        );
+        world.addBody(body);
+
+        toys.push({
+          mesh,
+          tagSprite,
+          body,
+          label,
+          isRare,
+          radius,
+          caught: false
+        });
+      }
+
+      // Pre-settle pile gently for 65 steps so it starts as a natural plushie mound!
+      for (let step = 0; step < 65; step++) {
+        world.step(1 / 60);
+      }
+      syncToyMeshes();
+    }
+
+    function syncToyMeshes() {
+      toys.forEach(t => {
+        t.mesh.position.copy(t.body.position);
+        t.mesh.quaternion.copy(t.body.quaternion);
+        t.tagSprite.position.set(
+          t.body.position.x,
+          t.body.position.y + t.radius + 0.38,
+          t.body.position.z
+        );
+        t.tagSprite.visible = !t.caught;
+      });
+    }
+
+    /* =========================================================================
+     * 6. 3D CONFETTI CELEBRATION INSIDE CABINET
+     * ========================================================================= */
+    function spawn3DConfetti(originPos) {
+      const colors = [0xff4d94, 0xffd166, 0x00f5a0, 0x38bdf8, 0xffffff, 0xc084fc];
+      const geo = new THREE.PlaneGeometry(0.24, 0.14);
+      for (let i = 0; i < 42; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: colors[i % colors.length],
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 1
+        });
+        const m = new THREE.Mesh(geo, mat);
+        m.position.copy(originPos);
+        scene.add(m);
+        confettiMeshList.push({
+          mesh: m,
+          vx: (Math.random() - 0.5) * 6.0,
+          vy: 3.5 + Math.random() * 5.0,
+          vz: (Math.random() - 0.5) * 6.0,
+          rx: Math.random() * 8,
+          ry: Math.random() * 8,
+          life: 1.8
+        });
+      }
+    }
+
+    function update3DConfetti(dt) {
+      for (let i = confettiMeshList.length - 1; i >= 0; i--) {
+        const p = confettiMeshList[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          p.mesh.material.dispose();
+          confettiMeshList.splice(i, 1);
+        } else {
+          p.vy -= 9.5 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.rotation.x += p.rx * dt;
+          p.mesh.rotation.y += p.ry * dt;
+          p.mesh.material.opacity = Math.min(1, p.life);
+        }
+      }
+    }
+
+    /* =========================================================================
+     * 7. HYBRID GRAB EVALUATION, SLIP SUSPENSE & CHUTE SENSOR
+     * ========================================================================= */
+    function getClawTipsWorldPos() {
+      const worldHub = new THREE.Vector3();
+      clawHub.getWorldPosition(worldHub);
+      // Grab sweet spot sits ~1.18 units below hub center
+      return new THREE.Vector3(worldHub.x, worldHub.y - 1.15, worldHub.z);
+    }
+
+    function evaluateGrab() {
+      const tipPos = getClawTipsWorldPos();
+      let bestToy = null;
+      let bestScore = Infinity;
+
+      toys.forEach(t => {
+        if (t.caught) return;
+        const dx = t.body.position.x - tipPos.x;
+        const dz = t.body.position.z - tipPos.z;
+        const horizDist = Math.hypot(dx, dz);
+        const vertDist = Math.abs(t.body.position.y - tipPos.y);
+
+        const maxHoriz = t.radius + 0.62;
+        if (horizDist <= maxHoriz && vertDist <= 1.25) {
+          const score = horizDist + vertDist * 0.45;
+          if (score < bestScore) {
+            bestScore = score;
+            bestToy = { toy: t, horizDist, maxHoriz, dx, dy: t.body.position.y - tipPos.y, dz };
+          }
+        }
+      });
+
+      if (!bestToy) {
+        grabbedToy = null;
+        setToast('아쉽게도 허공을 잡았습니다!', 'slip');
+        return;
+      }
+
+      const { toy, horizDist, maxHoriz, dx, dy, dz } = bestToy;
+      const alignAccuracy = Math.max(0, 1 - horizDist / maxHoriz); // 1.0 = dead center!
+
+      // Determine base hold chance from strength mode + center alignment + weight
+      let holdProb = 0.65;
+      if (configStrength === 'mild') {
+        holdProb = 0.72 + alignAccuracy * 0.26 - (toy.isRare ? 0.08 : 0);
+      } else if (configStrength === 'real') {
+        holdProb = 0.28 + alignAccuracy * 0.62 - (toy.isRare ? 0.14 : 0);
+      } else {
+        // 'spicy'
+        holdProb = 0.14 + alignAccuracy * 0.55 - (toy.isRare ? 0.18 : 0);
+      }
+      holdProb = Math.max(0.08, Math.min(0.96, holdProb));
+
+      // Even if it will slip later, grab it first for real arcade tension!
+      grabbedToy = toy;
+      grabOffCenterFactor = Math.min(1, horizDist / maxHoriz);
+      grabTiltPhase = 0;
+
+      // Clamp dangling offset slightly toward center as prongs squeeze
+      grabOffsetLocal.set(dx * 0.58, Math.max(-0.35, Math.min(0.25, dy * 0.45)), dz * 0.58);
+
+      // Put grabbed toy into kinematic-follow mode while held
+      toy.body.mass = 0;
+      toy.body.type = CANNON.Body.KINEMATIC;
+      toy.body.updateMassProperties();
+      toy.body.velocity.set(0, 0, 0);
+      toy.body.angularVelocity.set(0, 0, 0);
+
+      // Decide slip drama plan
+      const roll = Math.random();
+      if (roll <= holdProb) {
+        slipPlan = { mode: 'NONE', triggerVal: 0, triggered: false, targetAngle: PRONG_CLOSE };
+        if (alignAccuracy > 0.7) {
+          setToast(`🎯 완벽한 센터 그립! [${toy.label}] 들어올리는 중!`, 'win');
+        } else {
+          setToast(`아슬아슬 버텨라! [${toy.label}] 상승 중!`, 'info');
+        }
+      } else if (Math.random() < 0.45) {
+        // Slip partway during ASCENT
+        slipPlan = {
+          mode: 'ASCENT',
+          triggerVal: 2.2 + Math.random() * 2.8, // cableLen threshold while lifting
+          triggered: false,
+          targetAngle: 0.44 + Math.random() * 0.16
+        };
+        setToast(`아슬아슬 버텨라! [${toy.label}] 무게가 느껴집니다...`, 'info');
+      } else {
+        // Suspenseful slip while TRAVELING toward the chute!
+        const distToChute = Math.hypot(gantryX - CHUTE_CENTER_X, gantryZ - CHUTE_CENTER_Z);
+        slipPlan = {
+          mode: 'TRAVEL',
+          triggerVal: Math.max(1.1, distToChute * (0.25 + Math.random() * 0.55)),
+          triggered: false,
+          targetAngle: 0.46 + Math.random() * 0.16
+        };
+        setToast(`거의 다 왔는데... [${toy.label}] 꽉 잡아라!`, 'info');
+      }
+    }
+
+    function releaseGrabbedToy(wasSlip = false) {
+      if (!grabbedToy) return;
+      const toy = grabbedToy;
+      grabbedToy = null;
+
+      // Restore full Cannon.js dynamic rigid-body physics
+      toy.body.type = CANNON.Body.DYNAMIC;
+      toy.body.mass = toy.isRare ? 1.45 : 1.0;
+      toy.body.updateMassProperties();
+      toy.body.wakeUp();
+
+      // Impart realistic small momentum from gantry velocity & off-center tumble
+      toy.body.velocity.set(
+        gantryVx * 0.55 + (wasSlip ? (Math.random() - 0.5) * 1.4 : 0),
+        wasSlip ? -0.6 : -0.3,
+        gantryVz * 0.55 + (wasSlip ? (Math.random() - 0.5) * 1.4 : 0)
+      );
+      toy.body.angularVelocity.set(
+        (Math.random() - 0.5) * 3.0,
+        (Math.random() - 0.5) * 2.0,
+        (Math.random() - 0.5) * 3.0
+      );
+    }
+
+    function checkChuteSensor() {
+      toys.forEach(t => {
+        if (t.caught) return;
+        const p = t.body.position;
+        if (p.x < CHUTE_MAX_X - 0.12 && p.z > CHUTE_MIN_Z + 0.12 && p.y < 0.12) {
+          t.caught = true;
+          caughtPrizes.push({ label: t.label, isRare: t.isRare });
+
+          // Trigger acrylic flap swing, LED flash, 3D confetti & fanfare!
+          flapVel = 9.5;
+          winFlashTimer = 2.4;
+          spawn3DConfetti(new THREE.Vector3(CHUTE_CENTER_X, 1.2, CHUTE_CENTER_Z));
+          ArcadeAudio.playPrizeWinFanfare();
+
+          setToast(`🎊 [${t.label}] 획득 성공!!`, 'win');
+          updateHudDisplays();
+          renderCaughtTray();
+
+          // Hide body deep out of sight after it falls past the flap
+          setTimeout(() => {
+            if (t && t.mesh) t.mesh.visible = false;
+            if (t && t.tagSprite) t.tagSprite.visible = false;
+            if (t && t.body) {
+              t.body.type = CANNON.Body.STATIC;
+              t.body.position.set(0, -30, 0);
             }
-            dotsHtml += '</span>';
-            uiStatus.style.color = color;
-            uiStatus.style.borderColor = color;
-            uiStatus.innerHTML = `남은 기회 ${dotsHtml}<br><span style="color:#fff">${msg}</span>`; 
+          }, 950);
+        }
+      });
+    }
+
+    /* =========================================================================
+     * 8. CLAW STATE MACHINE & PHYSICS UPDATE
+     * ========================================================================= */
+    function triggerGrabAction() {
+      initAudio();
+      if (gameState === 'IDLE') {
+        if (creditsLeft <= 0 && configAttempts !== 999) {
+          setToast('코인을 투입해 주세요! (우측 상단 + 코인 투입)', 'slip');
+          return;
+        }
+        gameState = 'DROPPING';
+        turnTimerActive = false;
+        targetProngAngle = PRONG_OPEN;
+        ArcadeAudio.playClick();
+        setToast('하강 중! 원하는 깊이에서 SPACE를 한 번 더 누르면 즉시 잡습니다!', 'info');
+        updateGrabButtonVisual();
+      } else if (gameState === 'DROPPING') {
+        // 2-Step Timing Grab: stop immediately mid-descent!
+        beginGrabClose();
+      }
+    }
+
+    function beginGrabClose() {
+      gameState = 'GRABBING';
+      stateTimer = 0;
+      targetProngAngle = PRONG_CLOSE;
+      ArcadeAudio.setWinch('off');
+      ArcadeAudio.playSolenoidClack();
+      setToast('집게 작동 중!', 'info');
+      updateGrabButtonVisual();
+    }
+
+    function findSurfaceHeightUnderClaw(x, z) {
+      let topY = 0.04;
+      let aimedToy = null;
+      let bestDist = Infinity;
+
+      toys.forEach(t => {
+        if (t.caught) return;
+        const d = Math.hypot(t.body.position.x - x, t.body.position.z - z);
+        if (d < t.radius + 0.35) {
+          const surface = t.body.position.y + t.radius;
+          if (surface > topY) topY = surface;
+          if (d < bestDist) {
+            bestDist = d;
+            aimedToy = t;
+          }
+        }
+      });
+
+      // Check if hovering over chute hole
+      if (x < CHUTE_MAX_X && z > CHUTE_MIN_Z) {
+        return { topY: -0.1, aimedToy: null };
+      }
+      return { topY, aimedToy };
+    }
+
+    function updateClawMachine(dt) {
+      const moveSpeed = 3.6;
+      const dropSpeed = 3.4;
+      const liftSpeed = 2.8;
+
+      const prevVx = gantryVx;
+      const prevVz = gantryVz;
+      gantryVx = 0;
+      gantryVz = 0;
+
+      // Read combined keyboard + joystick input
+      let ix = 0, iz = 0;
+      if (keysDown.left) ix -= 1;
+      if (keysDown.right) ix += 1;
+      if (keysDown.up) iz -= 1;
+      if (keysDown.down) iz += 1;
+      if (joyDragActive) {
+        ix = joyVecX;
+        iz = joyVecZ;
+      }
+      const mag = Math.hypot(ix, iz);
+      if (mag > 1) { ix /= mag; iz /= mag; }
+
+      switch (gameState) {
+        case 'IDLE': {
+          // Turn 30s countdown starts as soon as player moves (or automatically when credits > 0)
+          if (mag > 0.08 && (creditsLeft > 0 || configAttempts === 999)) {
+            if (!turnTimerActive) turnTimerActive = true;
+
+            const nextX = THREE.MathUtils.clamp(gantryX + ix * moveSpeed * dt, GANTRY_MIN_X, GANTRY_MAX_X);
+            const nextZ = THREE.MathUtils.clamp(gantryZ + iz * moveSpeed * dt, GANTRY_MIN_Z, GANTRY_MAX_Z);
+
+            // Prevent lowering directly inside the open chute during aiming, while allowing aiming right along its edge!
+            const insideChute = (nextX < CHUTE_MAX_X - 0.15 && nextZ > CHUTE_MIN_Z + 0.15);
+            if (!insideChute) {
+              gantryVx = (nextX - gantryX) / dt;
+              gantryVz = (nextZ - gantryZ) / dt;
+              gantryX = nextX;
+              gantryZ = nextZ;
+            }
+          }
+
+          ArcadeAudio.setMotor(Math.hypot(gantryVx, gantryVz) > 0.1, Math.min(1.2, mag));
+          ArcadeAudio.setWinch('off');
+          targetProngAngle = PRONG_OPEN;
+
+          if (turnTimerActive) {
+            const prevSec = Math.ceil(turnTimer);
+            turnTimer = Math.max(0, turnTimer - dt);
+            const curSec = Math.ceil(turnTimer);
+            if (curSec !== prevSec) {
+              updateTimerDisplay();
+              if (curSec <= 5 && curSec > 0) ArcadeAudio.playTimerBeep();
+            }
+            if (turnTimer <= 0) {
+              setToast('⏰ 시간 종료! 자동으로 집게가 내려갑니다!', 'info');
+              triggerGrabAction();
+            }
+          }
+          break;
         }
 
-        function spawnConfetti(x, y, label) {
-            floatingTexts.push({ x, y: y - 20, text: `✨ +${label}!`, alpha: 1, vy: -1.5 });
-            const colors = ['#ffeb3b', '#ff4081', '#00e676', '#00b0ff', '#fff'];
-            for (let i = 0; i < 28; i++) {
-                const angle = Math.random() * Math.PI * 2;
-                const speed = 2 + Math.random() * 5;
-                particles.push({
-                    x, y,
-                    vx: Math.cos(angle) * speed,
-                    vy: Math.sin(angle) * speed - 3,
-                    color: colors[i % colors.length],
-                    size: 4 + Math.random() * 4,
-                    alpha: 1
-                });
-            }
+        case 'DROPPING': {
+          ArcadeAudio.setMotor(false);
+          ArcadeAudio.setWinch('down');
+          cableLen += dropSpeed * dt;
+
+          // Auto-stop when claw tips reach toy pile surface or floor
+          const { topY } = findSurfaceHeightUnderClaw(gantryX, gantryZ);
+          const tipY = (RAIL_Y - 0.25) - cableLen - 1.38;
+          if (cableLen >= CABLE_MAX_LEN || tipY <= Math.max(0.18, topY - 0.22)) {
+            beginGrabClose();
+          }
+          break;
         }
 
-        function showResultModal() { 
-            modalOverlay.style.display = 'flex'; 
-            totalCountTxt.innerHTML = `총 <strong style="color:#ffeb3b; font-size:1.3rem;">${caughtItems.length}개</strong>를 뽑으셨습니다!`; 
-            if (caughtItems.length > 0) {
-                resultListTxt.innerHTML = caughtItems.map(item => `<span class="prize-badge">${item}</span>`).join("");
+        case 'GRABBING': {
+          ArcadeAudio.setMotor(false);
+          ArcadeAudio.setWinch('off');
+          stateTimer += dt;
+          if (stateTimer >= 0.72) {
+            evaluateGrab();
+            gameState = 'ASCENDING';
+            stateTimer = 0;
+            updateGrabButtonVisual();
+          }
+          break;
+        }
+
+        case 'ASCENDING': {
+          ArcadeAudio.setMotor(false);
+          ArcadeAudio.setWinch('up');
+          cableLen -= liftSpeed * dt;
+
+          // Arcade Suspense Slip during ASCENT
+          if (grabbedToy && slipPlan.mode === 'ASCENT' && !slipPlan.triggered && cableLen <= slipPlan.triggerVal) {
+            slipPlan.triggered = true;
+            targetProngAngle = slipPlan.targetAngle;
+            ArcadeAudio.playSlipTension();
+            setToast('앗! 집게 힘이 빠집니다!! 😱', 'slip');
+            releaseGrabbedToy(true);
+          }
+
+          if (cableLen <= CABLE_MIN_LEN) {
+            cableLen = CABLE_MIN_LEN;
+            gameState = 'RETURNING';
+            ArcadeAudio.setWinch('off');
+          }
+          break;
+        }
+
+        case 'RETURNING': {
+          // Smooth 2-Axis return straight to front-left chute center (NO teleport!)
+          const dx = CHUTE_CENTER_X - gantryX;
+          const dz = CHUTE_CENTER_Z - gantryZ;
+          const dist = Math.hypot(dx, dz);
+
+          // Arcade Suspense Slip during TRAVEL
+          if (grabbedToy && slipPlan.mode === 'TRAVEL' && !slipPlan.triggered && dist <= slipPlan.triggerVal) {
+            slipPlan.triggered = true;
+            targetProngAngle = slipPlan.targetAngle;
+            ArcadeAudio.playSlipTension();
+            setToast('앗! 거의 다 왔는데 힘이 빠졌습니다!! 😱', 'slip');
+            releaseGrabbedToy(true);
+          }
+
+          const returnSpeed = 3.2;
+          if (dist > 0.08) {
+            const step = Math.min(dist, returnSpeed * dt);
+            gantryVx = (dx / dist) * (step / dt);
+            gantryVz = (dz / dist) * (step / dt);
+            gantryX += (dx / dist) * step;
+            gantryZ += (dz / dist) * step;
+            ArcadeAudio.setMotor(true, 0.9);
+          } else {
+            gantryX = CHUTE_CENTER_X;
+            gantryZ = CHUTE_CENTER_Z;
+            ArcadeAudio.setMotor(false);
+            gameState = 'RELEASING';
+            stateTimer = 0;
+            targetProngAngle = PRONG_OPEN;
+            ArcadeAudio.playSolenoidClack();
+            releaseGrabbedToy(false);
+          }
+          break;
+        }
+
+        case 'RELEASING': {
+          ArcadeAudio.setMotor(false);
+          ArcadeAudio.setWinch('off');
+          stateTimer += dt;
+          if (stateTimer >= 1.35) {
+            if (configAttempts !== 999) {
+              creditsLeft = Math.max(0, creditsLeft - 1);
+            }
+            updateHudDisplays();
+            if (creditsLeft <= 0 && configAttempts !== 999) {
+              gameState = 'GAMEOVER';
+              showResultModal();
             } else {
-                resultListTxt.innerHTML = `<span style="color:#9e9e9e; padding:10px;">뽑은 아이템이 없습니다 😢</span>`;
+              gameState = 'RESETTING';
             }
+          }
+          break;
         }
 
-        function initGame() {
-            modalOverlay.style.display = 'none';
-            Composite.clear(world);
-            attempts = 0; caughtItems = []; toys = []; particles = []; floatingTexts = []; gameState = 'IDLE';
-            btnDown.disabled = false; btnLeft.disabled = false; btnRight.disabled = false;
-
-            bgm.volume = 0.5;
-            bgm.play().catch(() => {});
-
-            const wallColor = '#0d0d1f';
-            const ground = Bodies.rectangle(350, 610, 720, 60, { isStatic: true, render: { fillStyle: wallColor } });
-            const lWall = Bodies.rectangle(-10, 300, 60, 620, { isStatic: true, render: { fillStyle: wallColor } });
-            const rWall = Bodies.rectangle(710, 300, 60, 620, { isStatic: true, render: { fillStyle: wallColor } });
-            
-            // 배출구 벽면 디자인 개선
-            const binWall = Bodies.rectangle(170, 420, 16, 380, { 
-                isStatic: true, chamfer: { radius: 8 },
-                render: { fillStyle: '#ff4081', strokeStyle: '#ff80ab', lineWidth: 2 } 
-            });
-            const binFloor = Bodies.rectangle(90, 592, 160, 24, { isStatic: true, render: { fillStyle: '#080812' } });
-
-            trolley = Bodies.rectangle(400, 30, 60, 14, { isStatic: true, render: { visible: false } });
-            clawBase = Bodies.rectangle(400, 80, 64, 30, { 
-                frictionAir: 0.1, density: 0.15, inertia: Infinity, collisionFilter: { group: -1 },
-                chamfer: { radius: 8 },
-                render: { fillStyle: '#37474f', strokeStyle: '#ffeb3b', lineWidth: 3 } 
-            });
-
-            ropeBody = Bodies.rectangle(400, 55, 4, 1, { isStatic: false, density: 0.01, collisionFilter: { group: -1 }, render: { visible: false } });
-
-            const armGroup = -1;
-            const leftParts = [ 
-                Bodies.rectangle(0, 30, 8, 60, { chamfer: { radius: 4 }, render: { fillStyle: '#90a4ae', strokeStyle: '#cfd8dc', lineWidth: 1 } }), 
-                Bodies.rectangle(10, 65, 40, 8, { angle: 0.4, friction: 1.0, chamfer: { radius: 4 }, render: { fillStyle: '#ffeb3b', strokeStyle: '#f57f17', lineWidth: 1 } }) 
-            ];
-            const rightParts = [ 
-                Bodies.rectangle(0, 30, 8, 60, { chamfer: { radius: 4 }, render: { fillStyle: '#90a4ae', strokeStyle: '#cfd8dc', lineWidth: 1 } }), 
-                Bodies.rectangle(-10, 65, 40, 8, { angle: -0.4, friction: 1.0, chamfer: { radius: 4 }, render: { fillStyle: '#ffeb3b', strokeStyle: '#f57f17', lineWidth: 1 } }) 
-            ];
-
-            leftArm = Body.create({ parts: leftParts, collisionFilter: { group: armGroup }, inertia: Infinity });
-            rightArm = Body.create({ parts: rightParts, collisionFilter: { group: armGroup }, inertia: Infinity });
-
-            rope = Constraint.create({ bodyA: trolley, bodyB: clawBase, pointA: { x: 0, y: 0 }, pointB: { x: 0, y: -15 }, length: 60, stiffness: 0.8, damping: 0.1, render: { visible: false } });
-            const jointL = Constraint.create({ bodyA: clawBase, bodyB: leftArm, pointA: { x: -PIVOT_X, y: PIVOT_Y }, pointB: { x: 0, y: 0 }, stiffness: 1, length: 0, render: { visible: false } });
-            const jointR = Constraint.create({ bodyA: clawBase, bodyB: rightArm, pointA: { x: PIVOT_X, y: PIVOT_Y }, pointB: { x: 0, y: 0 }, stiffness: 1, length: 0, render: { visible: false } });
-
-            // 캡슐 기본 렌더링은 숨기고 afterRender에서 커스텀 가챠 캡슐로 그리기
-            for (let i = 0; i < 42; i++) {
-                const name = itemNames[i % itemNames.length];
-                let radius = (["배민", "방셀", "역팬200"].includes(name)) ? 17 : 25;
-                const body = Bodies.circle(250 + Math.random() * 400, 480 + Math.random() * 80, radius, { 
-                    restitution: 0.08, friction: 0.8, density: 0.005, label: name, 
-                    render: { visible: false } 
-                });
-                body.isCaught = false;
-                body.theme = capsuleThemes[i % capsuleThemes.length];
-                body.radius = radius;
-                toys.push(body);
-            }
-            Composite.add(world, [ground, lWall, rWall, binWall, binFloor, trolley, clawBase, leftArm, rightArm, rope, ropeBody, jointL, jointR, ...toys]);
-            updateUI("준비 완료!");
+        case 'RESETTING': {
+          const dx = HOME_X - gantryX;
+          const dz = HOME_Z - gantryZ;
+          const dist = Math.hypot(dx, dz);
+          const resetSpeed = 4.2;
+          if (dist > 0.08) {
+            const step = Math.min(dist, resetSpeed * dt);
+            gantryVx = (dx / dist) * (step / dt);
+            gantryVz = (dz / dist) * (step / dt);
+            gantryX += (dx / dist) * step;
+            gantryZ += (dz / dist) * step;
+            ArcadeAudio.setMotor(true, 1.0);
+          } else {
+            gantryX = HOME_X;
+            gantryZ = HOME_Z;
+            ArcadeAudio.setMotor(false);
+            gameState = 'IDLE';
+            turnTimer = 30.0;
+            turnTimerActive = false;
+            updateTimerDisplay();
+            updateGrabButtonVisual();
+            setToast('준비 완료! 다음 인형을 노려보세요!', 'normal');
+          }
+          break;
         }
 
-        function setReleaseLogic(pickupX) {
-            const rand = Math.random();
-            if (rand < 0.35) releaseType = 'NONE';
-            else if (rand < 0.4) { releaseType = 'ASCENT'; releasePoint = 150 + Math.random() * 250; }
-            else { releaseType = 'TRAVEL'; const minX = 180; releasePoint = (pickupX > minX + 10) ? minX + Math.random() * (pickupX - minX) : minX + Math.random() * 22; }
-            releaseStrength = 0.75 + Math.random() * 0.2;
+        case 'GAMEOVER':
+          ArcadeAudio.setMotor(false);
+          ArcadeAudio.setWinch('off');
+          break;
+      }
+
+      // 1. Realistic Damped Pendulum Sway Physics
+      const accelX = THREE.MathUtils.clamp((gantryVx - prevVx) / Math.max(dt, 0.008), -40, 40);
+      const accelZ = THREE.MathUtils.clamp((gantryVz - prevVz) / Math.max(dt, 0.008), -40, 40);
+
+      const swayScale = (gameState === 'DROPPING' || gameState === 'GRABBING') ? 0.15 : 1.0;
+      const springK = 26.0;
+      const dampC = 4.4;
+      swayVelX += (-springK * swayAngleX - dampC * swayVelX + accelX * 0.018 * swayScale) * dt;
+      swayVelZ += (-springK * swayAngleZ - dampC * swayVelZ - accelZ * 0.018 * swayScale) * dt;
+      swayAngleX = THREE.MathUtils.clamp(swayAngleX + swayVelX * dt, -0.32, 0.32);
+      swayAngleZ = THREE.MathUtils.clamp(swayAngleZ + swayVelZ * dt, -0.32, 0.32);
+
+      // Apply transforms to Gantry, Cable, Coiled Cord & Claw
+      bridgeBeam.position.z = gantryZ;
+      trolleyCarriage.position.x = gantryX;
+      clawPivotGroup.rotation.z = swayAngleX;
+      clawPivotGroup.rotation.x = swayAngleZ;
+
+      cableMesh.scale.y = cableLen;
+      coiledCordMesh.scale.y = cableLen;
+      clawHub.position.y = -cableLen;
+
+      // Prong Smooth Interpolation
+      const prongLerp = (gameState === 'GRABBING') ? 10.0 : 7.5;
+      prongAngle += (targetProngAngle - prongAngle) * Math.min(1, dt * prongLerp);
+      prongPivots.forEach(p => p.rotation.z = prongAngle);
+
+      // Update Claw Status LED Ring Color
+      if (clawStatusLedMat) {
+        if (winFlashTimer > 0) clawStatusLedMat.color.setHex(0xffd166);
+        else if (gameState === 'IDLE') clawStatusLedMat.color.setHex(0x00f5a0);
+        else if (gameState === 'DROPPING') clawStatusLedMat.color.setHex(0xffd166);
+        else clawStatusLedMat.color.setHex(0xff4d94);
+      }
+
+      // Position Kinematic Nudge Body during descent to physically push/nudge toys ("밀어내기")
+      const tipsWorld = getClawTipsWorldPos();
+      if (gameState === 'DROPPING' || gameState === 'GRABBING') {
+        clawNudgeBody.position.set(tipsWorld.x, tipsWorld.y + 0.2, tipsWorld.z);
+      } else {
+        clawNudgeBody.position.set(0, 22, 0);
+      }
+
+      // Update Dangling Grabbed Toy with Spring Wobble!
+      if (grabbedToy) {
+        grabTiltPhase += dt * 7.5;
+        const wobbleAmp = 0.06 + grabOffCenterFactor * 0.24;
+        const wobX = Math.sin(grabTiltPhase) * wobbleAmp;
+        const wobZ = Math.cos(grabTiltPhase * 0.85) * wobbleAmp;
+
+        grabbedToy.body.position.set(
+          tipsWorld.x + grabOffsetLocal.x,
+          tipsWorld.y + grabOffsetLocal.y,
+          tipsWorld.z + grabOffsetLocal.z
+        );
+        grabbedToy.body.quaternion.setFromEuler(
+          swayAngleZ * 1.4 + wobX,
+          grabTiltPhase * 0.18,
+          swayAngleX * 1.4 + wobZ
+        );
+      }
+
+      // Update Downward Target Reticle & Aimed Prize Label
+      const { topY, aimedToy } = findSurfaceHeightUnderClaw(tipsWorld.x, tipsWorld.z);
+      const showAim = (gameState === 'IDLE' || gameState === 'DROPPING');
+      targetRingMesh.visible = showAim;
+      laserLineMesh.visible = showAim;
+      if (showAim) {
+        const ringY = Math.max(0.05, topY + 0.04);
+        targetRingMesh.position.set(tipsWorld.x, ringY, tipsWorld.z);
+        const beamH = Math.max(0.1, tipsWorld.y - ringY);
+        laserLineMesh.position.set(tipsWorld.x, tipsWorld.y, tipsWorld.z);
+        laserLineMesh.scale.y = beamH;
+
+        const aimPill = $('aim-pill');
+        if (aimedToy) {
+          setText('aim-label', aimedToy.isRare ? `★ ${aimedToy.label} (레어)` : aimedToy.label);
+          if (aimPill) aimPill.classList.toggle('rare', aimedToy.isRare);
+          targetRingMesh.material.color.setHex(aimedToy.isRare ? 0xffd166 : 0x00f5a0);
+        } else {
+          setText('aim-label', '빈 바닥');
+          if (aimPill) aimPill.classList.remove('rare');
+          targetRingMesh.material.color.setHex(0x38bdf8);
         }
+      }
 
-        Events.on(engine, 'beforeUpdate', function() {
-            if (!rope || !clawBase || !leftArm || !rightArm || !ropeBody) return;
-            const ropeLen = rope.length;
-            const midY = (30 + clawBase.position.y - 15) / 2;
-            Body.setPosition(ropeBody, { x: clawBase.position.x, y: midY });
-            Body.scale(ropeBody, 1, Math.max(ropeLen, 10) / (ropeBody.bounds.max.y - ropeBody.bounds.min.y));
+      // Swinging Chute Flap Spring Physics
+      flapVel += (-42 * flapAngle - 5.5 * flapVel) * dt;
+      flapAngle = THREE.MathUtils.clamp(flapAngle + flapVel * dt, -0.1, 1.35);
+      if (chuteFlapPivot) chuteFlapPivot.rotation.x = flapAngle;
+    }
 
-            let lerp = (gameState === 'DROPPING') ? 0.4 : 0.12;
-            currentAngle += (targetAngle - currentAngle) * lerp;
-            Body.setAngle(leftArm, currentAngle);
-            Body.setAngle(rightArm, -currentAngle);
+    /* =========================================================================
+     * 9. CABINET LED & MARQUEE BULB ANIMATIONS
+     * ========================================================================= */
+    function updateCabinetLights(dt, nowSec) {
+      // Softly chasing arcade marquee bulbs
+      marqueeBulbs.forEach(b => {
+        const wave = Math.sin(nowSec * 5.2 - b.phase * 0.65);
+        if (winFlashTimer > 0) {
+          b.mat.color.setHSL((nowSec * 2.2 + b.phase * 0.08) % 1, 0.95, 0.65);
+        } else if (wave > 0.25) {
+          b.mat.color.setHex(0xfff5c2);
+        } else {
+          b.mat.color.setHex(0xff8fbd);
+        }
+      });
 
-            const speedX = 3.0, speedRope = 2.5, maxRope = 485;
-            let tx = trolley.position.x;
-
-            switch (gameState) {
-                case 'IDLE':
-                    if (isMovingLeft && tx > 300) { tx -= speedX; playSound('move'); }
-                    if (isMovingRight && tx < 680) { tx += speedX; playSound('move'); }
-                    Body.setPosition(trolley, { x: tx, y: 30 });
-                    targetAngle = ANGLE_OPEN;
-                    break;
-                case 'DROPPING':
-                    if (rope.length === 60) playSound('drop');
-                    targetAngle = ANGLE_OPEN;
-                    if (rope.length < maxRope) rope.length += speedRope;
-                    else { gameState = 'GRABBING'; actionTimer = 0; targetAngle = ANGLE_CLOSE; btnDown.disabled = true; playSound('grab'); setReleaseLogic(clawBase.position.x); }
-                    break;
-                case 'GRABBING':
-                    actionTimer++; if (actionTimer > 60) gameState = 'ASCENDING';
-                    break;
-                case 'ASCENDING':
-                    if (rope.length > 90) {
-                        rope.length -= speedRope;
-                        if (releaseType === 'ASCENT' && clawBase.position.y < releasePoint && targetAngle === ANGLE_CLOSE) { 
-                            targetAngle = releaseStrength; 
-                            updateUI("앗! 집게 힘이 빠집니다!", "#ff4081"); 
-                            playSound('fail'); 
-                        }
-                    } else gameState = 'RETURNING';
-                    break;
-                case 'RETURNING':
-                    if (tx > 10) { 
-                        tx -= speedX; playSound('move'); 
-                        if (releaseType === 'TRAVEL' && tx < releasePoint && targetAngle === ANGLE_CLOSE) { 
-                            targetAngle = releaseStrength; 
-                            updateUI("거의 다 왔는데..!", "#ff4081"); 
-                            playSound('fail'); 
-                        } 
-                    }
-                    else { tx = 100; gameState = 'RELEASING'; actionTimer = 0; targetAngle = ANGLE_OPEN; }
-                    Body.setPosition(trolley, { x: tx, y: 30 });
-                    break;
-                case 'RELEASING':
-                    actionTimer++;
-                    toys.forEach(toy => { 
-                        if (!toy.isCaught && toy.position.x < 165 && toy.position.y > 450) { 
-                            toy.isCaught = true; 
-                            caughtItems.push(toy.label); 
-                            playSound('success'); 
-                            spawnConfetti(90, 480, toy.label);
-                            updateUI(`🎊 ${toy.label} 획득!`, "#ffeb3b");
-                        } 
-                    });
-                    if (actionTimer > 120) { attempts++; if (attempts >= MAX_ATTEMPTS) { showResultModal(); } else gameState = 'RESETTING'; }
-                    break;
-                case 'RESETTING':
-                    if (tx < 400) tx += speedX; else { tx = 400; gameState = 'IDLE'; btnDown.disabled = false; btnLeft.disabled = false; btnRight.disabled = false; updateUI("준비 완료!"); }
-                    Body.setPosition(trolley, { x: tx, y: 30 });
-                    break;
-            }
+      // Corner vertical LED strips: cool-white normally, gold/rainbow strobe on win!
+      if (winFlashTimer > 0) {
+        winFlashTimer = Math.max(0, winFlashTimer - dt);
+        cornerLedMats.forEach((m, idx) => {
+          m.color.setHSL((nowSec * 2.6 + idx * 0.25) % 1, 0.9, 0.68);
         });
+      } else {
+        cornerLedMats.forEach(m => m.color.setHex(0xf4f9ff));
+      }
+    }
 
-        Events.on(render, 'afterRender', function() {
-            if (!trolley || !clawBase) return;
-            const ctx = render.context;
+    /* =========================================================================
+     * 10. CAMERA PRESETS & ORBIT CONTROLS
+     * ========================================================================= */
+    function setCameraView(viewKey) {
+      const p = CAM_PRESETS[viewKey];
+      if (!p) return;
+      desiredCam = { ...p };
+      ['3d', 'front', 'side', 'top'].forEach(k => {
+        const el = $(`cam-${k}`);
+        if (el) el.classList.toggle('active', k === viewKey);
+      });
+      ArcadeAudio.playClick();
+    }
 
-            // 1. 배경 장식 (가이드 라인 & 배출구 영역 표시)
-            ctx.save();
-            // 배출구 배경 강조
-            const chuteGrad = ctx.createLinearGradient(0, 230, 0, 580);
-            chuteGrad.addColorStop(0, "rgba(255, 64, 129, 0.02)");
-            chuteGrad.addColorStop(1, "rgba(255, 64, 129, 0.18)");
-            ctx.fillStyle = chuteGrad;
-            ctx.fillRect(20, 230, 142, 350);
+    function setupCameraOrbitControls() {
+      const el = $('canvas-container');
+      if (!el) return;
 
-            // EXIT 텍스트 워터마크
-            ctx.fillStyle = "rgba(255, 64, 129, 0.35)";
-            ctx.font = "900 22px Pretendard";
-            ctx.textAlign = "center";
-            ctx.fillText("PRIZE EXIT", 90, 540);
-            ctx.fillText("▼", 90, 565);
+      const onDown = (x, y) => {
+        isOrbitDragging = true;
+        lastOrbitX = x;
+        lastOrbitY = y;
+      };
+      const onMove = (x, y) => {
+        if (!isOrbitDragging) return;
+        const dx = x - lastOrbitX;
+        const dy = y - lastOrbitY;
+        lastOrbitX = x;
+        lastOrbitY = y;
+        desiredCam.yaw = THREE.MathUtils.clamp(desiredCam.yaw - dx * 0.007, -1.65, 1.65);
+        desiredCam.pitch = THREE.MathUtils.clamp(desiredCam.pitch + dy * 0.006, 0.05, 1.32);
+      };
+      const onUp = () => { isOrbitDragging = false; };
 
-            // 상단 크레인 레일 바
-            ctx.fillStyle = "#263238";
-            ctx.fillRect(20, 22, 660, 12);
-            ctx.strokeStyle = "#546e7a";
-            ctx.lineWidth = 2;
-            ctx.strokeRect(20, 22, 660, 12);
-            ctx.restore();
+      el.addEventListener('mousedown', e => onDown(e.clientX, e.clientY));
+      window.addEventListener('mousemove', e => onMove(e.clientX, e.clientY));
+      window.addEventListener('mouseup', onUp);
 
-            // 2. 가챠 캡슐 렌더링 (물리 회전에 맞춰 공과 글자 회전)
-            toys.forEach(toy => {
-                ctx.save();
-                ctx.translate(toy.position.x, toy.position.y);
-                ctx.rotate(toy.angle);
+      el.addEventListener('touchstart', e => {
+        if (e.touches.length === 1) onDown(e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: true });
+      window.addEventListener('touchmove', e => {
+        if (isOrbitDragging && e.touches.length === 1) onMove(e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: true });
+      window.addEventListener('touchend', onUp);
 
-                const r = toy.radius;
-                // 캡슐 그림자
-                ctx.beginPath();
-                ctx.arc(0, 2, r, 0, Math.PI * 2);
-                ctx.fillStyle = "rgba(0,0,0,0.35)";
-                ctx.fill();
+      el.addEventListener('wheel', e => {
+        desiredCam.dist = THREE.MathUtils.clamp(desiredCam.dist + e.deltaY * 0.012, 10.5, 24.5);
+      }, { passive: true });
+    }
 
-                // 캡슐 상단 (컬러 반구)
-                ctx.beginPath();
-                ctx.arc(0, 0, r, Math.PI, 0);
-                ctx.fillStyle = toy.theme.top;
-                ctx.fill();
+    function updateCamera(dt) {
+      const k = Math.min(1, dt * 7.5);
+      camYaw += (desiredCam.yaw - camYaw) * k;
+      camPitch += (desiredCam.pitch - camPitch) * k;
+      camDist += (desiredCam.dist - camDist) * k;
+      camTargetY += (desiredCam.targetY - camTargetY) * k;
 
-                // 캡슐 하단 (반투명 화이트 반구)
-                ctx.beginPath();
-                ctx.arc(0, 0, r, 0, Math.PI);
-                ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
-                ctx.fill();
+      const cx = Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+      const cy = camTargetY + Math.sin(camPitch) * camDist;
+      const cz = Math.cos(camYaw) * Math.cos(camPitch) * camDist;
 
-                // 캡슐 중앙 이음새 & 테두리
-                ctx.beginPath();
-                ctx.moveTo(-r, 0); ctx.lineTo(r, 0);
-                ctx.lineWidth = 2;
-                ctx.strokeStyle = "rgba(0,0,0,0.25)";
-                ctx.stroke();
+      camera.position.set(cx, cy, cz);
+      camera.lookAt(0, camTargetY, 0);
+    }
 
-                ctx.beginPath();
-                ctx.arc(0, 0, r, 0, Math.PI * 2);
-                ctx.lineWidth = 2;
-                ctx.strokeStyle = "#ffffff";
-                ctx.stroke();
+    /* =========================================================================
+     * 11. TACTILE JOYSTICK, BUTTONS & KEYBOARD INPUTS
+     * ========================================================================= */
+    function updateJoystickVisual(vx, vz) {
+      const ball = $('joystick-ball');
+      const shaft = $('joystick-shaft');
+      if (!ball || !shaft) return;
+      const maxPx = 20;
+      const tx = vx * maxPx;
+      const ty = vz * maxPx;
+      ball.style.transform = `translate(${tx}px, ${ty}px)`;
+      const ang = Math.atan2(ty, tx);
+      const len = Math.hypot(tx, ty);
+      shaft.style.height = `${Math.max(12, len + 12)}px`;
+      shaft.style.transform = `translate(${tx * 0.4}px, ${ty * 0.4}px) rotate(${ang + Math.PI / 2}rad)`;
+    }
 
-                // 캡슐 하이라이트 광택
-                ctx.beginPath();
-                ctx.ellipse(-r * 0.35, -r * 0.4, r * 0.25, r * 0.12, -0.5, 0, Math.PI * 2);
-                ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
-                ctx.fill();
-
-                // 아이템 텍스트 (가독성을 위한 외곽선 추가)
-                ctx.font = r < 20 ? "900 10px Pretendard" : "900 12px Pretendard";
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-                ctx.lineWidth = 3;
-                ctx.strokeStyle = "#111";
-                ctx.strokeText(toy.label, 0, 2);
-                ctx.fillStyle = "#fff";
-                ctx.fillText(toy.label, 0, 2);
-
-                ctx.restore();
-            });
-
-            // 3. 크레인 로프, 트롤리 및 집게 디테일
-            ctx.save();
-            // 로프
-            ctx.beginPath();
-            ctx.moveTo(trolley.position.x, 28);
-            ctx.lineTo(clawBase.position.x, clawBase.position.y - 12);
-            ctx.lineWidth = 4; ctx.strokeStyle = '#37474f'; ctx.stroke();
-            ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffeb3b'; ctx.stroke();
-
-            // 트롤리 (레일 위 본체)
-            ctx.fillStyle = "#ff4081";
-            ctx.strokeStyle = "#fff";
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.roundRect(trolley.position.x - 24, 16, 48, 22, 6);
-            ctx.fill(); ctx.stroke();
-
-            // 관절 볼트 포인트
-            ctx.fillStyle = "#ff4081";
-            ctx.beginPath(); ctx.arc(clawBase.position.x - PIVOT_X, clawBase.position.y + PIVOT_Y, 3.5, 0, Math.PI * 2); ctx.fill();
-            ctx.beginPath(); ctx.arc(clawBase.position.x + PIVOT_X, clawBase.position.y + PIVOT_Y, 3.5, 0, Math.PI * 2); ctx.fill();
-            
-            // 집게 헤드 중앙 LED 램프
-            ctx.fillStyle = gameState === 'IDLE' ? '#00e676' : '#ff1744';
-            ctx.beginPath(); ctx.arc(clawBase.position.x, clawBase.position.y, 5, 0, Math.PI * 2); ctx.fill();
-            ctx.restore();
-
-            // 4. 폭죽 파티클 & 플로팅 텍스트 렌더링
-            for (let i = particles.length - 1; i >= 0; i--) {
-                const p = particles[i];
-                p.x += p.vx; p.y += p.vy; p.vy += 0.15; p.alpha -= 0.02;
-                if (p.alpha <= 0) { particles.splice(i, 1); continue; }
-                ctx.save();
-                ctx.globalAlpha = p.alpha;
-                ctx.fillStyle = p.color;
-                ctx.fillRect(p.x, p.y, p.size, p.size);
-                ctx.restore();
-            }
-
-            for (let i = floatingTexts.length - 1; i >= 0; i--) {
-                const ft = floatingTexts[i];
-                ft.y += ft.vy; ft.alpha -= 0.015;
-                if (ft.alpha <= 0) { floatingTexts.splice(i, 1); continue; }
-                ctx.save();
-                ctx.globalAlpha = ft.alpha;
-                ctx.font = "900 20px Pretendard";
-                ctx.textAlign = "center";
-                ctx.lineWidth = 4; ctx.strokeStyle = "#000";
-                ctx.strokeText(ft.text, ft.x, ft.y);
-                ctx.fillStyle = "#ffeb3b";
-                ctx.fillText(ft.text, ft.x, ft.y);
-                ctx.restore();
-            }
-        });
-
-        const moveLeft = (e) => { if(e && e.cancelable) e.preventDefault(); if(gameState === 'IDLE') { isMovingLeft = true; btnLeft.classList.add('active-key'); }};
-        const moveRight = (e) => { if(e && e.cancelable) e.preventDefault(); if(gameState === 'IDLE') { isMovingRight = true; btnRight.classList.add('active-key'); }};
-        const stopMove = (e) => { if(e && e.cancelable) e.preventDefault(); isMovingLeft = false; isMovingRight = false; btnLeft.classList.remove('active-key'); btnRight.classList.remove('active-key'); };
-        const grabAction = (e) => { 
-            if(e && e.cancelable) e.preventDefault(); 
-            if(gameState === 'IDLE') { gameState = 'DROPPING'; }
-            else if (gameState === 'DROPPING') { gameState = 'GRABBING'; actionTimer = 0; targetAngle = ANGLE_CLOSE; btnDown.disabled = true; playSound('grab'); setReleaseLogic(clawBase.position.x); } 
+    function setupJoystickAndButtons() {
+      const joyZone = $('joystick-zone');
+      if (joyZone) {
+        const handleJoyMove = (clientX, clientY) => {
+          const rect = joyZone.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          let dx = (clientX - cx) / 30;
+          let dy = (clientY - cy) / 30;
+          const m = Math.hypot(dx, dy);
+          if (m > 1) { dx /= m; dy /= m; }
+          joyVecX = dx;
+          joyVecZ = dy;
+          updateJoystickVisual(dx, dy);
         };
 
-        btnLeft.addEventListener('mousedown', moveLeft); btnLeft.addEventListener('touchstart', moveLeft, {passive:false});
-        btnRight.addEventListener('mousedown', moveRight); btnRight.addEventListener('touchstart', moveRight, {passive:false});
-        btnDown.addEventListener('mousedown', grabAction); btnDown.addEventListener('touchstart', grabAction, {passive:false});
-        window.addEventListener('mouseup', stopMove); window.addEventListener('touchend', stopMove, {passive:false});
+        const startJoy = (x, y) => {
+          initAudio();
+          joyDragActive = true;
+          handleJoyMove(x, y);
+        };
+        const endJoy = () => {
+          if (!joyDragActive) return;
+          joyDragActive = false;
+          joyVecX = 0;
+          joyVecZ = 0;
+          updateJoystickVisual(0, 0);
+        };
 
-        // PC 키보드 방향키 및 스페이스바 지원 추가
-        window.addEventListener('keydown', (e) => {
-            if (e.repeat) return;
-            if (e.key === 'ArrowLeft') moveLeft();
-            if (e.key === 'ArrowRight') moveRight();
-            if (e.key === ' ' || e.key === 'ArrowDown' || e.key === 'Enter') {
-                btnDown.classList.add('active-key');
-                grabAction();
-            }
-        });
-        window.addEventListener('keyup', (e) => {
-            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') stopMove();
-            if (e.key === ' ' || e.key === 'ArrowDown' || e.key === 'Enter') btnDown.classList.remove('active-key');
-        });
+        joyZone.addEventListener('mousedown', e => { e.stopPropagation(); startJoy(e.clientX, e.clientY); });
+        window.addEventListener('mousemove', e => { if (joyDragActive) handleJoyMove(e.clientX, e.clientY); });
+        window.addEventListener('mouseup', endJoy);
 
-        initGame();
-    </script>
+        joyZone.addEventListener('touchstart', e => {
+          e.stopPropagation();
+          if (e.touches.length > 0) startJoy(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        window.addEventListener('touchmove', e => {
+          if (joyDragActive && e.touches.length > 0) handleJoyMove(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        window.addEventListener('touchend', endJoy);
+      }
+
+      // Clickable 4-way directional arrows around joystick
+      const bindDir = (id, keyName) => {
+        const btn = $(id);
+        if (!btn) return;
+        const press = (e) => {
+          if (e && e.cancelable) e.preventDefault();
+          initAudio();
+          keysDown[keyName] = true;
+          btn.classList.add('pressed');
+          syncKeyJoystickVisual();
+        };
+        const release = () => {
+          keysDown[keyName] = false;
+          btn.classList.remove('pressed');
+          syncKeyJoystickVisual();
+        };
+        btn.addEventListener('mousedown', press);
+        btn.addEventListener('touchstart', press, { passive: false });
+        window.addEventListener('mouseup', release);
+        window.addEventListener('touchend', release);
+      };
+      bindDir('dir-left', 'left');
+      bindDir('dir-right', 'right');
+      bindDir('dir-up', 'up');
+      bindDir('dir-down', 'down');
+
+      // Big GRAB/DROP button
+      const grabBtn = $('btn-grab');
+      if (grabBtn) {
+        const onGrabPress = (e) => {
+          if (e && e.cancelable) e.preventDefault();
+          grabBtn.classList.add('pressed');
+          triggerGrabAction();
+        };
+        const onGrabRelease = () => grabBtn.classList.remove('pressed');
+        grabBtn.addEventListener('mousedown', onGrabPress);
+        grabBtn.addEventListener('touchstart', onGrabPress, { passive: false });
+        window.addEventListener('mouseup', onGrabRelease);
+        window.addEventListener('touchend', onGrabRelease);
+      }
+
+      // Keyboard Arrows / WASD + Space
+      window.addEventListener('keydown', e => {
+        const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea') return;
+        if (e.repeat) return;
+
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { keysDown.left = true; $('dir-left')?.classList.add('pressed'); }
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { keysDown.right = true; $('dir-right')?.classList.add('pressed'); }
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { keysDown.up = true; $('dir-up')?.classList.add('pressed'); }
+        if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { keysDown.down = true; $('dir-down')?.classList.add('pressed'); }
+
+        if (e.code === 'Space' || e.key === ' ' || e.key === 'Enter') {
+          e.preventDefault();
+          $('btn-grab')?.classList.add('pressed');
+          triggerGrabAction();
+        }
+        syncKeyJoystickVisual();
+      });
+
+      window.addEventListener('keyup', e => {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { keysDown.left = false; $('dir-left')?.classList.remove('pressed'); }
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { keysDown.right = false; $('dir-right')?.classList.remove('pressed'); }
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { keysDown.up = false; $('dir-up')?.classList.remove('pressed'); }
+        if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { keysDown.down = false; $('dir-down')?.classList.remove('pressed'); }
+        if (e.code === 'Space' || e.key === ' ' || e.key === 'Enter') { $('btn-grab')?.classList.remove('pressed'); }
+        syncKeyJoystickVisual();
+      });
+    }
+
+    function syncKeyJoystickVisual() {
+      if (joyDragActive) return;
+      let kx = (keysDown.right ? 1 : 0) - (keysDown.left ? 1 : 0);
+      let kz = (keysDown.down ? 1 : 0) - (keysDown.up ? 1 : 0);
+      const m = Math.hypot(kx, kz);
+      if (m > 1) { kx /= m; kz /= m; }
+      updateJoystickVisual(kx, kz);
+    }
+
+    /* =========================================================================
+     * 12. HUD UPDATES, COINS, RESTOCK & MODALS
+     * ========================================================================= */
+    function setToast(msg, type = 'normal') {
+      const el = $('status-toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = 'status-toast';
+      if (type === 'win') el.classList.add('alert-win');
+      else if (type === 'slip') el.classList.add('alert-slip');
+      else if (type === 'info') el.classList.add('alert-info');
+    }
+
+    function updateTimerDisplay() {
+      const sec = Math.ceil(turnTimer);
+      const el = $('led-timer');
+      if (!el) return;
+      el.textContent = String(sec).padStart(2, '0');
+      el.classList.toggle('urgent', turnTimerActive && sec <= 5);
+    }
+
+    function updateHudDisplays() {
+      setText('led-credit', configAttempts === 999 ? '∞' : String(creditsLeft).padStart(2, '0'));
+      setText('led-won', String(caughtPrizes.length).padStart(2, '0'));
+      updateTimerDisplay();
+      updateGrabButtonVisual();
+    }
+
+    function updateGrabButtonVisual() {
+      const btn = $('btn-grab');
+      const mainTxt = $('grab-main-text');
+      const subTxt = $('grab-sub-text');
+      if (!btn || !mainTxt || !subTxt) return;
+
+      if (gameState === 'IDLE') {
+        btn.disabled = (creditsLeft <= 0 && configAttempts !== 999);
+        btn.classList.remove('timing-mode');
+        mainTxt.textContent = 'GRAB / DROP';
+        subTxt.textContent = 'SPACE · 집게 하강';
+      } else if (gameState === 'DROPPING') {
+        btn.disabled = false;
+        btn.classList.add('timing-mode');
+        mainTxt.textContent = 'STOP & GRAB!';
+        subTxt.textContent = 'SPACE · 지금 즉시 잡기!';
+      } else {
+        btn.disabled = true;
+        btn.classList.remove('timing-mode');
+        mainTxt.textContent = 'MOVING...';
+        subTxt.textContent = '집게 작동 중';
+      }
+    }
+
+    function renderCaughtTray() {
+      const list = $('caught-tray-list');
+      if (!list) return;
+      if (caughtPrizes.length === 0) {
+        list.innerHTML = '<span class="tray-empty">아직 뽑은 경품이 없습니다</span>';
+        return;
+      }
+      list.innerHTML = caughtPrizes.map(p =>
+        `<span class="prize-pill ${p.isRare ? 'rare' : ''}">${p.isRare ? '★ ' : ''}${p.label}</span>`
+      ).join('');
+    }
+
+    function insertCoin() {
+      initAudio();
+      ArcadeAudio.playCoinClink();
+      if (configAttempts !== 999) {
+        creditsLeft += 1;
+      }
+      if (gameState === 'GAMEOVER') {
+        $('result-modal')?.classList.remove('open');
+        gameState = 'IDLE';
+        turnTimer = 30.0;
+        turnTimerActive = false;
+      }
+      updateHudDisplays();
+      setToast('🪙 짤랑! 코인 1개가 투입되었습니다!', 'info');
+    }
+
+    function restockToys() {
+      if (gameState !== 'IDLE' && gameState !== 'GAMEOVER') {
+        setToast('집게가 멈춘 뒤에 인형을 재배치할 수 있어요!', 'info');
+        return;
+      }
+      initAudio();
+      ArcadeAudio.playClick();
+      spawnPlushiePile();
+      setToast('🧸 인형 더미를 새롭게 채웠습니다!', 'info');
+    }
+
+    function showResultModal() {
+      const modal = $('result-modal');
+      const summary = $('result-summary');
+      const list = $('result-prize-list');
+      if (!modal || !summary || !list) return;
+
+      summary.innerHTML = `총 <strong style="color:#ffd166; font-size:18px;">${caughtPrizes.length}개</strong>의 경품을 뽑으셨습니다!`;
+      if (caughtPrizes.length > 0) {
+        list.innerHTML = caughtPrizes.map(p =>
+          `<span class="result-badge ${p.isRare ? 'rare' : ''}">${p.isRare ? '★ ' : ''}${p.label}</span>`
+        ).join('');
+      } else {
+        list.innerHTML = '<span style="color:#94a3b8; font-size:13px; padding:10px;">뽑은 경품이 없습니다 😢 다시 도전해보세요!</span>';
+      }
+      modal.classList.add('open');
+    }
+
+    function restartSession() {
+      initAudio();
+      ArcadeAudio.playCoinClink();
+      $('result-modal')?.classList.remove('open');
+      creditsLeft = configAttempts;
+      caughtPrizes = [];
+      turnTimer = 30.0;
+      turnTimerActive = false;
+      gameState = 'IDLE';
+      gantryX = HOME_X;
+      gantryZ = HOME_Z;
+      cableLen = CABLE_MIN_LEN;
+      targetProngAngle = PRONG_OPEN;
+
+      spawnPlushiePile();
+      renderCaughtTray();
+      updateHudDisplays();
+      setToast('🪙 새 게임 시작! 조이스틱으로 인형을 노려보세요!', 'normal');
+    }
+
+    // Settings Modal
+    function openSettings() {
+      initAudio();
+      ArcadeAudio.playClick();
+      const input = $('prize-input');
+      if (input) input.value = prizePool.join(', ');
+      tempAttempts = configAttempts;
+      tempStrength = configStrength;
+      syncSettingsButtons();
+      const err = $('settings-error');
+      if (err) err.style.display = 'none';
+      $('settings-modal')?.classList.add('open');
+    }
+
+    function closeSettings() {
+      $('settings-modal')?.classList.remove('open');
+    }
+
+    function pickAttempts(val) {
+      tempAttempts = val;
+      syncSettingsButtons();
+      ArcadeAudio.playClick();
+    }
+
+    function pickStrength(val) {
+      tempStrength = val;
+      syncSettingsButtons();
+      ArcadeAudio.playClick();
+    }
+
+    function syncSettingsButtons() {
+      document.querySelectorAll('#attempts-seg .opt-btn').forEach(btn => {
+        btn.classList.toggle('selected', parseInt(btn.dataset.val, 10) === tempAttempts);
+      });
+      document.querySelectorAll('#strength-seg .opt-btn').forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.val === tempStrength);
+      });
+    }
+
+    function resetDefaultSettings() {
+      const input = $('prize-input');
+      if (input) input.value = DEFAULT_PRIZES.join(', ');
+      tempAttempts = 3;
+      tempStrength = 'real';
+      syncSettingsButtons();
+      ArcadeAudio.playClick();
+    }
+
+    function applySettings() {
+      const raw = ($('prize-input')?.value || '').trim();
+      const parsed = raw.split(',').map(s => s.trim()).filter(Boolean);
+      const err = $('settings-error');
+      if (parsed.length === 0) {
+        if (err) {
+          err.textContent = '⚠️ 최소 1개 이상의 경품 이름을 입력해 주세요.';
+          err.style.display = 'block';
+        }
+        return;
+      }
+
+      prizePool = parsed;
+      configAttempts = tempAttempts;
+      configStrength = tempStrength;
+      closeSettings();
+      restartSession();
+      setToast('✅ 설정이 적용되어 인형을 새로 채웠습니다!', 'win');
+    }
+
+    /* =========================================================================
+     * 13. MAIN ANIMATION LOOP (MONOTONIC DT, ERROR-ISOLATED)
+     * ========================================================================= */
+    let lastTimeMs = performance.now();
+
+    function animate(nowMs) {
+      requestAnimationFrame(animate);
+
+      const tNow = typeof nowMs === 'number' ? nowMs : performance.now();
+      const dt = Math.min(Math.max((tNow - lastTimeMs) / 1000, 0.001), 0.05);
+      lastTimeMs = tNow;
+
+      // 1. Claw Machine Mechanics
+      try {
+        updateClawMachine(dt);
+      } catch (e) {}
+
+      // 2. Cannon.js Physics & Chute Sensor
+      try {
+        world.step(1 / 60, dt, 3);
+        syncToyMeshes();
+        checkChuteSensor();
+      } catch (e) {}
+
+      // 3. Visual FX, Lights & Camera
+      try {
+        updateCabinetLights(dt, tNow / 1000);
+        update3DConfetti(dt);
+        updateCamera(dt);
+      } catch (e) {}
+
+      // 4. Render WebGL Frame
+      try {
+        if (renderer && scene && camera) {
+          renderer.render(scene, camera);
+        }
+      } catch (e) {}
+    }
+
+    function onWindowResize() {
+      if (!camera || !renderer) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    window.onload = function() {
+      init3DAndPhysics();
+      updateHudDisplays();
+      renderCaughtTray();
+      lastTimeMs = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
 </body>
 </html>
