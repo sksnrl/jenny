@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jenny 3D Avatar</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: 'Malgun Gothic', -apple-system, sans-serif;
+    }
+
+    /* 캐릭터 영역과 우측 버튼 영역을 물리적으로 분리 */
+    #app {
+      display: flex;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: transparent;
+    }
+
+    #canvas-container {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      position: relative;
+    }
+
+    .ui-hidden {
+      display: none !important;
+    }
+
+    /* 우측 세로 정렬 초소형 동작 버튼 영역 (H 키로 숨김/표시) */
+    #sidebar {
+      flex-shrink: 0;
+      height: 100%;
+      padding: 12px 12px 12px 6px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: transparent;
+      z-index: 10;
+    }
+
+    #anim-bar {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 4px;
+      max-height: calc(100vh - 24px);
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    #anim-bar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .anim-btn {
+      padding: 3px 8px;
+      font-size: 10px;
+      font-weight: 600;
+      color: #e2e8f0;
+      background: rgba(15, 20, 28, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 4px;
+      cursor: pointer;
+      text-align: center;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .anim-btn:hover {
+      color: #ffffff;
+      background: rgba(30, 41, 59, 0.94);
+      border-color: rgba(255, 255, 255, 0.32);
+    }
+    .anim-btn.active {
+      color: #ffffff;
+      background: #2563eb;
+      border-color: #2563eb;
+    }
+
+    #status-msg {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      padding: 16px 24px;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      font-size: 16px;
+      text-align: center;
+      line-height: 1.5;
+      z-index: 20;
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <div id="canvas-container"></div>
+    <aside id="sidebar" class="ui-toggleable">
+      <div id="anim-bar"></div>
+    </aside>
+  </div>
+
+  <div id="status-msg">jenny.glb 불러오는 중...</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const MODEL_PATH = './jenny.glb';
+    const MAX_CHAR_PX = 720; // 초기 화면에서 캐릭터가 차지할 최대 픽셀 크기 (800px 이내)
+
+    // 1. 씬, 카메라, 투명 렌더러 (캔버스 컨테이너 크기에 맞춤)
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+
+    const initW = container.clientWidth || window.innerWidth;
+    const initH = container.clientHeight || window.innerHeight;
+
+    const camera = new THREE.PerspectiveCamera(45, initW / initH, 0.05, 200);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(initW, initH);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    // 2. 3점 조명
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444466, 1.4);
+    hemiLight.position.set(0, 10, 0);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
+    keyLight.position.set(3, 6, 4);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xaaccff, 1.0);
+    rimLight.position.set(-4, 4, -4);
+    scene.add(rimLight);
+
+    // 3. 마우스 시점 제어
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 0.5;
+    controls.maxDistance = 50;
+
+    // 4. 리깅(SkinnedMesh)과 뼈대 스케일이 반영된 실제 월드 바운딩 박스 계산
+    function computeExactWorldBox(root) {
+      root.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      const vertex = new THREE.Vector3();
+
+      root.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry) return;
+        obj.frustumCulled = false;
+
+        if (obj.isSkinnedMesh && obj.skeleton) {
+          obj.skeleton.update();
+        }
+
+        const pos = obj.geometry.attributes.position;
+        if (!pos) return;
+
+        const step = Math.max(1, Math.floor(pos.count / 3000));
+        for (let i = 0; i < pos.count; i += step) {
+          if (typeof obj.getVertexPosition === 'function') {
+            obj.getVertexPosition(i, vertex);
+          } else {
+            vertex.fromBufferAttribute(pos, i);
+            if (obj.isSkinnedMesh && typeof obj.applyBoneTransform === 'function') {
+              obj.applyBoneTransform(i, vertex);
+            }
+          }
+          vertex.applyMatrix4(obj.matrixWorld);
+          box.expandByPoint(vertex);
+        }
+      });
+
+      if (box.isEmpty()) {
+        box.setFromObject(root);
+      }
+      return box;
+    }
+
+    // 버튼 영역을 제외한 캔버스 중앙에 캐릭터가 MAX_CHAR_PX(800px 이내)로 보이도록 맞춤
+    function fitCameraToAvatar(targetRoot) {
+      const box = computeExactWorldBox(targetRoot);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+
+      const targetPx = Math.min(
+        MAX_CHAR_PX,
+        h * 0.85,
+        w * 0.85
+      );
+
+      const vFov = THREE.MathUtils.degToRad(camera.fov);
+      const tanHalfFov = Math.tan(vFov / 2);
+      const maxExtent = Math.max(size.x, size.y) || 2.0;
+
+      const distance = (maxExtent * h) / (2 * targetPx * tanHalfFov);
+
+      controls.target.set(center.x, center.y, center.z);
+      camera.position.set(center.x, center.y, center.z + distance + size.z * 0.5);
+      controls.update();
+    }
+
+    // 5. jenny.glb 로드 및 우측 동작 버튼 생성
+    const loader = new GLTFLoader();
+    const clock = new THREE.Clock();
+    const avatarRoot = new THREE.Group();
+    scene.add(avatarRoot);
+
+    const animBar = document.getElementById('anim-bar');
+    const statusMsg = document.getElementById('status-msg');
+
+    let model = null;
+    let mixer = null;
+    let actions = [];
+    let currentAction = null;
+
+    loader.load(
+      MODEL_PATH,
+      (gltf) => {
+        statusMsg.classList.add('ui-hidden');
+        model = gltf.scene;
+        avatarRoot.add(model);
+
+        if (gltf.animations && gltf.animations.length > 0) {
+          mixer = new THREE.AnimationMixer(model);
+
+          gltf.animations.forEach((clip, index) => {
+            const action = mixer.clipAction(clip);
+            actions.push(action);
+
+            const btn = document.createElement('button');
+            btn.className = 'anim-btn';
+            btn.textContent = clip.name && clip.name !== 'Animation'
+              ? clip.name
+              : `동작 ${index + 1}`;
+
+            btn.addEventListener('click', () => playAnimation(index));
+            animBar.appendChild(btn);
+          });
+
+          playAnimation(0);
+          mixer.update(0);
+        }
+
+        const rawBox = computeExactWorldBox(avatarRoot);
+        const rawSize = rawBox.getSize(new THREE.Vector3());
+        const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z) || 1;
+        model.scale.multiplyScalar(2.0 / maxDim);
+
+        const scaledBox = computeExactWorldBox(avatarRoot);
+        const scaledCenter = scaledBox.getCenter(new THREE.Vector3());
+        model.position.x -= scaledCenter.x;
+        model.position.z -= scaledCenter.z;
+        model.position.y -= scaledBox.min.y;
+
+        fitCameraToAvatar(avatarRoot);
+      },
+      undefined,
+      (error) => {
+        console.error(error);
+        statusMsg.innerHTML =
+          '<b>jenny.glb</b>를 불러오지 못했습니다.<br>' +
+          '같은 폴더에 파일이 있는지 확인하고, 로컬 서버 또는 OBS 로컬 파일로 실행해 주세요.';
+      }
+    );
+
+    function playAnimation(index) {
+      const nextAction = actions[index];
+      if (!nextAction || currentAction === nextAction) return;
+
+      if (currentAction) {
+        currentAction.fadeOut(0.25);
+        nextAction.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(0.25).play();
+      } else {
+        nextAction.reset().play();
+      }
+      currentAction = nextAction;
+
+      animBar.querySelectorAll('.anim-btn').forEach((btn, i) => {
+        btn.classList.toggle('active', i === index);
+      });
+    }
+
+    // 6. 키보드 이동 (WASD / 방향키) 및 버튼 숨김/표시 (H 키)
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.code === 'KeyH') {
+        document.querySelectorAll('.ui-toggleable').forEach((el) => {
+          el.classList.toggle('ui-hidden');
+        });
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    const moveSpeed = 2.4;
+    const forward = new THREE.Vector3();
+    const right = new THREE.Vector3();
+    const moveDir = new THREE.Vector3();
+
+    function updateMovement(delta) {
+      if (!model) return;
+
+      moveDir.set(0, 0, 0);
+      camera.getWorldDirection(forward);
+      forward.y = 0;
+      forward.normalize();
+      right.crossVectors(forward, camera.up).normalize();
+
+      if (keys['KeyW'] || keys['ArrowUp']) moveDir.add(forward);
+      if (keys['KeyS'] || keys['ArrowDown']) moveDir.sub(forward);
+      if (keys['KeyD'] || keys['ArrowRight']) moveDir.add(right);
+      if (keys['KeyA'] || keys['ArrowLeft']) moveDir.sub(right);
+
+      if (moveDir.lengthSq() > 0) {
+        moveDir.normalize();
+        avatarRoot.position.addScaledVector(moveDir, moveSpeed * delta);
+
+        const targetAngle = Math.atan2(moveDir.x, moveDir.z);
+        let diff = targetAngle - avatarRoot.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        avatarRoot.rotation.y += diff * Math.min(1, delta * 10);
+      }
+    }
+
+    // 7. 창 크기 및 H 키 토글에 따른 캔버스 영역 자동 대응
+    const resizeObserver = new ResizeObserver(() => {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w === 0 || h === 0) return;
+
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+    resizeObserver.observe(container);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const delta = clock.getDelta();
+
+      if (mixer) mixer.update(delta);
+      updateMovement(delta);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
