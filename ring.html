@@ -44,6 +44,10 @@
       -webkit-user-select: none;
       -webkit-tap-highlight-color: transparent;
     }
+    input, textarea {
+      user-select: text;
+      -webkit-user-select: text;
+    }
 
     html, body {
       width: 100%;
@@ -894,6 +898,13 @@
 
       <div class="dock-divider"></div>
 
+      <span class="dock-label">플레이어 캐릭터</span>
+      <select class="opp-select" id="player-glb-select" onchange="onSelectPlayerGlb(this.value)">
+        <option value="./jenny.glb" selected>흰제니</option>
+        <option value="./jenny2.glb">해적제니</option>
+        <option value="./jenny3.glb">산타 제니</option>
+      </select>
+
       <div class="avatar-badge" id="avatar-status-badge">⚪ 기본 아바타 (로컬서버 필요)</div>
       <div class="glb-micro-row" id="glb-micro-row">
         <button class="glb-micro-btn" onclick="adjustGlbScale(-0.1)" title="아바타 축소">-</button>
@@ -994,6 +1005,39 @@
     </div>
   </div>
 
+  <!-- ==================== MATCH START SETUP MODAL ==================== -->
+  <div class="modal-backdrop open" id="start-modal">
+    <div class="modal-card" style="max-width:420px;">
+      <div class="modal-emoji">🥊</div>
+      <div class="modal-title gold">경기 설정</div>
+      <div class="modal-sub" style="margin-bottom:14px;">상대 봇 이름과 플레이어 제니를 선택하고 시작하세요.</div>
+
+      <div style="text-align:left; display:flex; flex-direction:column; gap:12px; margin-bottom:18px;">
+        <div>
+          <div class="dock-label" style="margin-bottom:5px;">상대 봇 이름 (비워두면 기본 도전자 이름 사용)</div>
+          <input class="ed-in" id="start-opp-name" type="text" maxlength="16"
+                 placeholder="상대 봇 이름을 입력하세요"
+                 style="width:100%; height:40px;"
+                 onkeydown="if(event.key==='Enter') startMatchFromSetup()">
+        </div>
+
+        <div>
+          <div class="dock-label" style="margin-bottom:5px;">플레이어 캐릭터 선택</div>
+          <select class="opp-select" id="start-glb-select" style="height:40px; font-size:14px;"
+                  onchange="onSelectPlayerGlb(this.value)">
+            <option value="./jenny.glb" selected>흰제니</option>
+            <option value="./jenny2.glb">해적제니</option>
+            <option value="./jenny3.glb">산타 제니</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="modal-btn-row single">
+        <button class="m-btn go" onclick="startMatchFromSetup()">🥊 경기 시작!</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     /* =========================================================================
      * 0. RIGGED ./jenny.glb CONFIGURATION
@@ -1011,6 +1055,19 @@
     let glbBaseScale = 1.0;
     let glbWrapperRef = null;
     let glbFlipAdded = 0;
+
+    const JENNY_GLB_PRESETS = {
+      './jenny.glb':  '흰제니',
+      './jenny2.glb': '해적제니',
+      './jenny3.glb': '산타 제니'
+    };
+    let customOppName = '';
+    let glbLoadToken = 0;
+
+    function getOpponentDisplayName() {
+      const trimmed = customOppName.trim();
+      return trimmed ? `🥊 ${trimmed}` : CHALLENGERS[activeChallengerKey].label;
+    }
 
     /* =========================================================================
      * 1. CONFIG, 10-ROUND REWARDS & TOUGH BALANCE (~42-46% WIN RATE)
@@ -1546,7 +1603,8 @@
       const jHp = Math.max(0, Math.ceil(jennie.hp));
       const oHp = Math.max(0, Math.ceil(opp.hp));
       const rewardTxt = roundRewards[currentRound - 1] || '';
-      const key = `${currentRound}|${jHp}|${oHp}|${rewardTxt}`;
+      const oppLabel = customOppName.trim() || 'CHALLENGER';
+      const key = `${currentRound}|${jHp}|${oHp}|${rewardTxt}|${oppLabel}`;
       if (key === lastJumbotronKey) return;
       lastJumbotronKey = key;
 
@@ -1564,7 +1622,7 @@
 
       ctx.fillStyle = '#f8fafc';
       ctx.font = '800 22px Pretendard, sans-serif';
-      ctx.fillText(`JENNIE ${jHp}  VS  ${oHp} CHALLENGER`, 256, 98);
+      ctx.fillText(`JENNIE ${jHp}  VS  ${oHp} ${oppLabel}`, 256, 98);
 
       ctx.fillStyle = '#38bdf8';
       ctx.font = '700 20px Pretendard, sans-serif';
@@ -2365,12 +2423,68 @@
       return { updatePose, leftGlove, rightGlove, refreshGloveScales };
     }
 
-    function loadJennyGLB() {
+    function clearCurrentGlbAvatar() {
+      if (!jennieRig || !jennieRig.glbMount) return;
+      while (jennieRig.glbMount.children.length > 0) {
+        const child = jennieRig.glbMount.children[0];
+        jennieRig.glbMount.remove(child);
+        child.traverse(n => {
+          if (n.isMesh) {
+            if (n.geometry) n.geometry.dispose();
+            if (n.material) {
+              if (Array.isArray(n.material)) n.material.forEach(m => m && m.dispose());
+              else n.material.dispose();
+            }
+          }
+        });
+      }
+      jennieRig.glbMount.position.set(0, 0, 0);
+      jennieRig.glbMount.rotation.set(0, 0, 0);
+      glbWrapperRef = null;
+      glbBaseScale = 1.0;
+      glbUserScaleMult = 1.0;
+      glbFlipAdded = 0;
+      setText('glb-scale-readout', '1.00x');
+      jennieRig.glbActive = false;
+      jennieRig.glbSolver = null;
+      jennieRig.bodyPivot.visible = true;
+      jennieRig.leftGloveObj = jennieRig.leftArm;
+      jennieRig.rightGloveObj = jennieRig.rightArm;
+    }
+
+    function onSelectPlayerGlb(filePath) {
+      if ($('player-glb-select')) $('player-glb-select').value = filePath;
+      if ($('start-glb-select')) $('start-glb-select').value = filePath;
+      loadJennyGLB(filePath);
+    }
+
+    function loadJennyGLB(filePath = JENNY_GLB_CONFIG.file) {
       try {
+        JENNY_GLB_CONFIG.file = filePath;
+        const loadToken = ++glbLoadToken;
+        const label = JENNY_GLB_PRESETS[filePath] || filePath;
+
+        clearCurrentGlbAvatar();
+
+        const badge = $('avatar-status-badge');
+        const microRow = $('glb-micro-row');
+        if (microRow) microRow.classList.remove('visible');
+
         if (typeof THREE.GLTFLoader !== 'function') return;
         const proto = (window.location && window.location.protocol) || '';
-        // Only fetch ./jenny.glb over http/https (avoids sandbox/file:// CORS freezes)
-        if (proto !== 'http:' && proto !== 'https:') return;
+        // Only fetch GLB over http/https (avoids sandbox/file:// CORS freezes)
+        if (proto !== 'http:' && proto !== 'https:') {
+          if (badge) {
+            badge.textContent = '⚪ 기본 아바타 (로컬서버 필요)';
+            badge.classList.remove('glb-loaded');
+          }
+          return;
+        }
+
+        if (badge) {
+          badge.textContent = `⏳ ${label} 로딩 중...`;
+          badge.classList.remove('glb-loaded');
+        }
 
         const loader = new THREE.GLTFLoader();
         if (typeof THREE.DRACOLoader === 'function') {
@@ -2382,8 +2496,9 @@
         }
 
         loader.load(
-          JENNY_GLB_CONFIG.file,
+          filePath,
           (gltf) => {
+            if (loadToken !== glbLoadToken) return;
             try {
               if (!gltf || !gltf.scene || !jennieRig) return;
               const model = gltf.scene;
@@ -2416,20 +2531,24 @@
               if (solver.leftGlove) jennieRig.leftGloveObj = solver.leftGlove;
               if (solver.rightGlove) jennieRig.rightGloveObj = solver.rightGlove;
 
-              const badge = $('avatar-status-badge');
               if (badge) {
-                badge.textContent = '✅ GLB 리깅 적용됨';
+                badge.textContent = `✅ ${label} 적용됨`;
                 badge.classList.add('glb-loaded');
               }
-              const microRow = $('glb-micro-row');
               if (microRow) microRow.classList.add('visible');
             } catch (err) {
               console.warn('[JENNY GLB] 적용 중 오류가 발생해 기본 아바타를 유지합니다:', err);
+              clearCurrentGlbAvatar();
             }
           },
           undefined,
           () => {
-            // Silently keep procedural fallback avatar when ./jenny.glb is absent
+            if (loadToken !== glbLoadToken) return;
+            clearCurrentGlbAvatar();
+            if (badge) {
+              badge.textContent = `⚪ ${label} 파일 없음 (기본 아바타)`;
+              badge.classList.remove('glb-loaded');
+            }
           }
         );
       } catch (err) {
@@ -3046,7 +3165,7 @@
       setText('hud-round', `ROUND ${currentRound} / 10`);
       setText('hud-prize', `🎁 ${roundRewards[rIdx]}`);
       setText('opp-tier-chip', `${currentRound}R`);
-      setText('opp-name-text', CHALLENGERS[activeChallengerKey].label);
+      setText('opp-name-text', getOpponentDisplayName());
 
       updateFightHUD();
       renderRewardLadder();
@@ -3106,16 +3225,40 @@
       setText('end-emoji', '💥');
       setText('end-title', `${currentRound}라운드 K.O. 패배!`);
       $('end-title').className = 'modal-title crimson';
-      setText('end-sub', `${CHALLENGERS[activeChallengerKey].label}의 맹공에 쓰러졌습니다. 다시 도전해보세요!`);
+      setText('end-sub', `${getOpponentDisplayName()}의 맹공에 쓰러졌습니다. 다시 도전해보세요!`);
       setText('end-box-label', '최종 결과');
       setText('end-box-val', '보상 미획득 (1R부터 재도전)');
       $('end-modal')?.classList.add('open');
     }
 
+    function openStartModal() {
+      matchState = 'MODAL';
+      if ($('start-opp-name')) $('start-opp-name').value = customOppName;
+      if ($('start-glb-select')) $('start-glb-select').value = JENNY_GLB_CONFIG.file;
+      $('start-modal')?.classList.add('open');
+      updateFightHUD();
+      setTimeout(() => $('start-opp-name')?.focus(), 50);
+    }
+
+    function startMatchFromSetup() {
+      initAudio();
+      const inputEl = $('start-opp-name');
+      customOppName = inputEl ? inputEl.value.trim() : '';
+
+      const glbSelect = $('start-glb-select');
+      const selectedFile = glbSelect ? glbSelect.value : JENNY_GLB_CONFIG.file;
+      if (selectedFile !== JENNY_GLB_CONFIG.file) {
+        onSelectPlayerGlb(selectedFile);
+      }
+
+      $('start-modal')?.classList.remove('open');
+      setupRound(1, false);
+    }
+
     function startNewRun() {
       $('gostop-modal')?.classList.remove('open');
       $('end-modal')?.classList.remove('open');
-      setupRound(1, false);
+      openStartModal();
     }
 
     function updateFightHUD() {
@@ -3287,7 +3430,7 @@
       if (val === 'cycle') activeChallengerKey = CHALLENGER_CYCLE[(currentRound - 1) % CHALLENGER_CYCLE.length];
       else activeChallengerKey = val;
       buildOpponentRig(activeChallengerKey);
-      setText('opp-name-text', CHALLENGERS[activeChallengerKey].label);
+      setText('opp-name-text', getOpponentDisplayName());
     }
 
     function setCameraPreset(num) {
@@ -3679,6 +3822,7 @@
       initArena();
       setupInputs();
       setupRound(1, false);
+      openStartModal();
       lastTime = performance.now();
       requestAnimationFrame(animate);
     };
