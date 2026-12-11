@@ -1059,8 +1059,21 @@
     const JENNY_GLB_PRESETS = {
       './jenny.glb':  '흰제니',
       './jenny2.glb': '해적제니',
-      './jenny3.glb': '산타 제니'
+      './jenny3.glb': '산타 제니',
+	  './jenny4.glb': '교복제니'
     };
+	function populatePlayerGlbSelects() {
+      const optionsHtml = Object.entries(JENNY_GLB_PRESETS)
+        .map(([file, name]) => `<option value="${file}">${name}</option>`)
+        .join('');
+      ['player-glb-select', 'start-glb-select'].forEach(id => {
+        const el = $(id);
+        if (el) {
+          el.innerHTML = optionsHtml;
+          el.value = JENNY_GLB_CONFIG.file;
+        }
+      });
+    }
     let customOppName = '';
     let glbLoadToken = 0;
 
@@ -3819,6 +3832,7 @@
     }
 
     window.onload = function () {
+	populatePlayerGlbSelects();
       initArena();
       setupInputs();
       setupRound(1, false);
