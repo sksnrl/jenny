@@ -3,13 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>제니 펀치 챔피언십 — CONSOLE EDITION</title>
+  <title>제니 펀치 챔피언십 — GLB RIGGED EDITION</title>
 
   <!-- Pretendard Font -->
   <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
 
-  <!-- Three.js r128 (Direct Native MSAA, Zero Post-Processing Blur) -->
+  <!-- Three.js r128 (Direct Native MSAA, Zero Post-Processing Blur) + GLTF/DRACO Loaders -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
 
   <style>
     :root {
@@ -413,6 +415,53 @@
 
     .dock-divider { height: 1px; background: var(--border); margin: 2px 0; }
     .dock-label { font-size: 11px; font-weight: 800; color: var(--text-muted); }
+
+    .avatar-badge {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 800;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      text-align: center;
+    }
+    .avatar-badge.glb-loaded {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(52, 211, 153, 0.48);
+      color: var(--mint-bright);
+    }
+
+    .glb-micro-row {
+      display: none;
+      grid-template-columns: 32px 1fr 32px 58px;
+      gap: 4px;
+      align-items: center;
+    }
+    .glb-micro-row.visible { display: grid; }
+    .glb-micro-btn {
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .glb-micro-btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .glb-scale-readout {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--gold-bright);
+      font-variant-numeric: tabular-nums;
+    }
 
     .opp-select {
       width: 100%;
@@ -841,9 +890,17 @@
 
       <button class="btn-guard" id="btn-guard">🛡️ 가드·회피 (SHIFT)</button>
 
-      <button class="btn-auto" id="btn-auto" onclick="toggleAutoBattle()">⚡ 자동 전투: OFF (A)</button>
+      <button class="btn-auto" id="btn-auto" onclick="toggleAutoBattle()">⚡ 자동 전투: OFF (Q)</button>
 
       <div class="dock-divider"></div>
+
+      <div class="avatar-badge" id="avatar-status-badge">⚪ 기본 아바타 (로컬서버 필요)</div>
+      <div class="glb-micro-row" id="glb-micro-row">
+        <button class="glb-micro-btn" onclick="adjustGlbScale(-0.1)" title="아바타 축소">-</button>
+        <span class="glb-scale-readout" id="glb-scale-readout">1.00x</span>
+        <button class="glb-micro-btn" onclick="adjustGlbScale(0.1)" title="아바타 확대">+</button>
+        <button class="glb-micro-btn" onclick="flipGlbFacing()" title="180도 회전">↻ 180°</button>
+      </div>
 
       <span class="dock-label">도전자 선택</span>
       <select class="opp-select" id="opp-select" onchange="onSelectOpponentMode(this.value)">
@@ -873,7 +930,7 @@
         <button class="util-btn" onclick="startNewRun()">🔄 새 도전 (R)</button>
       </div>
 
-      <div class="controls-hint">WASD/방향키 이동 · SPACE 펀치<br>SHIFT 가드·회피 · 1/2/3 시점 · H 숨김</div>
+      <div class="controls-hint">WASD/방향키 이동 · SPACE 펀치<br>SHIFT 가드·회피 · Q 자동 · 1/2/3 시점 · H 숨김</div>
     </aside>
   </div>
 
@@ -939,103 +996,107 @@
 
   <script>
     /* =========================================================================
-     * 1. CONFIG, 10-ROUND REWARDS & TOUGH BALANCE (~42-46% WIN RATE)
+     * 0. RIGGED ./jenny.glb CONFIGURATION
      * ========================================================================= */
-    const REWARD_STORAGE_KEY = 'jennie_console_boxing_rewards_v2';
-    const DEFAULT_REWARDS = [
-      "역팬 10",
-      "랜덤 시댄",
-      "한장 방셀",
-      "역팬 50",
-      "역팬 200",
-      "정성 방셀",
-      "움짤 방셀",
-      "역팬 500",
-      "카톡 확보",
-      "우리 커피 한잔 해요><"
-    ];
-
-    const CHALLENGER_CYCLE = ['bull', 'viper', 'crusher', 'titan', 'crimson'];
-    const CHALLENGER_META = {
-      bull:    { label: '🥊 아이언 불',          short: 'IRON BULL' },
-      viper:   { label: '⚡ 바이퍼 섀도우',       short: 'VIPER' },
-      crusher: { label: '👑 골든 크러셔',         short: 'CRUSHER' },
-      titan:   { label: '🤖 사이버 타이탄 MK-IV', short: 'TITAN' },
-      crimson: { label: '🔥 크림슨 킹',           short: 'CRIMSON' }
+    const JENNY_GLB_CONFIG = {
+      file: './jenny.glb',     // 같은 폴더의 리깅된 GLB 파일명
+      targetHeight: 1.78,      // 링 위 자동 스케일 목표 키 (도전자 비율 맞춤)
+      rotationY: 0,            // GLB가 뒤돌아 있으면 Math.PI 로 변경 (우측 ↻ 180° 버튼으로도 전환 가능)
+      attachGloves: true,      // 양손 본(LeftHand/RightHand)에 3D 복싱 글러브 자동 장착
+      gloveScale: 1.0,         // 글러브 크기 배율
+      debugBones: false        // true로 설정 시 콘솔에 매핑된 뼈대 정보 출력
     };
 
-    const JENNIE_MAX_HP = 115;
-    const JENNIE_HEAL_RATIO = 0.28; // +32 HP between rounds
-    const RING_LIMIT = 3.2;
-
-    // Dangerous from Round 1: R1 HP 118 -> R10 HP 220, dmg 1.05x -> 1.45x, def 30% -> 46%
-    function getRoundStats(round) {
-      const t = (round - 1) / 9;
-      return {
-        hp: Math.round(118 + t * 102),              // 118 -> 220
-        dmgMult: 1.05 + t * 0.40,                   // 1.05x -> 1.45x
-        blockChance: 0.17 + t * 0.09,               // 17% -> 26%
-        dodgeChance: 0.13 + t * 0.07,               // 13% -> 20%  (Total def: 30% -> 46%)
-        atkIntervalMin: 0.92 - t * 0.34,            // 0.92s -> 0.58s
-        atkIntervalMax: 1.48 - t * 0.48,            // 1.48s -> 1.00s
-        comboChainChance: 0.42 + t * 0.24,          // 42% -> 66% 2-to-3 hit combos
-        ultChance: 0.13 + t * 0.05                  // 13% -> 18% opponent ultimates
-      };
-    }
-
-    // 5 Basic Boxing Moves
-    const BASIC_MOVES = [
-      { id: 'jab',      name: '잽',       weight: 26, cost: 14, windup: 0.11, strike: 0.08, recover: 0.15, minDmg: 9,  maxDmg: 12, hitstop: 0.055, col: 0xf8fafc, knock: 0.22 },
-      { id: 'straight', name: '스트레이트', weight: 24, cost: 16, windup: 0.17, strike: 0.09, recover: 0.21, minDmg: 14, maxDmg: 18, hitstop: 0.078, col: 0x38bdf8, knock: 0.52 },
-      { id: 'hook',     name: '훅',       weight: 21, cost: 19, windup: 0.21, strike: 0.10, recover: 0.24, minDmg: 17, maxDmg: 22, hitstop: 0.088, col: 0xf43f5e, knock: 0.68 },
-      { id: 'body',     name: '보디 펀치', weight: 15, cost: 17, windup: 0.19, strike: 0.10, recover: 0.22, minDmg: 13, maxDmg: 17, hitstop: 0.080, col: 0xf97316, knock: 0.38 },
-      { id: 'uppercut', name: '어퍼컷',    weight: 14, cost: 22, windup: 0.25, strike: 0.11, recover: 0.28, minDmg: 20, maxDmg: 25, hitstop: 0.105, col: 0xfbbf24, knock: 0.60 }
-    ];
-
-    function rollBasicMove() {
-      const total = BASIC_MOVES.reduce((s, m) => s + m.weight, 0);
-      let r = Math.random() * total;
-      for (const m of BASIC_MOVES) { r -= m.weight; if (r <= 0) return m; }
-      return BASIC_MOVES[0];
-    }
-
-    // 4 Jennie Cinematic Ultimates
-    const JENNIE_ULTS = [
-      { id: 'dempsey',   name: '⚡ 뎀프시 롤!',          sub: 'DEMPSEY ROLL',          minDmg: 36, maxDmg: 44, dur: 2.35 },
-      { id: 'dragon',    name: '🔥 라이징 드래곤 어퍼!', sub: 'RISING DRAGON UPPER',   minDmg: 42, maxDmg: 50, dur: 2.25 },
-      { id: 'starlight', name: '💫 스타라이트 러시!',    sub: 'STARLIGHT RUSH',        minDmg: 38, maxDmg: 46, dur: 2.35 },
-      { id: 'crown',     name: '👑 크라운 브레이커!',    sub: 'CROWN BREAKER',         minDmg: 44, maxDmg: 54, dur: 2.25 }
-    ];
-
-    // 3 Opponent Cinematic Ultimates (with 0.35s crimson warning telegraph)
-    const OPP_ULTS = [
-      { id: 'titan_hook', name: '💀 타이탄 훅!',         sub: 'TITAN HOOK',            minDmg: 28, maxDmg: 36, dur: 1.95 },
-      { id: 'meteor',     name: '🌪️ 메테오 러시!',       sub: 'METEOR RUSH',           minDmg: 26, maxDmg: 34, dur: 2.15 },
-      { id: 'crimson_bk', name: '🩸 크림슨 브레이커!',   sub: 'CRIMSON BREAKER',       minDmg: 30, maxDmg: 38, dur: 2.05 }
-    ];
+    let glbUserScaleMult = 1.0;
+    let glbBaseScale = 1.0;
+    let glbWrapperRef = null;
+    let glbFlipAdded = 0;
 
     /* =========================================================================
-     * 2. GLOBAL STATE
+     * 1. CONFIG, 10-ROUND REWARDS & TOUGH BALANCE (~42-46% WIN RATE)
      * ========================================================================= */
-    let rewards = loadRewards();
+    const REWARD_STORAGE_KEY = 'jennie_punch_ring_rewards_v2';
+    const DEFAULT_REWARDS = [
+      '역팬 10',
+      '랜덤 시댄',
+      '한장 방셀',
+      '역팬 50',
+      '역팬 200',
+      '정성 방셀',
+      '움짤 방셀',
+      '역팬 500',
+      '카톡 확보',
+      '우리 커피 한잔 해요 ><'
+    ];
+
+    let roundRewards = [...DEFAULT_REWARDS];
+    try {
+      const saved = JSON.parse(localStorage.getItem(REWARD_STORAGE_KEY) || 'null');
+      if (Array.isArray(saved) && saved.length === 10) {
+        roundRewards = saved.map((s, i) => String(s || '').trim() || DEFAULT_REWARDS[i]);
+      }
+    } catch (e) {}
+
+    const JENNIE_MAX_HP = 115;
+    const BETWEEN_ROUND_HEAL_PCT = 0.28; // +32 HP per round victory
+    const RING_Y = 0.56;
+    const RING_LIMIT = 3.25;
+
+    const JENNIE_MOVES = [
+      { id: 'jab',      name: '잽!',        dmg: 10, stam: 9,  weight: 30, windup: 0.12, strike: 0.13, recover: 0.16, lunge: 0.34, color: '#38bdf8' },
+      { id: 'straight', name: '스트레이트!', dmg: 16, stam: 16, weight: 26, windup: 0.18, strike: 0.16, recover: 0.22, lunge: 0.56, color: '#fbbf24' },
+      { id: 'hook',     name: '라이트 훅!',  dmg: 18, stam: 19, weight: 20, windup: 0.21, strike: 0.17, recover: 0.24, lunge: 0.48, color: '#fb7185' },
+      { id: 'body',     name: '보디 블로우!',dmg: 14, stam: 14, weight: 14, windup: 0.17, strike: 0.16, recover: 0.20, lunge: 0.46, color: '#34d399', bodyBreak: true },
+      { id: 'uppercut', name: '어퍼컷!!',    dmg: 22, stam: 24, weight: 10, windup: 0.25, strike: 0.19, recover: 0.28, lunge: 0.44, color: '#c084fc', launch: true }
+    ];
+
+    const OPP_MOVES = [
+      { id: 'jab',      name: '헤비 잽!',       dmg: 11, weight: 32, windup: 0.13, strike: 0.14, recover: 0.18, lunge: 0.36, color: '#38bdf8' },
+      { id: 'straight', name: '오버핸드 크로스!', dmg: 17, weight: 28, windup: 0.19, strike: 0.16, recover: 0.22, lunge: 0.58, color: '#fbbf24' },
+      { id: 'hook',     name: '파워 훅!',       dmg: 20, weight: 22, windup: 0.22, strike: 0.17, recover: 0.24, lunge: 0.50, color: '#fb7185' },
+      { id: 'body',     name: '리버 샷!',       dmg: 15, weight: 10, windup: 0.18, strike: 0.16, recover: 0.21, lunge: 0.46, color: '#34d399', bodyBreak: true },
+      { id: 'uppercut', name: '스매시 어퍼!',   dmg: 23, weight: 8,  windup: 0.25, strike: 0.19, recover: 0.26, lunge: 0.44, color: '#f97316', launch: true }
+    ];
+
+    const CHALLENGERS = {
+      bull:    { key: 'bull',    label: '🥊 아이언 불',          color: 0xb91c1c, accent: 0xf59e0b, style: 'brawler' },
+      viper:   { key: 'viper',   label: '⚡ 바이퍼 섀도우',      color: 0x1e293b, accent: 0x38bdf8, style: 'counter' },
+      crusher: { key: 'crusher', label: '👑 골든 크러셔',        color: 0xd97706, accent: 0xfef08a, style: 'heavy' },
+      titan:   { key: 'titan',   label: '🤖 사이버 타이탄 MK-IV',color: 0x334155, accent: 0x22d3ee, style: 'cyborg' },
+      crimson: { key: 'crimson', label: '🔥 크림슨 킹',          color: 0x7f1d1d, accent: 0xfb7185, style: 'champion' }
+    };
+    const CHALLENGER_CYCLE = ['bull', 'viper', 'crusher', 'titan', 'crimson'];
+
+    const $ = (id) => document.getElementById(id);
+    const setText = (id, t) => { const el = $(id); if (el) el.textContent = t; };
+
+    /* =========================================================================
+     * 2. MATCH & FIGHTER STATE
+     * ========================================================================= */
     let currentRound = 1;
-    let highestCleared = 0;
     let totalWins = 0;
     let totalLosses = 0;
-    let opponentMode = 'cycle';
-    let autoBattle = false;
-    let hudHidden = false;
-    let camPreset = 1; // 1: Broadcast Side, 2: Dynamic Action, 3: Ringside Low
-
-    // Match State: 'FIGHTING' | 'TELEGRAPH' | 'ULTIMATE' | 'KO_ANIM' | 'MODAL'
-    let matchState = 'FIGHTING';
-    let koTimer = 0;
+    let matchState = 'FIGHTING'; // 'FIGHTING' | 'ULTIMATE' | 'KO_ANIM' | 'MODAL'
     let koWinner = null;
+    let koTimer = 0;
+
+    let autoBattle = false;
+    let selectedOppMode = 'cycle';
+    let activeChallengerKey = 'bull';
+    let cameraPreset = 1;
+    let hudHidden = false;
+
+    let hitstopTimer = 0;
+    let slowMoTimer = 0;
+    let slowMoFactor = 1.0;
+    let screenShake = 0;
+    let ropeWave = 0;
 
     const jennie = {
       hp: JENNIE_MAX_HP, maxHp: JENNIE_MAX_HP,
       stamina: 100, maxStamina: 100,
       x: -1.55, z: 0, yaw: Math.PI / 2,
+      moveSpeed: 0, walkPhase: 0,
       action: 'IDLE', actTime: 0, actDur: 0,
       move: null, defType: null,
       guardHeld: false, guardTapTimer: 0,
@@ -1048,43 +1109,33 @@
       x: 1.55, z: 0, yaw: -Math.PI / 2,
       action: 'IDLE', actTime: 0, actDur: 0,
       move: null, defType: null,
-      counterReady: false, comboLeft: 0, stunDelay: 0,
-      aiCooldown: 1.0, aiStrafeDir: -1, aiStrafeTimer: 1.3,
-      type: 'bull'
+      defRate: 0.30, atkMult: 1.05,
+      comboQueue: 0,
+      aiCooldown: 0.85, aiStrafeDir: -1, aiStrafeTimer: 1.1,
+      bodyStunTimer: 0, launchY: 0, launchVel: 0,
+      ultReady: true, telegraphTimer: 0, telegraphMove: null
     };
 
-    let telegraphState = null; // 0.35s crimson warning before opponent ultimate
-    let ultState = null;
-
-    // Cinematic FX Timers
-    let hitStopTimer = 0;
-    let slowMoTimer = 0;
-    let camShakeTimer = 0;
-    let camShakeAmp = 0;
-    let camDutchAngle = 0;
-    let ropeVibeTimer = 0;
-    let arenaFlashTimer = 0;
-
-    const keys = { w: false, a: false, s: false, d: false, shift: false };
-    const $ = (id) => document.getElementById(id);
-
-    function loadRewards() {
-      try {
-        const raw = localStorage.getItem(REWARD_STORAGE_KEY);
-        if (raw) {
-          const arr = JSON.parse(raw);
-          if (Array.isArray(arr) && arr.length === 10) return arr;
-        }
-      } catch (e) {}
-      return [...DEFAULT_REWARDS];
-    }
+    let ultState = {
+      active: false,
+      isJennie: true,
+      id: 'dempsey',
+      time: 0,
+      duration: 1.55,
+      hitsDone: 0,
+      totalDamage: 0,
+      fxGroup: null
+    };
 
     /* =========================================================================
-     * 3. CONSOLE-GRADE WEB AUDIO API SOUND ENGINE (DEFAULT 40% VOLUME)
+     * 3. WEB AUDIO API PROCEDURAL BOXING & IMPACT SOUND ENGINE
      * ========================================================================= */
-    let audioCtx = null, masterGain = null, masterVol = 0.40, isMuted = false;
+    let audioCtx = null;
+    let masterGain = null;
+    let masterVol = 0.40;
+    let isMuted = false;
 
-    function ensureAudio() {
+    function initAudio() {
       try {
         if (!audioCtx) {
           const AC = window.AudioContext || window.webkitAudioContext;
@@ -1096,243 +1147,241 @@
         }
         if (audioCtx.state === 'suspended') audioCtx.resume();
         return audioCtx;
-      } catch (e) { return null; }
+      } catch (e) {
+        return null;
+      }
     }
 
-    function applyGain() {
-      if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(isMuted ? 0 : masterVol, audioCtx.currentTime, 0.025);
+    function applyVolume() {
+      if (masterGain && audioCtx) {
+        masterGain.gain.setTargetAtTime(isMuted ? 0 : masterVol, audioCtx.currentTime, 0.025);
+      }
     }
 
-    function onVolumeChange(v) {
-      const pct = Math.max(0, Math.min(100, parseInt(v, 10) || 0));
+    function onVolumeChange(val) {
+      const pct = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
       masterVol = pct / 100;
-      $('vol-pct').textContent = `${pct}%`;
-      if (pct === 0) { isMuted = true; $('btn-mute').textContent = '🔇'; }
-      else if (isMuted) { isMuted = false; $('btn-mute').textContent = '🔊'; }
-      applyGain();
+      setText('vol-pct', `${pct}%`);
+      if (pct === 0) { isMuted = true; setText('btn-mute', '🔇'); }
+      else if (isMuted) { isMuted = false; setText('btn-mute', '🔊'); }
+      applyVolume();
     }
 
     function toggleMute() {
       isMuted = !isMuted;
-      $('btn-mute').textContent = isMuted ? '🔇' : '🔊';
-      applyGain();
-      if (!isMuted) { ensureAudio(); SFX.playBell(1); }
+      setText('btn-mute', isMuted ? '🔇' : '🔊');
+      applyVolume();
+      if (!isMuted) { initAudio(); SFX.playTone(580, 740, 0.05, 'sine', 0.14); }
     }
 
     const SFX = {
-      tone(f0, f1, dur, type = 'sine', peak = 0.2, delay = 0) {
-        const ctx = ensureAudio();
+      playTone(f0, f1, dur, type = 'sine', peak = 0.22, delay = 0) {
+        const ctx = initAudio();
         if (!ctx || !masterGain || isMuted || masterVol <= 0.001) return;
         try {
-          const t = ctx.currentTime + delay;
-          const osc = ctx.createOscillator(), g = ctx.createGain();
+          const t0 = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
           osc.type = type;
-          osc.frequency.setValueAtTime(f0, t);
-          if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(Math.max(22, f1), t + dur);
-          g.gain.setValueAtTime(0.0001, t);
-          g.gain.linearRampToValueAtTime(peak, t + 0.008);
-          g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          osc.frequency.setValueAtTime(f0, t0);
+          if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(Math.max(24, f1), t0 + dur);
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(peak, t0 + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
           osc.connect(g); g.connect(masterGain);
-          osc.start(t); osc.stop(t + dur + 0.025);
+          osc.start(t0); osc.stop(t0 + dur + 0.02);
         } catch (e) {}
       },
 
-      noise(dur, freq, peak = 0.2, delay = 0, filterType = 'lowpass') {
-        const ctx = ensureAudio();
+      playNoiseBurst(dur = 0.09, filterFreq = 900, peak = 0.28, delay = 0) {
+        const ctx = initAudio();
         if (!ctx || !masterGain || isMuted || masterVol <= 0.001) return;
         try {
-          const t = ctx.currentTime + delay;
+          const t0 = ctx.currentTime + delay;
           const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
           const buf = ctx.createBuffer(1, len, ctx.sampleRate);
           const d = buf.getChannelData(0);
-          for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.4));
-          const src = ctx.createBufferSource(); src.buffer = buf;
-          const flt = ctx.createBiquadFilter(); flt.type = filterType; flt.frequency.setValueAtTime(freq, t);
-          const g = ctx.createGain(); g.gain.setValueAtTime(peak, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          const flt = ctx.createBiquadFilter();
+          flt.type = 'bandpass';
+          flt.frequency.value = filterFreq;
+          flt.Q.value = 1.4;
+
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(peak, t0);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
           src.connect(flt); flt.connect(g); g.connect(masterGain);
-          src.start(t);
+          src.start(t0);
         } catch (e) {}
       },
 
-      playPunchHit(weight = 1.0) {
-        // Layered sub-bass thump + crisp leather slap transient
-        this.tone(138 * (0.9 + weight * 0.1), 32, 0.16, 'sine', Math.min(0.42, 0.28 * weight), 0);
-        this.noise(0.075, 1600 + weight * 600, Math.min(0.32, 0.22 * weight), 0, 'bandpass');
-        this.tone(580, 140, 0.05, 'triangle', 0.14 * weight, 0);
-      },
-
-      playCounterClang() {
-        this.tone(1240, 880, 0.14, 'triangle', 0.22, 0);
-        this.tone(1860, 1320, 0.16, 'sine', 0.15, 0.015);
+      playPunchHit(power = 1.0) {
+        this.playTone(135, 36, 0.14, 'triangle', Math.min(0.42, 0.24 * power));
+        this.playNoiseBurst(0.08, 680, Math.min(0.36, 0.22 * power));
       },
 
       playBlock() {
-        this.tone(210, 82, 0.11, 'triangle', 0.26, 0);
-        this.noise(0.055, 580, 0.18, 0, 'lowpass');
+        this.playTone(230, 88, 0.09, 'square', 0.18);
+        this.playNoiseBurst(0.06, 420, 0.16);
       },
 
       playWhoosh() {
-        this.noise(0.13, 2400, 0.16, 0, 'bandpass');
-        this.tone(620, 260, 0.10, 'sine', 0.08, 0);
+        this.playNoiseBurst(0.08, 1450, 0.14);
+        this.playTone(340, 180, 0.07, 'sine', 0.09);
       },
 
       playTelegraphWarning() {
-        this.tone(660, 990, 0.16, 'sawtooth', 0.12, 0);
-        this.tone(880, 1320, 0.18, 'triangle', 0.14, 0.12);
+        this.playTone(620, 920, 0.12, 'sawtooth', 0.18, 0);
+        this.playTone(920, 620, 0.14, 'sawtooth', 0.18, 0.13);
       },
 
-      playUltimateStart() {
-        this.tone(180, 920, 0.36, 'sawtooth', 0.11, 0);
-        this.tone(110, 36, 0.45, 'sine', 0.34, 0.08);
-        this.playCrowdSwell(0.9, 0.14);
-      },
-
-      playUltimateBoom() {
-        this.tone(120, 24, 0.48, 'sine', 0.42, 0);
-        this.noise(0.24, 920, 0.34, 0, 'lowpass');
-        this.playCrowdSwell(1.2, 0.18);
-      },
-
-      playCrowdSwell(dur = 0.8, peak = 0.14) {
-        const ctx = ensureAudio();
-        if (!ctx || !masterGain || isMuted || masterVol <= 0.001) return;
-        try {
-          const t = ctx.currentTime;
-          const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
-          const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-          const d = buf.getChannelData(0);
-          for (let i = 0; i < len; i++) {
-            const env = Math.sin((i / len) * Math.PI);
-            d[i] = (Math.random() * 2 - 1) * env;
-          }
-          const src = ctx.createBufferSource(); src.buffer = buf;
-          const flt = ctx.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = 650; flt.Q.value = 0.9;
-          const g = ctx.createGain(); g.gain.value = peak;
-          src.connect(flt); flt.connect(g); g.connect(masterGain);
-          src.start(t);
-        } catch (e) {}
-      },
-
-      playBell(count = 2) {
-        for (let i = 0; i < count; i++) {
-          const d = i * 0.21;
-          this.tone(1480, 1465, 0.52, 'sine', 0.22, d);
-          this.tone(2960, 2930, 0.32, 'triangle', 0.10, d);
-          this.tone(4440, 4400, 0.18, 'sine', 0.05, d);
+      playUltimateCutin(isBoss = false) {
+        if (isBoss) {
+          this.playTone(110, 48, 0.48, 'sawtooth', 0.26, 0);
+          this.playNoiseBurst(0.32, 520, 0.28, 0.04);
+        } else {
+          this.playTone(330, 880, 0.32, 'triangle', 0.26, 0);
+          this.playTone(660, 1320, 0.36, 'sine', 0.18, 0.08);
+          this.playNoiseBurst(0.24, 1800, 0.22, 0.06);
         }
       },
 
-      playVictory() {
-        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
-          this.tone(f, f, 0.44, 'triangle', 0.18, i * 0.075);
+      playRingBell() {
+        [880, 1318.5, 1760, 2349.3].forEach((f, idx) => {
+          this.playTone(f, f * 0.996, 0.85, 'sine', 0.16 / (idx + 1), 0);
         });
-        this.playCrowdSwell(1.6, 0.18);
+      },
+
+      playVictory() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.playTone(f, f, 0.36, 'triangle', 0.22, i * 0.07));
+      },
+
+      playDefeat() {
+        [311.13, 277.18, 246.94, 196.0].forEach((f, i) => this.playTone(f, f * 0.96, 0.42, 'sawtooth', 0.14, i * 0.11));
       }
     };
 
     /* =========================================================================
-     * 4. THREE.JS HDR PBR PIPELINE (NATIVE MSAA) & CHAMPIONSHIP ARENA
+     * 4. THREE.JS CRISP NATIVE-MSAA CONSOLE ARENA (ZERO POST-FX BLUR)
      * ========================================================================= */
     let scene, camera, renderer;
-    let hemiLight, keyLight;
-    let ringRopes = [], arenaFlashes = [], dustPoints = null;
-    let jumbotronCanvas, jumbotronCtx, jumbotronTex;
-    let jennieRig = null, oppRig = null, oppMount = null;
-    let shockwaves = [], particles = [], punchArcs = [], ultVfxGroup = null;
+    let jennieRig = null;
+    let oppRig = null;
+    let oppMount = null;
+    let ringRopes = [];
+    let jumbotronMat = null;
+    let jumbotronCanvas = null, jumbotronCtx = null;
+    let lastJumbotronKey = '';
+    let arenaFlashLights = [];
+    let fxParticles = [];
+    let punchArcs = [];
 
-    const RING_Y = 0.0;
+    const camCurrentPos = new THREE.Vector3(0, 3.65, 8.6);
+    const camCurrentLook = new THREE.Vector3(0, 1.55, 0);
+    const camTargetPos = new THREE.Vector3(0, 3.65, 8.6);
+    const camTargetLook = new THREE.Vector3(0, 1.55, 0);
 
-    function createStudioEnvMap(r) {
+    function createStudioEnv(r) {
       const pmrem = new THREE.PMREMGenerator(r);
       pmrem.compileEquirectangularShader();
       const envScene = new THREE.Scene();
-      envScene.background = new THREE.Color(0x0b101b);
-      const addP = (w, h, col, pos) => {
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide }));
-        m.position.set(pos[0], pos[1], pos[2]); m.lookAt(0, 0, 0); envScene.add(m);
+      envScene.background = new THREE.Color(0x111726);
+
+      const addSoftPanel = (w, h, col, pos) => {
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(w, h),
+          new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })
+        );
+        m.position.set(pos[0], pos[1], pos[2]);
+        m.lookAt(0, 0, 0);
+        envScene.add(m);
       };
-      // Subtle muted studio panels (glare-free reflections)
-      addP(14, 14, 0x94a3b8, [0, 14, 0]);
-      addP(10, 6, 0x60a5fa, [-14, 5, 6]);
-      addP(10, 6, 0xd97706, [14, 5, 6]);
-      const rt = pmrem.fromScene(envScene, 0.04);
+      addSoftPanel(18, 18, 0xe2e8f0, [0, 14, 0]);
+      addSoftPanel(12, 8,  0x93c5fd, [-14, 6, 8]);
+      addSoftPanel(12, 8,  0xfde68a, [14, 6, 8]);
+
+      const rt = pmrem.fromScene(envScene, 0.05);
       pmrem.dispose();
       return rt.texture;
     }
 
-    function createCanvasMatTextures() {
-      const c = document.createElement('canvas'); c.width = 1024; c.height = 1024;
+    function createMatTextures() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 1024;
       const ctx = c.getContext('2d');
-      // Deep calm matte slate-navy canvas (zero white glare)
+
       ctx.fillStyle = '#1d283a';
       ctx.fillRect(0, 0, 1024, 1024);
 
-      // Crisp woven canvas texture & subtle seam grid
-      ctx.fillStyle = 'rgba(255,255,255,0.018)';
-      for (let i = 0; i < 1024; i += 6) { ctx.fillRect(i, 0, 2, 1024); ctx.fillRect(0, i, 1024, 2); }
-      ctx.strokeStyle = 'rgba(51, 65, 85, 0.55)'; ctx.lineWidth = 3;
-      for (let g = 128; g < 1024; g += 128) {
-        ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, 1024); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(1024, g); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.032)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 1024; i += 8) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 1024); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(1024, i); ctx.stroke();
       }
 
-      // Clean muted perimeter lines
-      ctx.strokeStyle = 'rgba(203, 213, 225, 0.30)'; ctx.lineWidth = 8; ctx.strokeRect(58, 58, 908, 908);
-      ctx.strokeStyle = 'rgba(225, 29, 72, 0.48)'; ctx.lineWidth = 5; ctx.strokeRect(82, 82, 860, 860);
+      ctx.strokeStyle = '#e11d48';
+      ctx.lineWidth = 14;
+      ctx.strokeRect(48, 48, 928, 928);
 
-      // Crisp Center JENNIE CHAMPIONSHIP Emblem
-      ctx.save(); ctx.translate(512, 512);
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)'; ctx.lineWidth = 10;
-      ctx.beginPath(); ctx.arc(0, 0, 185, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = 'rgba(241, 245, 249, 0.24)';
-      ctx.font = '900 54px Pretendard, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('JENNIE', 0, -24);
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.40)';
-      ctx.font = '900 32px Pretendard, sans-serif';
-      ctx.fillText('CHAMPIONSHIP', 0, 32);
-      ctx.restore();
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.72)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(72, 72, 880, 880);
 
-      const mapTex = new THREE.CanvasTexture(c); mapTex.encoding = THREE.sRGBEncoding;
+      ctx.beginPath();
+      ctx.arc(512, 512, 186, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(13, 18, 30, 0.78)';
+      ctx.fill();
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#f59e0b';
+      ctx.stroke();
 
-      // Subtle bump map
-      const bc = document.createElement('canvas'); bc.width = 256; bc.height = 256;
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '900 58px Pretendard, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('JENNIE', 512, 488);
+
+      ctx.fillStyle = '#fb7185';
+      ctx.font = '800 28px Pretendard, sans-serif';
+      ctx.fillText('CHAMPIONSHIP', 512, 544);
+
+      const mapTex = new THREE.CanvasTexture(c);
+      mapTex.encoding = THREE.sRGBEncoding;
+      mapTex.anisotropy = 8;
+
+      const bc = document.createElement('canvas');
+      bc.width = 256; bc.height = 256;
       const bctx = bc.getContext('2d');
-      bctx.fillStyle = '#808080'; bctx.fillRect(0, 0, 256, 256);
-      for (let y = 0; y < 256; y += 2) {
-        bctx.fillStyle = y % 4 === 0 ? '#929292' : '#707070';
-        bctx.fillRect(0, y, 256, 1);
+      bctx.fillStyle = '#808080';
+      bctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 4) {
+        for (let x = 0; x < 256; x += 4) {
+          const v = ((x + y) % 8 === 0) ? 146 : 112;
+          bctx.fillStyle = `rgb(${v},${v},${v})`;
+          bctx.fillRect(x, y, 2, 2);
+        }
       }
       const bumpTex = new THREE.CanvasTexture(bc);
-      bumpTex.wrapS = bumpTex.wrapT = THREE.RepeatWrapping;
-      bumpTex.repeat.set(8, 8);
+      bumpTex.wrapS = THREE.RepeatWrapping;
+      bumpTex.wrapT = THREE.RepeatWrapping;
+      bumpTex.repeat.set(16, 16);
 
       return { mapTex, bumpTex };
     }
 
-    function updateJumbotron(line1, line2, accent = '#fbbf24') {
-      if (!jumbotronCtx || !jumbotronTex) return;
-      const ctx = jumbotronCtx;
-      ctx.fillStyle = '#090d1a';
-      ctx.fillRect(0, 0, 512, 192);
-      ctx.strokeStyle = accent; ctx.lineWidth = 8; ctx.strokeRect(6, 6, 500, 180);
-      ctx.fillStyle = accent;
-      ctx.font = '900 48px Pretendard, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(line1, 256, 72);
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = '800 28px Pretendard, sans-serif';
-      ctx.fillText(line2, 256, 134);
-      jumbotronTex.needsUpdate = true;
-    }
-
-    function initScene() {
+    function initArena() {
       const container = $('canvas-container');
       scene = new THREE.Scene();
       scene.background = new THREE.Color(0x0b101b);
-      // Distant linear fog only — keeps the ring and fighters 100% crisp and clear
       scene.fog = new THREE.Fog(0x0b101b, 28, 70);
 
-      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 130);
-      camera.position.set(0, 3.8, 9.4);
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 140);
+      camera.position.copy(camCurrentPos);
 
       renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
       renderer.setSize(window.innerWidth, window.innerHeight);
@@ -1344,214 +1393,237 @@
       renderer.outputEncoding = THREE.sRGBEncoding;
       container.appendChild(renderer.domElement);
 
-      scene.environment = createStudioEnvMap(renderer);
+      scene.environment = createStudioEnv(renderer);
 
-      // Disciplined, Glare-Free Studio 3-Point Arena Lighting
-      hemiLight = new THREE.HemisphereLight(0xcbd5e1, 0x161d2f, 0.42);
-      scene.add(hemiLight);
+      // Balanced 3-Point Studio Lighting (Zero Glare, High Contrast)
+      const hemi = new THREE.HemisphereLight(0xcbd5e1, 0x0f172a, 0.42);
+      scene.add(hemi);
 
-      keyLight = new THREE.DirectionalLight(0xfff7ed, 1.05);
-      keyLight.position.set(2.5, 13, 7.5);
-      keyLight.castShadow = true;
-      keyLight.shadow.mapSize.width = 2048;
-      keyLight.shadow.mapSize.height = 2048;
-      keyLight.shadow.camera.left = -7.5; keyLight.shadow.camera.right = 7.5;
-      keyLight.shadow.camera.top = 7.5; keyLight.shadow.camera.bottom = -7.5;
-      keyLight.shadow.bias = -0.0004;
-      scene.add(keyLight);
+      const overheadKey = new THREE.SpotLight(0xfffaf0, 1.05, 36, Math.PI / 3.4, 0.52, 1.0);
+      overheadKey.position.set(0, 12.5, 2.2);
+      overheadKey.castShadow = true;
+      overheadKey.shadow.mapSize.width = 2048;
+      overheadKey.shadow.mapSize.height = 2048;
+      overheadKey.shadow.bias = -0.0005;
+      scene.add(overheadKey);
 
-      const rimLeft = new THREE.DirectionalLight(0x60a5fa, 0.36);
-      rimLeft.position.set(-10, 6.5, -7);
-      scene.add(rimLeft);
+      const redRim = new THREE.DirectionalLight(0xfb7185, 0.36);
+      redRim.position.set(-9, 6.5, -5);
+      scene.add(redRim);
 
-      const rimRight = new THREE.DirectionalLight(0xf59e0b, 0.28);
-      rimRight.position.set(10, 6.5, -7);
-      scene.add(rimRight);
+      const blueRim = new THREE.DirectionalLight(0x38bdf8, 0.28);
+      blueRim.position.set(9, 6.5, -5);
+      scene.add(blueRim);
 
-      buildChampionshipArena();
+      buildBoxingArena();
 
       jennieRig = createJennieFighter();
       scene.add(jennieRig.root);
+      loadJennyGLB();
 
       oppMount = new THREE.Group();
       scene.add(oppMount);
+      buildOpponentRig(activeChallengerKey);
 
-      ultVfxGroup = new THREE.Group();
-      scene.add(ultVfxGroup);
-
-      setupControls();
-      window.addEventListener('resize', onWindowResize);
+      window.addEventListener('resize', onResize);
     }
 
-    function buildChampionshipArena() {
-      // Glossy Dark Stadium Floor
+    function buildBoxingArena() {
       const floor = new THREE.Mesh(
-        new THREE.CircleGeometry(50, 48),
-        new THREE.MeshStandardMaterial({ color: 0x06080e, roughness: 0.42, metalness: 0.35 })
+        new THREE.PlaneGeometry(90, 90),
+        new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.72, metalness: 0.14 })
       );
-      floor.rotation.x = -Math.PI / 2; floor.position.y = -1.42; floor.receiveShadow = true;
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
       scene.add(floor);
 
-      // Tiered Stadium Seating Silhouettes + Illuminated Tier Strips
-      const seatMat = new THREE.MeshStandardMaterial({ color: 0x0c101c, roughness: 0.9 });
-      const stripMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32 });
-      for (let tier = 0; tier < 3; tier++) {
-        const rIn = 12.5 + tier * 5.2;
-        const rOut = rIn + 4.8;
-        const y = -0.4 + tier * 2.6;
-        const ring = new THREE.Mesh(new THREE.CylinderGeometry(rOut, rIn, 2.2, 32, 1, true), seatMat);
-        ring.position.y = y;
-        scene.add(ring);
-        const strip = new THREE.Mesh(new THREE.TorusGeometry(rIn, 0.05, 6, 48), stripMat);
-        strip.rotation.x = Math.PI / 2; strip.position.y = y + 1.1;
-        scene.add(strip);
-      }
-
-      // Ring Apron & Canvas Mat
-      const ringW = 8.0;
-      const apron = new THREE.Mesh(
-        new THREE.BoxGeometry(ringW + 0.55, 1.4, ringW + 0.55),
-        new THREE.MeshStandardMaterial({ color: 0x0d1220, roughness: 0.6 })
-      );
-      apron.position.y = -0.72; apron.receiveShadow = true;
-      scene.add(apron);
-
-      const trim = new THREE.Mesh(
-        new THREE.BoxGeometry(ringW + 0.62, 0.14, ringW + 0.62),
-        new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35 })
-      );
-      trim.position.y = -0.14;
-      scene.add(trim);
-
-      const { mapTex, bumpTex } = createCanvasMatTextures();
+      const { mapTex, bumpTex } = createMatTextures();
       const matMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(ringW, 0.12, ringW),
-        new THREE.MeshStandardMaterial({ map: mapTex, bumpMap: bumpTex, bumpScale: 0.025, roughness: 0.78, metalness: 0.06 })
+        new THREE.BoxGeometry(8.2, 0.56, 8.2),
+        new THREE.MeshStandardMaterial({
+          map: mapTex,
+          bumpMap: bumpTex,
+          bumpScale: 0.015,
+          roughness: 0.86,
+          metalness: 0.04
+        })
       );
-      matMesh.position.y = -0.06; matMesh.receiveShadow = true;
+      matMesh.position.y = RING_Y / 2;
+      matMesh.receiveShadow = true;
       scene.add(matMesh);
 
-      // 4 Detailed Corner Posts with Turnbuckles
-      const half = ringW / 2 - 0.18;
-      const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.16 });
-      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.88, roughness: 0.20 });
+      const apronMat = new THREE.MeshStandardMaterial({ color: 0x111726, roughness: 0.65 });
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(8.42, 0.44, 8.42), apronMat);
+      apron.position.y = 0.22;
+      scene.add(apron);
 
-      [
-        { x: -half, z:  half, col: 0xe11d48 },
-        { x:  half, z:  half, col: 0x0284c7 },
-        { x: -half, z: -half, col: 0xf8fafc },
-        { x:  half, z: -half, col: 0x1e293b }
-      ].forEach(p => {
-        const g = new THREE.Group(); g.position.set(p.x, 0, p.z);
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 2.4, 14), chromeMat);
-        pole.position.y = 1.18;
-        const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.88, 16), new THREE.MeshStandardMaterial({ color: p.col, roughness: 0.4 }));
-        pad.position.y = 1.12; pad.castShadow = true;
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), goldMat);
-        cap.position.y = 2.12;
-        g.add(pole, pad, cap);
-        scene.add(g);
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.24 });
+      const postConfigs = [
+        { x: -3.85, z:  3.85, col: 0xe11d48 },
+        { x: -3.85, z: -3.85, col: 0xe11d48 },
+        { x:  3.85, z:  3.85, col: 0x0284c7 },
+        { x:  3.85, z: -3.85, col: 0x0284c7 }
+      ];
+
+      postConfigs.forEach(p => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 2.05, 16), steelMat);
+        post.position.set(p.x, RING_Y + 0.98, p.z);
+        post.castShadow = true;
+        scene.add(post);
+
+        const padMat = new THREE.MeshStandardMaterial({ color: p.col, roughness: 0.35 });
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1.48, 16), padMat);
+        pad.position.set(p.x, RING_Y + 0.88, p.z);
+        pad.castShadow = true;
+        scene.add(pad);
       });
 
-      // 3-Tier Braided Ropes
-      const ropeH = [0.72, 1.30, 1.88];
-      const ropeCols = [0x38bdf8, 0xf8fafc, 0xe11d48];
-      [
-        { x: 0, z: -half, rotY: 0 }, { x: 0, z: half, rotY: 0 },
-        { x: -half, z: 0, rotY: Math.PI / 2 }, { x: half, z: 0, rotY: Math.PI / 2 }
-      ].forEach(side => {
-        ropeH.forEach((ry, idx) => {
-          const m = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.042, 0.042, half * 2, 10),
-            new THREE.MeshStandardMaterial({ color: ropeCols[idx], roughness: 0.48 })
-          );
-          m.rotation.z = Math.PI / 2;
-          if (side.rotY) m.rotation.y = side.rotY;
-          m.position.set(side.x, ry, side.z);
-          scene.add(m);
-          ringRopes.push({ mesh: m, baseY: ry, idx });
+      const ropeHeights = [0.58, 1.02, 1.46];
+      const ropeColors = [0xe11d48, 0xf8fafc, 0x0284c7];
+      const sides = [
+        { x1: -3.85, z1: -3.85, x2:  3.85, z2: -3.85 },
+        { x1: -3.85, z1:  3.85, x2:  3.85, z2:  3.85 },
+        { x1: -3.85, z1: -3.85, x2: -3.85, z2:  3.85 },
+        { x1:  3.85, z1: -3.85, x2:  3.85, z2:  3.85 }
+      ];
+
+      ringRopes = [];
+      ropeHeights.forEach((ry, rIdx) => {
+        const rMat = new THREE.MeshStandardMaterial({ color: ropeColors[rIdx], roughness: 0.42, metalness: 0.1 });
+        sides.forEach(sd => {
+          const len = Math.hypot(sd.x2 - sd.x1, sd.z2 - sd.z1);
+          const geo = new THREE.CylinderGeometry(0.032, 0.032, len, 10, 12);
+          geo.rotateZ(Math.PI / 2);
+          const mesh = new THREE.Mesh(geo, rMat);
+          mesh.position.set((sd.x1 + sd.x2) / 2, RING_Y + ry, (sd.z1 + sd.z2) / 2);
+          mesh.rotation.y = Math.atan2(-(sd.z2 - sd.z1), sd.x2 - sd.x1);
+          mesh.castShadow = true;
+          scene.add(mesh);
+          ringRopes.push({ mesh, baseY: RING_Y + ry, phase: rIdx * 1.1 });
         });
       });
 
-      // Overhead Lighting Truss + Hanging 4-Sided Jumbotron + Volumetric Cones
-      const trussY = 7.4;
-      const trussMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.3 });
-      const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc });
-      [-4.4, 4.4].forEach(v => {
-        const b1 = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.26, 0.26), trussMat); b1.position.set(0, trussY, v); scene.add(b1);
-        const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 9.0), trussMat); b2.position.set(v, trussY, 0); scene.add(b2);
-        for (let l = -3; l <= 3; l += 2) {
-          const lp = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.14, 0.32), lampMat);
-          lp.position.set(l, trussY - 0.18, v); scene.add(lp);
-        }
-      });
+      const trussMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.35 });
+      const trussRing = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.38, 10.5), trussMat);
+      trussRing.position.set(0, 9.2, 0);
+      scene.add(trussRing);
 
-      jumbotronCanvas = document.createElement('canvas'); jumbotronCanvas.width = 512; jumbotronCanvas.height = 192;
+      jumbotronCanvas = document.createElement('canvas');
+      jumbotronCanvas.width = 512;
+      jumbotronCanvas.height = 192;
       jumbotronCtx = jumbotronCanvas.getContext('2d');
-      jumbotronTex = new THREE.CanvasTexture(jumbotronCanvas); jumbotronTex.encoding = THREE.sRGBEncoding;
-      updateJumbotron('ROUND 1', 'JENNIE CHAMPIONSHIP');
+      const jbTex = new THREE.CanvasTexture(jumbotronCanvas);
+      jbTex.encoding = THREE.sRGBEncoding;
+      jumbotronMat = new THREE.MeshBasicMaterial({ map: jbTex });
 
-      const jbMat = new THREE.MeshBasicMaterial({ map: jumbotronTex });
-      const jbBox = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.55, 4.2), [jbMat, jbMat, trussMat, trussMat, jbMat, jbMat]);
-      jbBox.position.set(0, 8.6, 0);
+      const jbBox = new THREE.Mesh(
+        new THREE.BoxGeometry(4.4, 1.75, 4.4),
+        [jumbotronMat, jumbotronMat, trussMat, trussMat, jumbotronMat, jumbotronMat]
+      );
+      jbBox.position.set(0, 7.65, 0);
       scene.add(jbBox);
+      updateJumbotronTexture();
 
-      // Crowd Camera Flashes (subtle on K.O.s, zero foreground glare cones)
-      const fc = document.createElement('canvas'); fc.width = 64; fc.height = 64;
-      const fctx = fc.getContext('2d');
-      const fg = fctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-      fg.addColorStop(0, 'rgba(255,255,255,1)'); fg.addColorStop(0.4, 'rgba(254,240,138,0.75)'); fg.addColorStop(1, 'rgba(255,255,255,0)');
-      fctx.fillStyle = fg; fctx.fillRect(0, 0, 64, 64);
-      const fTex = new THREE.CanvasTexture(fc);
-      for (let i = 0; i < 16; i++) {
-        const a = Math.random() * Math.PI * 2, d = 11 + Math.random() * 8;
-        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: fTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending }));
-        sp.scale.set(1.8, 1.8, 1);
-        sp.position.set(Math.cos(a) * d, 1.5 + Math.random() * 5.0, Math.sin(a) * d);
-        scene.add(sp);
-        arenaFlashes.push({ sprite: sp, phase: Math.random() * 10 });
+      const standMat = new THREE.MeshStandardMaterial({ color: 0x111726, roughness: 0.85 });
+      for (let tier = 0; tier < 4; tier++) {
+        const dist = 12 + tier * 3.2;
+        const h = 1.6 + tier * 1.4;
+        const backStand = new THREE.Mesh(new THREE.BoxGeometry(34 + tier * 6, h, 2.6), standMat);
+        backStand.position.set(0, h / 2, -dist);
+        scene.add(backStand);
+      }
+
+      for (let i = 0; i < 10; i++) {
+        const pl = new THREE.PointLight(0xfffbeb, 0, 14);
+        pl.position.set((Math.random() - 0.5) * 24, 2.5 + Math.random() * 5, -9 - Math.random() * 10);
+        scene.add(pl);
+        arenaFlashLights.push({ light: pl, timer: 0 });
       }
     }
 
+    function updateJumbotronTexture() {
+      if (!jumbotronCtx || !jumbotronMat) return;
+      const jHp = Math.max(0, Math.ceil(jennie.hp));
+      const oHp = Math.max(0, Math.ceil(opp.hp));
+      const rewardTxt = roundRewards[currentRound - 1] || '';
+      const key = `${currentRound}|${jHp}|${oHp}|${rewardTxt}`;
+      if (key === lastJumbotronKey) return;
+      lastJumbotronKey = key;
+
+      const ctx = jumbotronCtx;
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(0, 0, 512, 192);
+      ctx.strokeStyle = '#e11d48';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(6, 6, 500, 180);
+
+      ctx.fillStyle = '#f59e0b';
+      ctx.font = '900 32px Pretendard, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`ROUND ${currentRound} / 10`, 256, 46);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 22px Pretendard, sans-serif';
+      ctx.fillText(`JENNIE ${jHp}  VS  ${oHp} CHALLENGER`, 256, 98);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '700 20px Pretendard, sans-serif';
+      ctx.fillText(`🎁 ${rewardTxt}`, 256, 148);
+
+      jumbotronMat.map.needsUpdate = true;
+    }
+
+    function triggerArenaCameraFlashes() {
+      arenaFlashLights.forEach((f, idx) => {
+        if (idx % 2 === 0 || Math.random() < 0.65) {
+          f.light.intensity = 1.6 + Math.random() * 1.4;
+          f.timer = 0.14 + Math.random() * 0.14;
+        }
+      });
+    }
+
     /* =========================================================================
-     * 5. MODULAR STYLIZED 3D FIGHTERS (JENNIE + 5 CHALLENGERS)
+     * 5. PROCEDURAL JENNIE FIGHTER & 5 CHALLENGER RIGS
      * ========================================================================= */
-    function createFrontFacePatch(headR, scale) {
-      const rFace = headR + 0.008;
-      const azMin = -0.78, azMax = 0.78, elMin = -0.66, elMax = 0.50, segs = 20;
+    function createFrontFacePatch(R_face, sx, sy, sz) {
+      const azMin = -0.78, azMax = 0.78, elMin = -0.68, elMax = 0.52, segs = 20;
       const pos = [], uvs = [], idx = [];
       for (let j = 0; j <= segs; j++) {
         const v = j / segs, el = elMin + v * (elMax - elMin);
         for (let i = 0; i <= segs; i++) {
           const u = i / segs, az = azMin + u * (azMax - azMin);
-          pos.push(rFace * Math.sin(az) * Math.cos(el) * scale.x, rFace * Math.sin(el) * scale.y, rFace * Math.cos(az) * Math.cos(el) * scale.z);
+          pos.push(R_face * Math.sin(az) * Math.cos(el) * sx, R_face * Math.sin(el) * sy, R_face * Math.cos(az) * Math.cos(el) * sz);
           uvs.push(u, v);
         }
       }
-      const st = segs + 1;
-      for (let j = 0; j < segs; j++) for (let i = 0; i < segs; i++) {
-        const a = j * st + i, b = a + 1, c = a + st, d = c + 1;
-        idx.push(a, b, c, b, d, c);
+      const stride = segs + 1;
+      for (let j = 0; j < segs; j++) {
+        for (let i = 0; i < segs; i++) {
+          const a = j * stride + i, b = a + 1, c = a + stride, d = c + 1;
+          idx.push(a, b, c, b, d, c);
+        }
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      geo.setIndex(idx); geo.computeVertexNormals();
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
       return geo;
     }
 
-    function createClearedHairDome(headR) {
-      const geo = new THREE.SphereGeometry(headR + 0.052, 32, 24);
-      const pos = geo.attributes.position, idx = geo.index, kept = [];
-      const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
-      const inFace = (v) => (v.z > 0.04 && v.y < 0.24);
+    function createClearedHairCap(R_cap) {
+      const geo = new THREE.SphereGeometry(R_cap, 32, 24);
+      const pos = geo.attributes.position, idx = geo.index;
+      const kept = [], vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+      const isFace = v => (v.z > 0.03 && v.y < 0.16);
       for (let k = 0; k < idx.count; k += 3) {
         const ia = idx.getX(k), ib = idx.getX(k + 1), ic = idx.getX(k + 2);
         vA.fromBufferAttribute(pos, ia); vB.fromBufferAttribute(pos, ib); vC.fromBufferAttribute(pos, ic);
-        if (inFace(vA) || inFace(vB) || inFace(vC)) continue;
+        if (isFace(vA) || isFace(vB) || isFace(vC)) continue;
         kept.push(ia, ib, ic);
       }
-      geo.setIndex(kept); geo.scale(1.04, 1.01, 1.02); geo.computeVertexNormals();
+      geo.setIndex(kept);
+      geo.computeVertexNormals();
       return geo;
     }
 
@@ -1560,1066 +1632,1763 @@
       const bodyPivot = new THREE.Group();
       root.add(bodyPivot);
 
-      const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe8db, roughness: 0.52 });
-      const hairMat = new THREE.MeshStandardMaterial({ color: 0x3b2016, roughness: 0.40, metalness: 0.12 });
-      const satinWhite = new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.28, metalness: 0.12, clearcoat: 0.5 });
-      const roseGold = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.26, metalness: 0.35 });
-      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.90, roughness: 0.18 });
-      const gloveMat = new THREE.MeshPhysicalMaterial({ color: 0xe11d48, roughness: 0.16, metalness: 0.18, clearcoat: 1.0 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe4d6, roughness: 0.62 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: 0x3b2016, roughness: 0.48 });
+      const topMat  = new THREE.MeshStandardMaterial({ color: 0x181b28, roughness: 0.48 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35 });
+      const gloveMat = new THREE.MeshPhysicalMaterial({ color: 0xe11d48, roughness: 0.24, metalness: 0.12, clearcoat: 0.8 });
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42 });
 
-      const fCanvas = document.createElement('canvas'); fCanvas.width = 1024; fCanvas.height = 1024;
+      const fCanvas = document.createElement('canvas');
+      fCanvas.width = 1024; fCanvas.height = 1024;
       const fCtx = fCanvas.getContext('2d');
-      const fTex = new THREE.CanvasTexture(fCanvas); fTex.encoding = THREE.sRGBEncoding;
+      const fTex = new THREE.CanvasTexture(fCanvas);
+      fTex.encoding = THREE.sRGBEncoding;
 
-      let curExpr = 'idle', blinkTimer = 2.8;
-      function drawFace(mode, blink = 0) {
+      const drawFace = (expr, blink = 0) => {
         fCtx.clearRect(0, 0, 1024, 1024);
-        const cx = 512, eyeY = 512, spread = 205;
+        const cx = 512, ey = 512, sp = 210;
         [-1, 1].forEach(s => {
-          const bx = cx + s * (spread + 74), by = eyeY + 128;
-          const g = fCtx.createRadialGradient(bx, by, 10, bx, by, 78);
-          g.addColorStop(0, 'rgba(255,120,156,0.45)'); g.addColorStop(1, 'rgba(255,120,156,0)');
-          fCtx.fillStyle = g; fCtx.beginPath(); fCtx.ellipse(bx, by, 78, 42, 0, 0, Math.PI * 2); fCtx.fill();
+          const g = fCtx.createRadialGradient(cx + s * (sp + 70), ey + 130, 8, cx + s * (sp + 70), ey + 130, 80);
+          g.addColorStop(0, 'rgba(255, 118, 152, 0.44)');
+          g.addColorStop(1, 'rgba(255, 118, 152, 0)');
+          fCtx.fillStyle = g;
+          fCtx.beginPath(); fCtx.ellipse(cx + s * (sp + 70), ey + 130, 80, 44, 0, 0, Math.PI * 2); fCtx.fill();
         });
+
         fCtx.strokeStyle = '#3b2016'; fCtx.lineWidth = 12; fCtx.lineCap = 'round';
         [-1, 1].forEach(s => {
-          const ex = cx + s * spread;
+          const ex = cx + s * sp;
           fCtx.beginPath();
-          if (mode === 'fierce') { fCtx.moveTo(ex - s * 56, eyeY - 122); fCtx.lineTo(ex + s * 56, eyeY - 168); }
-          else if (mode === 'hurt') { fCtx.moveTo(ex - s * 52, eyeY - 166); fCtx.lineTo(ex + s * 52, eyeY - 134); }
-          else { fCtx.moveTo(ex - 54, eyeY - 148); fCtx.quadraticCurveTo(ex, eyeY - 168, ex + 54, eyeY - 148); }
+          if (expr === 'charge' || expr === 'impact') {
+            fCtx.moveTo(ex - s * 56, ey - 166); fCtx.lineTo(ex + s * 52, ey - 128);
+          } else {
+            fCtx.moveTo(ex - 52, ey - 152); fCtx.quadraticCurveTo(ex, ey - 170, ex + 52, ey - 152);
+          }
           fCtx.stroke();
         });
-        [-1, 1].forEach(s => {
-          const ex = cx + s * spread;
-          if (mode === 'hurt') {
-            fCtx.strokeStyle = '#24100b'; fCtx.lineWidth = 22;
-            fCtx.beginPath(); fCtx.moveTo(ex - s * 50, eyeY - 36); fCtx.lineTo(ex + s * 36, eyeY); fCtx.lineTo(ex - s * 50, eyeY + 36); fCtx.stroke();
-            return;
-          }
-          if (mode === 'victory') {
-            fCtx.strokeStyle = '#24100b'; fCtx.lineWidth = 22;
-            fCtx.beginPath(); fCtx.arc(ex, eyeY + 26, 72, Math.PI * 1.15, Math.PI * 1.85); fCtx.stroke();
-            return;
-          }
-          fCtx.save(); fCtx.translate(ex, eyeY);
-          fCtx.scale(1, mode === 'fierce' ? 0.85 : Math.max(0.06, 1 - blink * 0.94));
-          fCtx.fillStyle = '#ffffff'; fCtx.beginPath(); fCtx.ellipse(0, 4, 88, 98, 0, 0, Math.PI * 2); fCtx.fill();
-          const ig = fCtx.createLinearGradient(0, -80, 0, 86);
-          ig.addColorStop(0, '#220e08'); ig.addColorStop(0.5, '#5b2e1e'); ig.addColorStop(1, '#d9965b');
-          fCtx.fillStyle = ig; fCtx.beginPath(); fCtx.ellipse(0, 8, 70, 82, 0, 0, Math.PI * 2); fCtx.fill();
-          fCtx.fillStyle = '#180a05'; fCtx.beginPath(); fCtx.ellipse(0, 8, 34, 40, 0, 0, Math.PI * 2); fCtx.fill();
-          fCtx.fillStyle = '#ffffff'; fCtx.beginPath(); fCtx.ellipse(-26, -26, 22, 26, -0.2, 0, Math.PI * 2); fCtx.fill();
-          fCtx.beginPath(); fCtx.arc(24, 34, 11, 0, Math.PI * 2); fCtx.fill();
-          fCtx.strokeStyle = '#24100b'; fCtx.lineWidth = 22; fCtx.beginPath(); fCtx.arc(0, 14, 92, Math.PI * 1.12, Math.PI * 1.88); fCtx.stroke();
-          fCtx.restore();
-        });
-        if (mode === 'fierce') {
-          fCtx.fillStyle = '#d94865'; fCtx.beginPath(); fCtx.ellipse(cx, eyeY + 178, 42, 26, 0, 0, Math.PI * 2); fCtx.fill();
-          fCtx.fillStyle = '#ffffff'; fCtx.fillRect(cx - 28, eyeY + 162, 56, 12);
-        } else if (mode === 'hurt') {
-          fCtx.fillStyle = '#d94865'; fCtx.beginPath(); fCtx.ellipse(cx, eyeY + 186, 28, 34, 0, 0, Math.PI * 2); fCtx.fill();
+
+        if (expr === 'miss') {
+          fCtx.strokeStyle = '#2d140e'; fCtx.lineWidth = 20; fCtx.lineCap = 'round';
+          [-1, 1].forEach(s => {
+            const ex = cx + s * sp;
+            fCtx.beginPath();
+            fCtx.moveTo(ex - s * 58, ey - 42); fCtx.lineTo(ex + s * 42, ey + 6); fCtx.lineTo(ex - s * 58, ey + 52);
+            fCtx.stroke();
+          });
+          fCtx.fillStyle = '#e11d48';
+          fCtx.beginPath(); fCtx.ellipse(cx, ey + 186, 26, 22, 0, 0, Math.PI * 2); fCtx.fill();
         } else {
-          fCtx.fillStyle = '#e05d76'; fCtx.beginPath();
-          fCtx.moveTo(cx - 56, eyeY + 156); fCtx.quadraticCurveTo(cx, eyeY + 146, cx + 56, eyeY + 156);
-          fCtx.quadraticCurveTo(cx + 40, eyeY + 218, cx, eyeY + 218); fCtx.quadraticCurveTo(cx - 40, eyeY + 218, cx - 56, eyeY + 156);
+          const sy = Math.max(0.08, 1 - blink * 0.92);
+          [-1, 1].forEach(s => {
+            const ex = cx + s * sp;
+            fCtx.save(); fCtx.translate(ex, ey); fCtx.scale(1, sy);
+            fCtx.fillStyle = '#ffffff'; fCtx.beginPath(); fCtx.ellipse(0, 4, 90, 100, 0, 0, Math.PI * 2); fCtx.fill();
+            fCtx.fillStyle = '#4a2318'; fCtx.beginPath(); fCtx.ellipse(0, 8, 72, 84, 0, 0, Math.PI * 2); fCtx.fill();
+            fCtx.fillStyle = '#180a05'; fCtx.beginPath(); fCtx.ellipse(0, 8, 36, 42, 0, 0, Math.PI * 2); fCtx.fill();
+            fCtx.fillStyle = '#ffffff'; fCtx.beginPath(); fCtx.ellipse(-26, -28, 22, 26, -0.2, 0, Math.PI * 2); fCtx.fill();
+            fCtx.beginPath(); fCtx.arc(26, 36, 11, 0, Math.PI * 2); fCtx.fill();
+            fCtx.strokeStyle = '#1e0c08'; fCtx.lineWidth = 22; fCtx.beginPath(); fCtx.arc(0, 14, 94, Math.PI * 1.12, Math.PI * 1.88); fCtx.stroke();
+            fCtx.restore();
+          });
+
+          fCtx.fillStyle = '#e11d48';
+          fCtx.beginPath();
+          if (expr === 'impact') {
+            fCtx.ellipse(cx, ey + 188, 44, 34, 0, 0, Math.PI * 2);
+          } else {
+            fCtx.arc(cx, ey + 156, 48, 0.12 * Math.PI, 0.88 * Math.PI);
+          }
           fCtx.fill();
         }
         fTex.needsUpdate = true;
-      }
+      };
       drawFace('idle', 0);
 
-      // Head
-      const headR = 0.43, headScale = { x: 1.02, y: 0.98, z: 0.96 };
-      const headGroup = new THREE.Group(); headGroup.position.set(0, 2.02, 0); bodyPivot.add(headGroup);
-      const headMesh = new THREE.Mesh(new THREE.SphereGeometry(headR, 32, 24), skinMat);
-      headMesh.scale.set(headScale.x, headScale.y, headScale.z); headMesh.castShadow = true;
+      let curExpr = 'idle', blinkTimer = 3.0;
+
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 1.84, 0);
+      bodyPivot.add(headGroup);
+
+      const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.42, 36, 28), skinMat);
+      headMesh.scale.set(1.02, 0.98, 0.96);
+      headMesh.castShadow = true;
       headGroup.add(headMesh);
-      const faceMesh = new THREE.Mesh(createFrontFacePatch(headR, headScale), new THREE.MeshBasicMaterial({ map: fTex, transparent: true, depthWrite: false, side: THREE.FrontSide }));
-      faceMesh.renderOrder = 3; headGroup.add(faceMesh);
-      headGroup.add(new THREE.Mesh(createClearedHairDome(headR), hairMat));
 
-      const pony = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.0, 12), hairMat);
-      pony.position.set(0, 0.04, -0.58); pony.rotation.x = -0.58; headGroup.add(pony);
-      const headband = new THREE.Mesh(new THREE.TorusGeometry(headR + 0.045, 0.032, 8, 28, Math.PI), roseGold);
-      headband.position.set(0, 0.06, 0.05); headGroup.add(headband);
+      const facePatch = new THREE.Mesh(
+        createFrontFacePatch(0.426, 1.02, 0.98, 0.96),
+        new THREE.MeshBasicMaterial({ map: fTex, transparent: true, depthWrite: false })
+      );
+      headGroup.add(facePatch);
 
-      // Sculpted Athletic Torso & Championship Satin Outfit
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.095, 0.22, 12), skinMat); neck.position.y = 1.54;
-      const torso = new THREE.Mesh(new THREE.LatheGeometry([
-        new THREE.Vector2(0.18, 0.98), new THREE.Vector2(0.24, 1.24), new THREE.Vector2(0.26, 1.44), new THREE.Vector2(0.14, 1.50)
-      ], 22), satinWhite);
+      const hairCap = new THREE.Mesh(createClearedHairCap(0.455), hairMat);
+      headGroup.add(hairCap);
+
+      const pony = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.72, 12), hairMat);
+      pony.position.set(0, 0.08, -0.52);
+      pony.rotation.x = -0.65;
+      const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.032, 8, 16), trimMat);
+      ribbon.position.set(0, 0.28, -0.38);
+      ribbon.rotation.x = 0.8;
+      headGroup.add(pony, ribbon);
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.56, 18), topMat);
+      torso.position.set(0, 1.24, 0);
       torso.castShadow = true;
-      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.09, 20), goldMat); belt.position.y = 0.94;
-      const shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.36, 0.36, 24), roseGold); shorts.position.y = 0.74; shorts.castShadow = true;
-      bodyPivot.add(neck, torso, belt, shorts);
+      const trim = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.025, 8, 20), trimMat);
+      trim.rotation.x = Math.PI / 2; trim.position.set(0, 1.48, 0);
+      bodyPivot.add(torso, trim);
 
-      [-0.14, 0.14].forEach(lx => {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.068, 0.48, 12), skinMat); leg.position.set(lx, 0.42, 0);
-        const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.08, 0.30, 12), satinWhite); boot.position.set(lx, 0.16, 0.02);
-        const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), roseGold); shoe.scale.set(0.9, 0.65, 1.48); shoe.position.set(lx, 0.05, 0.08);
-        bodyPivot.add(leg, boot, shoe);
+      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.42, 0.34, 24), topMat);
+      skirt.position.set(0, 0.84, 0);
+      const skirtHem = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.022, 8, 24), trimMat);
+      skirtHem.rotation.x = Math.PI / 2; skirtHem.position.set(0, 0.68, 0);
+      bodyPivot.add(skirt, skirtHem);
+
+      [-0.13, 0.13].forEach(lx => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.062, 0.42, 12), skinMat);
+        leg.position.set(lx, 0.52, 0);
+        const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.078, 0.30, 14), whiteMat);
+        boot.position.set(lx, 0.20, 0.01);
+        const sole = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.07, 0.26), trimMat);
+        sole.position.set(lx, 0.04, 0.04);
+        bodyPivot.add(leg, boot, sole);
       });
 
-      function makeGlove() {
-        const g = new THREE.Group();
-        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.125, 0.18, 14), satinWhite); cuff.rotation.x = Math.PI / 2;
-        const fist = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 14), gloveMat); fist.scale.set(1.0, 0.94, 1.18); fist.position.z = 0.20; fist.castShadow = true;
-        g.add(cuff, fist);
-        return g;
-      }
+      const makeBoxerArm = (sideSign) => {
+        const armGroup = new THREE.Group();
+        armGroup.position.set(sideSign * 0.30, 1.42, 0.05);
+        const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.052, 0.32, 10), skinMat);
+        sleeve.position.set(0, -0.10, 0.14);
+        sleeve.rotation.x = 1.05;
+        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.12, 12), whiteMat);
+        cuff.position.set(0, -0.14, 0.32);
+        cuff.rotation.x = Math.PI / 2;
+        const glove = new THREE.Mesh(new THREE.SphereGeometry(0.165, 16, 14), gloveMat);
+        glove.scale.set(0.95, 0.92, 1.24);
+        glove.position.set(0, -0.14, 0.48);
+        glove.castShadow = true;
+        armGroup.add(sleeve, cuff, glove);
+        bodyPivot.add(armGroup);
+        return armGroup;
+      };
 
-      const leftArm = new THREE.Group(); leftArm.position.set(0.29, 1.42, 0.06); bodyPivot.add(leftArm);
-      const lArmM = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.054, 0.46, 10), skinMat); lArmM.rotation.x = Math.PI / 2; lArmM.position.z = 0.23;
-      leftArm.add(lArmM, makeGlove().translateZ(0.44));
-
-      const rightArm = new THREE.Group(); rightArm.position.set(-0.29, 1.42, 0.06); bodyPivot.add(rightArm);
-      const rArmM = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.054, 0.48, 10), skinMat); rArmM.rotation.x = Math.PI / 2; rArmM.position.z = 0.24;
-      rightArm.add(rArmM, makeGlove().translateZ(0.46));
+      const leftArm  = makeBoxerArm(-1);
+      const rightArm = makeBoxerArm(1);
 
       const shieldMesh = new THREE.Mesh(
         new THREE.RingGeometry(0.44, 0.62, 6),
         new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0, side: THREE.DoubleSide })
       );
       shieldMesh.position.set(0, 1.40, 0.72);
-      bodyPivot.add(shieldMesh);
+      root.add(shieldMesh);
+
+      const glbMount = new THREE.Group();
+      root.add(glbMount);
 
       return {
-        root, bodyPivot, headGroup, leftArm, rightArm, shieldMesh,
-        setExpression(m) { if (curExpr !== m) { curExpr = m; drawFace(m, 0); } },
+        root, bodyPivot, glbMount, headGroup, leftArm, rightArm, shieldMesh,
+        glbActive: false,
+        glbSolver: null,
+        leftGloveObj: leftArm,
+        rightGloveObj: rightArm,
+        setExpression(m) { if (!this.glbActive && curExpr !== m) { curExpr = m; drawFace(m, 0); } },
         updateBlink(dt) {
-          if (curExpr !== 'idle') return;
+          if (this.glbActive || curExpr !== 'idle') return;
           blinkTimer -= dt;
           if (blinkTimer <= 0) {
             const p = -blinkTimer / 0.13;
             if (p < 1) drawFace('idle', Math.sin(p * Math.PI));
             else { drawFace('idle', 0); blinkTimer = 2.6 + Math.random() * 1.4; }
           }
+        },
+        getGloveWorldPos(side = 'right') {
+          const v = new THREE.Vector3();
+          const targetObj = side === 'left' ? this.leftGloveObj : this.rightGloveObj;
+          if (targetObj) {
+            targetObj.getWorldPosition(v);
+            if (!this.glbActive) {
+              const fwd = new THREE.Vector3(0, 0, 0.55).applyQuaternion(root.quaternion);
+              v.add(fwd);
+            }
+            return v;
+          }
+          return new THREE.Vector3(jennie.x, 1.48, jennie.z);
         }
       };
     }
 
-    function createOpponentFighter(type) {
+    /* =========================================================================
+     * 5B. RIGGED ./jenny.glb LOADER & CHARACTER-SPACE PROCEDURAL POSE SOLVER
+     * ========================================================================= */
+    function normalizeBoneName(rawName) {
+      return String(rawName || '')
+        .toLowerCase()
+        .replace(/^mixamorig[:_]?/i, '')
+        .replace(/^j_bip_[clrx]?_?/i, '')
+        .replace(/^armature[:_]?/i, '')
+        .replace(/^cc_base_?/i, '')
+        .replace(/^bip001[_ ]?/i, '')
+        .replace(/^valvebiped\.bip01_/i, '')
+        .replace(/[\s._-]+/g, '');
+    }
+
+    function autoMapHumanoidBones(modelRoot) {
+      const bones = {};
+      const allBones = [];
+      modelRoot.traverse(obj => {
+        if (obj.isBone) allBones.push(obj);
+      });
+
+      const matchers = [
+        ['hips',          [/^hips?$/, /^pelvis$/, /^rootbone$/]],
+        ['spine',         [/^spine$/, /^spine0?1?$/]],
+        ['chest',         [/^spine2$/, /^spine1$/, /^upperchest$/, /^chest$/]],
+        ['neck',          [/^neck$/]],
+        ['head',          [/^head$/]],
+        ['leftShoulder',  [/^leftshoulder$/, /^shoulderl$/, /^claviclel$/, /^lshoulder$/]],
+        ['leftArm',       [/^leftarm$/, /^leftupperarm$/, /^upperarml$/, /^arml$/, /^lupperarm$/]],
+        ['leftForeArm',   [/^leftforearm$/, /^leftlowerarm$/, /^lowerarml$/, /^forearml$/, /^llowerarm$/]],
+        ['leftHand',      [/^lefthand$/, /^handl$/, /^lhand$/, /^leftwrist$/]],
+        ['rightShoulder', [/^rightshoulder$/, /^shoulderr$/, /^clavicler$/, /^rshoulder$/]],
+        ['rightArm',      [/^rightarm$/, /^rightupperarm$/, /^upperarmr$/, /^armr$/, /^rupperarm$/]],
+        ['rightForeArm',  [/^rightforearm$/, /^rightlowerarm$/, /^lowerarmr$/, /^forearmr$/, /^rlowerarm$/]],
+        ['rightHand',     [/^righthand$/, /^handr$/, /^rhand$/, /^rightwrist$/]],
+        ['leftUpLeg',     [/^leftupleg$/, /^leftthigh$/, /^thighl$/, /^uplegl$/, /^lthigh$/]],
+        ['leftLeg',       [/^leftleg$/, /^leftcalf$/, /^leftshin$/, /^calfl$/, /^shinl$/, /^legl$/, /^lcalf$/]],
+        ['leftFoot',      [/^leftfoot$/, /^footl$/, /^lfoot$/, /^leftankle$/]],
+        ['rightUpLeg',    [/^rightupleg$/, /^rightthigh$/, /^thighr$/, /^uplegr$/, /^rthigh$/]],
+        ['rightLeg',      [/^rightleg$/, /^rightcalf$/, /^rightshin$/, /^calfr$/, /^shinr$/, /^legr$/, /^rcalf$/]],
+        ['rightFoot',     [/^rightfoot$/, /^footr$/, /^rfoot$/, /^rightankle$/]]
+      ];
+
+      for (const [key, regexes] of matchers) {
+        for (const rx of regexes) {
+          const found = allBones.find(b => rx.test(normalizeBoneName(b.name)));
+          if (found) {
+            bones[key] = found;
+            break;
+          }
+        }
+      }
+
+      if (JENNY_GLB_CONFIG.debugBones) {
+        console.log('[JENNY GLB] Discovered bones:', Object.fromEntries(
+          Object.entries(bones).map(([k, v]) => [k, v ? v.name : null])
+        ));
+      }
+      return bones;
+    }
+
+    function createAttachedGloveMesh() {
+      const g = new THREE.Group();
+      const gloveMat = new THREE.MeshPhysicalMaterial({ color: 0xe11d48, roughness: 0.22, metalness: 0.14, clearcoat: 0.85 });
+      const tapeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42 });
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.092, 0.13, 14), tapeMat);
+      cuff.position.y = 0.04;
+      const fist = new THREE.Mesh(new THREE.SphereGeometry(0.165, 16, 14), gloveMat);
+      fist.scale.set(1.0, 1.15, 0.92);
+      fist.position.y = 0.18;
+      fist.castShadow = true;
+      const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), gloveMat);
+      thumb.position.set(0.11, 0.16, 0.07);
+      g.add(cuff, fist, thumb);
+      return g;
+    }
+
+    /**
+     * Computes exact bounding box of a rigged SkinnedMesh / Mesh hierarchy
+     * in `refSpaceObject` local space by evaluating the exact Three.js WebGL
+     * skinning equation (bindMatrix -> boneMatrices -> bindMatrixInverse -> matrixWorld).
+     */
+    function computeExactSkinnedBoundsInSpace(targetRoot, refSpaceObject) {
+      refSpaceObject.updateMatrixWorld(true);
+      targetRoot.updateMatrixWorld(true);
+
+      const invRefMatrix = new THREE.Matrix4().copy(refSpaceObject.matrixWorld).invert();
+      const box = new THREE.Box3();
+      const v = new THREE.Vector3();
+      const vBind = new THREE.Vector3();
+      const vSkinned = new THREE.Vector3();
+      const vTemp = new THREE.Vector3();
+      const bonePos = new THREE.Vector3();
+      const collectedBones = [];
+
+      targetRoot.traverse((node) => {
+        if (node.isBone) collectedBones.push(node);
+        if (!node.isMesh || !node.geometry || !node.geometry.attributes || !node.geometry.attributes.position) return;
+
+        node.frustumCulled = false;
+        const posAttr = node.geometry.attributes.position;
+        const count = posAttr.count;
+        const stride = Math.max(1, Math.floor(count / 6000));
+
+        if (node.isSkinnedMesh && node.skeleton) {
+          node.skeleton.update();
+          if (node.bindMode === 'attached') {
+            node.bindMatrixInverse.copy(node.matrixWorld).invert();
+          }
+
+          const skeleton = node.skeleton;
+          const bones = skeleton.bones;
+          const boneInverses = skeleton.boneInverses;
+          const boneMats = new Array(bones.length);
+          for (let b = 0; b < bones.length; b++) {
+            boneMats[b] = new THREE.Matrix4().multiplyMatrices(bones[b].matrixWorld, boneInverses[b]);
+          }
+
+          const skinIdxAttr = node.geometry.attributes.skinIndex;
+          const skinWgtAttr = node.geometry.attributes.skinWeight;
+
+          if (skinIdxAttr && skinWgtAttr) {
+            for (let i = 0; i < count; i += stride) {
+              v.fromBufferAttribute(posAttr, i);
+              vBind.copy(v).applyMatrix4(node.bindMatrix);
+
+              const ix = skinIdxAttr.getX(i), iy = skinIdxAttr.getY(i), iz = skinIdxAttr.getZ(i), iw = skinIdxAttr.getW(i);
+              const wx = skinWgtAttr.getX(i), wy = skinWgtAttr.getY(i), wz = skinWgtAttr.getZ(i), ww = skinWgtAttr.getW(i);
+              const totalW = wx + wy + wz + ww;
+
+              if (totalW > 1e-6) {
+                vSkinned.set(0, 0, 0);
+                if (wx > 0 && boneMats[ix]) vSkinned.addScaledVector(vTemp.copy(vBind).applyMatrix4(boneMats[ix]), wx);
+                if (wy > 0 && boneMats[iy]) vSkinned.addScaledVector(vTemp.copy(vBind).applyMatrix4(boneMats[iy]), wy);
+                if (wz > 0 && boneMats[iz]) vSkinned.addScaledVector(vTemp.copy(vBind).applyMatrix4(boneMats[iz]), wz);
+                if (ww > 0 && boneMats[iw]) vSkinned.addScaledVector(vTemp.copy(vBind).applyMatrix4(boneMats[iw]), ww);
+              } else {
+                vSkinned.copy(vBind);
+              }
+
+              vSkinned.applyMatrix4(node.bindMatrixInverse)
+                      .applyMatrix4(node.matrixWorld)
+                      .applyMatrix4(invRefMatrix);
+
+              if (Number.isFinite(vSkinned.x) && Number.isFinite(vSkinned.y) && Number.isFinite(vSkinned.z)) {
+                box.expandByPoint(vSkinned);
+              }
+            }
+            return;
+          }
+        }
+
+        // Standard non-skinned Mesh
+        for (let i = 0; i < count; i += stride) {
+          v.fromBufferAttribute(posAttr, i)
+           .applyMatrix4(node.matrixWorld)
+           .applyMatrix4(invRefMatrix);
+          if (Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)) {
+            box.expandByPoint(v);
+          }
+        }
+      });
+
+      // Safety fallback if vertex box is empty
+      if (box.isEmpty() && collectedBones.length > 0) {
+        for (let i = 0; i < collectedBones.length; i++) {
+          collectedBones[i].getWorldPosition(bonePos).applyMatrix4(invRefMatrix);
+          if (Number.isFinite(bonePos.x) && Number.isFinite(bonePos.y) && Number.isFinite(bonePos.z)) {
+            box.expandByPoint(bonePos);
+          }
+        }
+      }
+
+      return box;
+    }
+
+    /**
+     * Two-pass normalization and exact ring-floor seating for rigged GLB avatars.
+     */
+    function normalizeAndSeatGLB(gltfScene, glbMount) {
+      const glbWrapper = new THREE.Group();
+      glbWrapper.rotation.y = JENNY_GLB_CONFIG.rotationY + glbFlipAdded;
+      glbWrapper.add(gltfScene);
+      glbMount.add(glbWrapper);
+
+      // Pass 1: Measure exact skinned bounds & scale to targetHeight
+      const box1 = computeExactSkinnedBoundsInSpace(glbWrapper, glbMount);
+      const rawH = Math.max(0.0001, box1.max.y - box1.min.y);
+      const rawW = Math.max(box1.max.x - box1.min.x, box1.max.z - box1.min.z);
+
+      let scale1 = JENNY_GLB_CONFIG.targetHeight / rawH;
+      // Only safety-cap horizontal footprint if wider than 2.8 units so T-pose wingspan stays natural
+      if (rawW * scale1 > 2.8) {
+        scale1 = 2.8 / Math.max(0.0001, rawW);
+      }
+      glbWrapper.scale.setScalar(scale1);
+
+      // Pass 2: Verification & Correction (handles detached bindMode or nested armature scales)
+      let box2 = computeExactSkinnedBoundsInSpace(glbWrapper, glbMount);
+      let h2 = Math.max(0.0001, box2.max.y - box2.min.y);
+      if (Math.abs(h2 - JENNY_GLB_CONFIG.targetHeight) / JENNY_GLB_CONFIG.targetHeight > 0.02) {
+        const corr = JENNY_GLB_CONFIG.targetHeight / h2;
+        glbWrapper.scale.multiplyScalar(corr);
+        box2 = computeExactSkinnedBoundsInSpace(glbWrapper, glbMount);
+        h2 = Math.max(0.0001, box2.max.y - box2.min.y);
+      }
+
+      // Exact Ground & Center Alignment in glbMount space
+      const center = box2.getCenter(new THREE.Vector3());
+      glbWrapper.position.x -= center.x;
+      glbWrapper.position.z -= center.z;
+      glbWrapper.position.y -= box2.min.y;
+      glbMount.updateMatrixWorld(true);
+
+      glbBaseScale = glbWrapper.scale.x;
+      glbWrapperRef = glbWrapper;
+
+      console.log(
+        `[JENNY GLB] Raw height: ${rawH.toFixed(4)} | Applied scale: ${glbBaseScale.toFixed(5)} | Final verified height: ${h2.toFixed(3)}`
+      );
+      return glbWrapper;
+    }
+
+    function reapplyGlbMicroAdjust() {
+      if (!glbWrapperRef || !jennieRig || !jennieRig.glbMount) return;
+      const glbMount = jennieRig.glbMount;
+      glbWrapperRef.scale.setScalar(glbBaseScale * glbUserScaleMult);
+      glbWrapperRef.rotation.y = JENNY_GLB_CONFIG.rotationY + glbFlipAdded;
+      glbWrapperRef.position.set(0, 0, 0);
+
+      const box = computeExactSkinnedBoundsInSpace(glbWrapperRef, glbMount);
+      if (!box.isEmpty()) {
+        const center = box.getCenter(new THREE.Vector3());
+        glbWrapperRef.position.x -= center.x;
+        glbWrapperRef.position.z -= center.z;
+        glbWrapperRef.position.y -= box.min.y;
+      }
+      glbMount.updateMatrixWorld(true);
+
+      if (jennieRig.glbSolver && typeof jennieRig.glbSolver.refreshGloveScales === 'function') {
+        jennieRig.glbSolver.refreshGloveScales();
+      }
+      setText('glb-scale-readout', `${glbUserScaleMult.toFixed(2)}x`);
+    }
+
+    function adjustGlbScale(delta) {
+      glbUserScaleMult = THREE.MathUtils.clamp(Math.round((glbUserScaleMult + delta) * 100) / 100, 0.5, 1.8);
+      reapplyGlbMicroAdjust();
+    }
+
+    function flipGlbFacing() {
+      glbFlipAdded = (glbFlipAdded === 0) ? Math.PI : 0;
+      reapplyGlbMicroAdjust();
+    }
+
+    function createCharacterSpacePoseSolver(charRoot, glbMount, bones) {
+      charRoot.updateMatrixWorld(true);
+      const rest = {};
+      const childPairs = [
+        ['leftArm', 'leftForeArm'],
+        ['leftForeArm', 'leftHand'],
+        ['rightArm', 'rightForeArm'],
+        ['rightForeArm', 'rightHand'],
+        ['leftUpLeg', 'leftLeg'],
+        ['leftLeg', 'leftFoot'],
+        ['rightUpLeg', 'rightLeg'],
+        ['rightLeg', 'rightFoot']
+      ];
+
+      const pA = new THREE.Vector3(), pB = new THREE.Vector3();
+      const qBoneWorld = new THREE.Quaternion(), qInv = new THREE.Quaternion();
+      const tmpScale = new THREE.Vector3();
+
+      Object.entries(bones).forEach(([key, bone]) => {
+        if (!bone) return;
+        rest[key] = {
+          quat: bone.quaternion.clone(),
+          pos: bone.position.clone(),
+          restDirLocal: null
+        };
+      });
+
+      childPairs.forEach(([parentKey, childKey]) => {
+        const bParent = bones[parentKey], bChild = bones[childKey];
+        if (!bParent || !bChild) return;
+        bParent.getWorldPosition(pA);
+        bChild.getWorldPosition(pB);
+        const dirWorld = pB.sub(pA);
+        if (dirWorld.lengthSq() > 1e-6) {
+          dirWorld.normalize();
+          bParent.getWorldQuaternion(qBoneWorld);
+          qInv.copy(qBoneWorld).invert();
+          rest[parentKey].restDirLocal = dirWorld.applyQuaternion(qInv).normalize();
+        }
+      });
+
+      let leftGlove = bones.leftHand || null;
+      let rightGlove = bones.rightHand || null;
+      let attachedLeftGlove = null;
+      let attachedRightGlove = null;
+
+      function applyWorldCompensatedGloveScale(gloveMesh, handBone, isLeft) {
+        if (!gloveMesh || !handBone) return;
+        handBone.updateMatrixWorld(true);
+        handBone.getWorldScale(tmpScale);
+        const avgBoneScale = (Math.abs(tmpScale.x) + Math.abs(tmpScale.y) + Math.abs(tmpScale.z)) / 3;
+        const s = (1 / Math.max(avgBoneScale, 0.0001)) * JENNY_GLB_CONFIG.gloveScale;
+        gloveMesh.scale.set(isLeft ? s : -s, s, s);
+      }
+
+      if (JENNY_GLB_CONFIG.attachGloves) {
+        const attachSide = (foreKey, handKey, isLeft) => {
+          const bHand = bones[handKey];
+          if (!bHand) return null;
+          const glove = createAttachedGloveMesh();
+          applyWorldCompensatedGloveScale(glove, bHand, isLeft);
+          if (bones[foreKey]) {
+            bones[foreKey].getWorldPosition(pA);
+            bHand.getWorldPosition(pB);
+            const dirW = pB.sub(pA);
+            if (dirW.lengthSq() > 1e-6) {
+              dirW.normalize();
+              bHand.getWorldQuaternion(qBoneWorld);
+              const dirLocal = dirW.applyQuaternion(qBoneWorld.clone().invert()).normalize();
+              glove.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirLocal);
+            }
+          }
+          bHand.add(glove);
+          return glove;
+        };
+        attachedLeftGlove = attachSide('leftForeArm', 'leftHand', true);
+        attachedRightGlove = attachSide('rightForeArm', 'rightHand', false);
+        if (attachedLeftGlove) leftGlove = attachedLeftGlove;
+        if (attachedRightGlove) rightGlove = attachedRightGlove;
+      }
+
+      function refreshGloveScales() {
+        applyWorldCompensatedGloveScale(attachedLeftGlove, bones.leftHand, true);
+        applyWorldCompensatedGloveScale(attachedRightGlove, bones.rightHand, false);
+      }
+
+      const _qCharWorld = new THREE.Quaternion();
+      const _qCharWorldInv = new THREE.Quaternion();
+      const _qParentWorld = new THREE.Quaternion();
+      const _qParentInChar = new THREE.Quaternion();
+      const _qParentInCharInv = new THREE.Quaternion();
+      const _qDesiredChar = new THREE.Quaternion();
+      const _qLocalDelta = new THREE.Quaternion();
+      const _qTarget = new THREE.Quaternion();
+      const _qCurWorld = new THREE.Quaternion();
+      const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
+      const _curDirChar = new THREE.Vector3();
+      const _targetDirNorm = new THREE.Vector3();
+      const _qTwist = new THREE.Quaternion();
+
+      function applyCharRotation(key, rx, ry, rz, slerpFactor) {
+        const bone = bones[key];
+        const rInfo = rest[key];
+        if (!bone || !rInfo || !bone.parent) return;
+
+        charRoot.getWorldQuaternion(_qCharWorld);
+        _qCharWorldInv.copy(_qCharWorld).invert();
+        bone.parent.getWorldQuaternion(_qParentWorld);
+        _qParentInChar.copy(_qCharWorldInv).multiply(_qParentWorld);
+        _qParentInCharInv.copy(_qParentInChar).invert();
+
+        _euler.set(rx, ry, rz, 'YXZ');
+        _qDesiredChar.setFromEuler(_euler);
+
+        _qLocalDelta.copy(_qParentInCharInv).multiply(_qDesiredChar).multiply(_qParentInChar);
+        _qTarget.copy(_qLocalDelta).multiply(rInfo.quat);
+        bone.quaternion.slerp(_qTarget, slerpFactor);
+        bone.updateMatrixWorld(true);
+      }
+
+      function aimBoneInCharSpace(key, tx, ty, tz, slerpFactor, twistRad = 0) {
+        const bone = bones[key];
+        const rInfo = rest[key];
+        if (!bone || !rInfo || !rInfo.restDirLocal || !bone.parent) return;
+
+        const savedQ = bone.quaternion.clone();
+        bone.quaternion.copy(rInfo.quat);
+        bone.updateMatrixWorld(true);
+
+        charRoot.getWorldQuaternion(_qCharWorld);
+        _qCharWorldInv.copy(_qCharWorld).invert();
+        bone.getWorldQuaternion(_qCurWorld);
+        _curDirChar.copy(rInfo.restDirLocal)
+          .applyQuaternion(_qCurWorld)
+          .applyQuaternion(_qCharWorldInv)
+          .normalize();
+
+        _targetDirNorm.set(tx, ty, tz).normalize();
+        _qDesiredChar.setFromUnitVectors(_curDirChar, _targetDirNorm);
+        if (Math.abs(twistRad) > 0.001) {
+          _qTwist.setFromAxisAngle(_targetDirNorm, twistRad);
+          _qDesiredChar.premultiply(_qTwist);
+        }
+
+        bone.parent.getWorldQuaternion(_qParentWorld);
+        _qParentInChar.copy(_qCharWorldInv).multiply(_qParentWorld);
+        _qParentInCharInv.copy(_qParentInChar).invert();
+
+        _qLocalDelta.copy(_qParentInCharInv).multiply(_qDesiredChar).multiply(_qParentInChar);
+        _qTarget.copy(_qLocalDelta).multiply(rInfo.quat);
+
+        bone.quaternion.copy(savedQ).slerp(_qTarget, slerpFactor);
+        bone.updateMatrixWorld(true);
+      }
+
+      function updatePose(state, dt, elapsed) {
+        const kFast = Math.min(1, dt * 18);
+        const kSmooth = Math.min(1, dt * 11);
+
+        let hipDrop = -0.05;
+        let spineRx = 0.08, spineRy = -0.26, spineRz = 0;
+        let chestRx = 0.06, chestRy = -0.10, chestRz = 0;
+        let headRx = -0.04, headRy = 0.28, headRz = 0;
+
+        let lArm = [0.24, -0.58, 0.72], lFore = [-0.22, 0.62, 0.75];
+        let rArm = [-0.28, -0.62, 0.62], rFore = [0.24, 0.68, 0.68];
+        let lUpLeg = [0.14, -0.92, 0.34], lLeg = [0.05, -0.98, -0.16];
+        let rUpLeg = [-0.14, -0.94, -0.28], rLeg = [-0.05, -0.96, -0.26];
+
+        if (state.mode === 'KO') {
+          const fall = Math.min(1, state.u);
+          glbMount.position.y = Math.sin(fall * Math.PI) * 0.22;
+          glbMount.rotation.x = -fall * (Math.PI * 0.48);
+          lArm = [0.65, -0.4, 0.4]; lFore = [0.5, -0.2, 0.6];
+          rArm = [-0.65, -0.4, 0.4]; rFore = [-0.5, -0.2, 0.6];
+        } else {
+          glbMount.rotation.x = 0;
+          const bob = Math.abs(Math.sin(elapsed * 5.2)) * 0.055;
+          hipDrop = -0.04 - bob * 0.4;
+          let victoryHop = 0;
+
+          if (state.moveSpeed > 0.15) {
+            const stride = Math.sin(state.walkPhase);
+            lUpLeg = [0.14, -0.88, 0.28 + stride * 0.38];
+            lLeg = [0.06, -0.94, -0.22 - Math.max(0, stride) * 0.28];
+            rUpLeg = [-0.14, -0.88, -0.18 - stride * 0.38];
+            rLeg = [-0.06, -0.94, -0.24 - Math.max(0, -stride) * 0.28];
+          }
+
+          if (state.mode === 'VICTORY') {
+            spineRx = -0.10; spineRy = 0;
+            lArm = [0.38, 0.85, 0.35]; lFore = [0.12, 0.96, 0.22];
+            rArm = [-0.38, 0.85, 0.35]; rFore = [-0.12, 0.96, 0.22];
+            victoryHop = Math.abs(Math.sin(elapsed * 6.5)) * 0.18;
+          } else if (state.mode === 'GUARD') {
+            spineRx = 0.16; spineRy = -0.12;
+            lArm = [0.16, -0.35, 0.92]; lFore = [-0.12, 0.82, 0.54];
+            rArm = [-0.16, -0.35, 0.92]; rFore = [0.12, 0.82, 0.54];
+          } else if (state.mode === 'DEFEND') {
+            const w = Math.sin(state.u * Math.PI);
+            if (state.defType === 'block') {
+              spineRx = 0.18 * w;
+              lArm = [0.12, -0.28, 0.95]; lFore = [-0.10, 0.86, 0.48];
+              rArm = [-0.12, -0.28, 0.95]; rFore = [0.10, 0.86, 0.48];
+            } else if (state.defType === 'slip') {
+              spineRz = 0.46 * w; chestRz = 0.22 * w; headRz = -0.18 * w;
+            } else if (state.defType === 'weave') {
+              hipDrop = -0.32 * w; spineRx = 0.42 * w; spineRz = Math.sin(state.u * Math.PI * 2) * 0.32;
+              lUpLeg = [0.22, -0.65, 0.72]; rUpLeg = [-0.22, -0.65, 0.55];
+            } else if (state.defType === 'sway') {
+              spineRx = -0.44 * w; chestRx = -0.22 * w; headRx = 0.20 * w;
+            }
+          } else if (state.mode === 'HURT') {
+            const w = Math.sin(state.u * Math.PI);
+            spineRx = state.defType === 'body' ? 0.48 * w : -0.36 * w;
+            headRx = -0.30 * w;
+            lArm = [0.55, -0.45, 0.45]; rArm = [-0.55, -0.45, 0.45];
+          } else if (state.mode === 'WINDUP') {
+            const u = state.u, id = state.moveId;
+            if (id === 'jab') { spineRy = -0.38 * u; lArm = [0.30, -0.52, 0.42]; lFore = [-0.18, 0.58, 0.72]; }
+            else if (id === 'straight') { spineRy = -0.55 * u; rArm = [-0.42, -0.48, 0.25]; rFore = [0.22, 0.55, 0.70]; }
+            else if (id === 'hook') { spineRy = -0.65 * u; rArm = [-0.82, -0.25, 0.20]; rFore = [-0.25, 0.15, 0.92]; }
+            else if (id === 'body') { hipDrop = -0.22 * u; spineRx = 0.26 * u; spineRy = -0.45 * u; rArm = [-0.45, -0.78, 0.28]; rFore = [0.15, -0.18, 0.95]; }
+            else if (id === 'uppercut') { hipDrop = -0.26 * u; spineRx = 0.22 * u; spineRy = -0.48 * u; rArm = [-0.36, -0.92, 0.15]; rFore = [0.10, -0.35, 0.92]; }
+          } else if (state.mode === 'STRIKE') {
+            const id = state.moveId;
+            if (id === 'jab') {
+              spineRy = 0.18; chestRy = 0.18;
+              lArm = [0.06, 0.06, 0.99]; lFore = [0.02, 0.04, 1.0];
+            } else if (id === 'straight') {
+              spineRy = 0.42; chestRy = 0.26;
+              rArm = [-0.04, 0.06, 0.99]; rFore = [-0.02, 0.04, 1.0];
+            } else if (id === 'hook') {
+              spineRy = 0.56; chestRy = 0.30;
+              rArm = [-0.28, 0.04, 0.95]; rFore = [0.78, 0.08, 0.62];
+            } else if (id === 'body') {
+              hipDrop = -0.20; spineRx = 0.22; spineRy = 0.44;
+              rArm = [-0.15, -0.36, 0.92]; rFore = [0.35, -0.12, 0.93];
+            } else if (id === 'uppercut') {
+              hipDrop = 0.08; spineRx = -0.16; spineRy = 0.36;
+              rArm = [-0.12, 0.42, 0.90]; rFore = [0.14, 0.88, 0.45];
+            }
+          } else if (state.mode === 'ULT_DEMPSEY') {
+            const w = Math.sin(elapsed * 16);
+            spineRz = w * 0.36; spineRy = -w * 0.42; hipDrop = -0.15;
+            lArm = [0.15, -0.10, 0.98]; lFore = [w > 0 ? 0.02 : -0.35, 0.15, 0.95];
+            rArm = [-0.15, -0.10, 0.98]; rFore = [w < 0 ? -0.02 : 0.35, 0.15, 0.95];
+          } else if (state.mode === 'ULT_DRAGON') {
+            if (state.u < 0.45) {
+              hipDrop = -0.28; spineRx = 0.28; rArm = [-0.35, -0.92, 0.18]; rFore = [0.1, -0.35, 0.92];
+            } else {
+              spineRx = -0.24; spineRy = 0.45;
+              rArm = [-0.08, 0.82, 0.56]; rFore = [0.05, 0.96, 0.26];
+            }
+          } else if (state.mode === 'ULT_STARLIGHT') {
+            const fl = Math.sin(elapsed * 26);
+            spineRy = fl * 0.38;
+            lArm = [0.06, 0.05, 0.99]; lFore = fl > 0 ? [0.02, 0.04, 1.0] : [-0.22, 0.6, 0.76];
+            rArm = [-0.06, 0.05, 0.99]; rFore = fl <= 0 ? [-0.02, 0.04, 1.0] : [0.22, 0.6, 0.76];
+          } else if (state.mode === 'ULT_CROWN') {
+            if (state.u < 0.48) {
+              spineRy = -0.62; rArm = [-0.48, -0.25, 0.18]; rFore = [0.20, 0.45, 0.80];
+            } else {
+              spineRx = 0.22; spineRy = 0.55;
+              rArm = [-0.02, 0.08, 0.99]; rFore = [0.0, 0.06, 1.0];
+            }
+          }
+
+          // Apply vertical hip drop directly in ring space on glbMount.position (never on bone local .position)
+          glbMount.position.y = Math.max(-0.34, bob + hipDrop + victoryHop);
+        }
+
+        const k = (state.mode === 'STRIKE' || state.mode.startsWith('ULT_')) ? kFast : kSmooth;
+        applyCharRotation('spine', spineRx, spineRy, spineRz, k);
+        applyCharRotation('chest', chestRx, chestRy, chestRz, k);
+        applyCharRotation('head',  headRx,  headRy,  headRz,  k);
+
+        aimBoneInCharSpace('leftArm',     lArm[0],   lArm[1],   lArm[2],   k);
+        aimBoneInCharSpace('leftForeArm', lFore[0],  lFore[1],  lFore[2],  k);
+        aimBoneInCharSpace('rightArm',    rArm[0],   rArm[1],   rArm[2],   k);
+        aimBoneInCharSpace('rightForeArm',rFore[0],  rFore[1],  rFore[2],  k);
+        aimBoneInCharSpace('leftUpLeg',   lUpLeg[0], lUpLeg[1], lUpLeg[2], kSmooth);
+        aimBoneInCharSpace('leftLeg',     lLeg[0],   lLeg[1],   lLeg[2],   kSmooth);
+        aimBoneInCharSpace('rightUpLeg',  rUpLeg[0], rUpLeg[1], rUpLeg[2], kSmooth);
+        aimBoneInCharSpace('rightLeg',    rLeg[0],   rLeg[1],   rLeg[2],   kSmooth);
+      }
+
+      return { updatePose, leftGlove, rightGlove, refreshGloveScales };
+    }
+
+    function loadJennyGLB() {
+      try {
+        if (typeof THREE.GLTFLoader !== 'function') return;
+        const proto = (window.location && window.location.protocol) || '';
+        // Only fetch ./jenny.glb over http/https (avoids sandbox/file:// CORS freezes)
+        if (proto !== 'http:' && proto !== 'https:') return;
+
+        const loader = new THREE.GLTFLoader();
+        if (typeof THREE.DRACOLoader === 'function') {
+          try {
+            const draco = new THREE.DRACOLoader();
+            draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.4.3/');
+            loader.setDRACOLoader(draco);
+          } catch (e) {}
+        }
+
+        loader.load(
+          JENNY_GLB_CONFIG.file,
+          (gltf) => {
+            try {
+              if (!gltf || !gltf.scene || !jennieRig) return;
+              const model = gltf.scene;
+
+              model.traverse(node => {
+                if (node.isMesh) {
+                  node.castShadow = true;
+                  node.receiveShadow = true;
+                  node.frustumCulled = false;
+                  const mats = Array.isArray(node.material) ? node.material : [node.material];
+                  mats.forEach(m => {
+                    if (!m) return;
+                    if (m.map) m.map.encoding = THREE.sRGBEncoding;
+                    if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) {
+                      m.envMapIntensity = 0.65;
+                    }
+                  });
+                }
+              });
+
+              // Exact two-pass SkinnedMesh normalization & ring-floor seating
+              normalizeAndSeatGLB(model, jennieRig.glbMount);
+
+              const bones = autoMapHumanoidBones(model);
+              const solver = createCharacterSpacePoseSolver(jennieRig.root, jennieRig.glbMount, bones);
+
+              jennieRig.bodyPivot.visible = false;
+              jennieRig.glbActive = true;
+              jennieRig.glbSolver = solver;
+              if (solver.leftGlove) jennieRig.leftGloveObj = solver.leftGlove;
+              if (solver.rightGlove) jennieRig.rightGloveObj = solver.rightGlove;
+
+              const badge = $('avatar-status-badge');
+              if (badge) {
+                badge.textContent = '✅ GLB 리깅 적용됨';
+                badge.classList.add('glb-loaded');
+              }
+              const microRow = $('glb-micro-row');
+              if (microRow) microRow.classList.add('visible');
+            } catch (err) {
+              console.warn('[JENNY GLB] 적용 중 오류가 발생해 기본 아바타를 유지합니다:', err);
+            }
+          },
+          undefined,
+          () => {
+            // Silently keep procedural fallback avatar when ./jenny.glb is absent
+          }
+        );
+      } catch (err) {
+        console.warn('[JENNY GLB] 로더 초기화 건너뜀 (기본 아바타 사용):', err);
+      }
+    }
+
+    function buildOpponentRig(typeKey) {
+      if (!oppMount) return;
+      while (oppMount.children.length > 0) {
+        const c = oppMount.children[0];
+        oppMount.remove(c);
+        c.traverse(n => {
+          if (n.isMesh) {
+            if (n.geometry) n.geometry.dispose();
+            if (n.material) {
+              if (Array.isArray(n.material)) n.material.forEach(m => m && m.dispose());
+              else n.material.dispose();
+            }
+          }
+        });
+      }
+
+      const cfg = CHALLENGERS[typeKey] || CHALLENGERS.bull;
       const root = new THREE.Group();
       const bodyPivot = new THREE.Group();
       root.add(bodyPivot);
 
-      const palettes = {
-        bull:    { skin: 0x475569, armor: 0x1e293b, accent: 0xe11d48, glove: 0x11131a, eye: 0xfb7185, scale: 1.08 },
-        viper:   { skin: 0x1e293b, armor: 0x0f172a, accent: 0x10b981, glove: 0x059669, eye: 0x34d399, scale: 0.98 },
-        crusher: { skin: 0x3b2314, armor: 0x4c1d95, accent: 0xfbbf24, glove: 0xd97706, eye: 0xfef08a, scale: 1.12 },
-        titan:   { skin: 0x64748b, armor: 0x0f172a, accent: 0x38bdf8, glove: 0x0284c7, eye: 0x38bdf8, scale: 1.14 },
-        crimson: { skin: 0x18101c, armor: 0x450a0a, accent: 0xf97316, glove: 0xb91c1c, eye: 0xfef08a, scale: 1.18 }
-      };
-      const pal = palettes[type] || palettes.bull;
+      const mainMat = new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.42, metalness: 0.25 });
+      const accMat  = new THREE.MeshStandardMaterial({ color: cfg.accent, roughness: 0.28, metalness: 0.65 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.65 });
+      const gloveMat = new THREE.MeshPhysicalMaterial({ color: 0x0284c7, roughness: 0.25, clearcoat: 0.75 });
 
-      const bodyMat = new THREE.MeshStandardMaterial({ color: pal.skin, roughness: 0.42, metalness: type === 'titan' ? 0.85 : 0.25 });
-      const armorMat = new THREE.MeshPhysicalMaterial({ color: pal.armor, roughness: 0.28, metalness: 0.45, clearcoat: 0.7 });
-      const accentMat = new THREE.MeshStandardMaterial({ color: pal.accent, emissive: pal.accent, emissiveIntensity: 0.35, metalness: 0.65, roughness: 0.22 });
-      const gloveMat = new THREE.MeshPhysicalMaterial({ color: pal.glove, roughness: 0.18, metalness: 0.25, clearcoat: 1.0 });
-      const eyeMat = new THREE.MeshBasicMaterial({ color: pal.eye });
-
-      // Athletic Broad-Shouldered Boxer Build
-      const torso = new THREE.Mesh(new THREE.LatheGeometry([
-        new THREE.Vector2(0.24, 0.92), new THREE.Vector2(0.36, 1.32), new THREE.Vector2(0.42, 1.56), new THREE.Vector2(0.18, 1.64)
-      ], 18), bodyMat);
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.36, 0.88, 16), mainMat);
+      torso.position.set(0, 1.32, 0);
       torso.castShadow = true;
+      bodyPivot.add(torso);
 
-      const shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 0.44, 18), armorMat);
-      shorts.position.y = 0.72; shorts.castShadow = true;
-      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.10, 18), accentMat);
-      belt.position.y = 0.94;
-      bodyPivot.add(torso, shorts, belt);
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.14, 16), accMat);
+      belt.position.set(0, 0.90, 0);
+      bodyPivot.add(belt);
 
-      // Shoulder armor / pads
-      [-0.44, 0.44].forEach(sx => {
-        const sh = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 12), armorMat);
-        sh.position.set(sx, 1.50, 0);
-        bodyPivot.add(sh);
-      });
-
-      // Head + Distinctive Visor / Eyes / Crown
-      const head = new THREE.Mesh(
-        type === 'titan' ? new THREE.BoxGeometry(0.56, 0.56, 0.54) : new THREE.SphereGeometry(0.34, 20, 16),
-        bodyMat
-      );
-      head.position.y = 1.98; head.castShadow = true;
-      bodyPivot.add(head);
-
-      if (type === 'titan') {
-        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.14, 0.08), eyeMat);
-        visor.position.set(0, 2.00, 0.27);
-        bodyPivot.add(visor);
-      } else {
-        [-0.12, 0.12].forEach(ex => {
-          const eye = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.055, 0.06), eyeMat);
-          eye.position.set(ex, 2.02, 0.31);
-          bodyPivot.add(eye);
-        });
-      }
-
-      if (type === 'crusher' || type === 'crimson') {
-        const crown = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.05, 8, 18), accentMat);
-        crown.rotation.x = Math.PI / 2; crown.position.y = 2.26;
-        bodyPivot.add(crown);
-      } else if (type === 'viper') {
-        const band = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.04, 8, 20), accentMat);
-        band.rotation.x = Math.PI / 2; band.position.y = 2.12;
-        bodyPivot.add(band);
-      }
-
-      // Legs & Boots
-      [-0.18, 0.18].forEach(lx => {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.54, 12), bodyMat); leg.position.set(lx, 0.38, 0);
-        const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.24, 12), armorMat); boot.position.set(lx, 0.12, 0.04);
+      [-0.20, 0.20].forEach(lx => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.68, 12), darkMat);
+        leg.position.set(lx, 0.46, 0);
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.36), accMat);
+        boot.position.set(lx, 0.08, 0.05);
         bodyPivot.add(leg, boot);
       });
 
-      // Heavy Boxing Arms
-      const leftArm = new THREE.Group(); leftArm.position.set(0.48, 1.46, 0.10); bodyPivot.add(leftArm);
-      const lFore = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.52, 10), bodyMat); lFore.rotation.x = Math.PI / 2; lFore.position.z = 0.26;
-      const lGlv = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 14), gloveMat); lGlv.scale.set(1, 0.94, 1.18); lGlv.position.z = 0.52; lGlv.castShadow = true;
-      leftArm.add(lFore, lGlv);
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 2.02, 0);
+      bodyPivot.add(headGroup);
 
-      const rightArm = new THREE.Group(); rightArm.position.set(-0.48, 1.46, 0.10); bodyPivot.add(rightArm);
-      const rFore = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.52, 10), bodyMat); rFore.rotation.x = Math.PI / 2; rFore.position.z = 0.26;
-      const rGlv = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 14), gloveMat); rGlv.scale.set(1, 0.94, 1.18); rGlv.position.z = 0.52; rGlv.castShadow = true;
-      rightArm.add(rFore, rGlv);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 24, 20), mainMat);
+      head.castShadow = true;
+      headGroup.add(head);
 
-      // Guard Shield Ring
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.12, 0.14), accMat);
+      visor.position.set(0, 0.04, 0.28);
+      headGroup.add(visor);
+
+      if (typeKey === 'bull') {
+        [-0.28, 0.28].forEach(sx => {
+          const horn = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.36, 10), accMat);
+          horn.position.set(sx, 0.24, 0.05);
+          horn.rotation.z = sx < 0 ? 0.55 : -0.55;
+          headGroup.add(horn);
+        });
+      } else if (typeKey === 'crusher') {
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.22, 0.18, 6), accMat);
+        crown.position.set(0, 0.36, 0);
+        headGroup.add(crown);
+      } else if (typeKey === 'titan') {
+        [-0.56, 0.56].forEach(sx => {
+          const pauldron = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.34), accMat);
+          pauldron.position.set(sx, 1.72, 0);
+          bodyPivot.add(pauldron);
+        });
+      } else if (typeKey === 'crimson') {
+        const crest = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 0.46), accMat);
+        crest.position.set(0, 0.34, -0.02);
+        headGroup.add(crest);
+      }
+
+      const makeArm = (s) => {
+        const ag = new THREE.Group();
+        ag.position.set(s * 0.52, 1.62, 0.06);
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.10, 0.44, 10), mainMat);
+        arm.position.set(0, -0.14, 0.16);
+        arm.rotation.x = 1.05;
+        const glove = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 14), gloveMat);
+        glove.scale.set(0.95, 0.92, 1.24);
+        glove.position.set(0, -0.20, 0.46);
+        glove.castShadow = true;
+        ag.add(arm, glove);
+        bodyPivot.add(ag);
+        return ag;
+      };
+
+      const leftArm = makeArm(-1);
+      const rightArm = makeArm(1);
+
       const shieldMesh = new THREE.Mesh(
-        new THREE.RingGeometry(0.48, 0.68, 6),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0, side: THREE.DoubleSide })
+        new THREE.RingGeometry(0.54, 0.74, 6),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0, side: THREE.DoubleSide })
       );
-      shieldMesh.position.set(0, 1.46, 0.82);
+      shieldMesh.position.set(0, 1.48, 0.84);
       bodyPivot.add(shieldMesh);
 
-      // Crimson Ultimate Telegraph Glint
-      const glintMesh = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.42, 0),
-        new THREE.MeshBasicMaterial({ color: 0xff2a55, transparent: true, opacity: 0 })
-      );
-      glintMesh.position.set(0, 2.0, 0.65);
-      bodyPivot.add(glintMesh);
-
-      // Dizzy KO Stars
-      const dizzyStars = new THREE.Group(); dizzyStars.position.set(0, 2.68, 0); dizzyStars.visible = false;
-      const stMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.6 });
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), stMat);
-        st.position.set(Math.cos(a) * 0.66, Math.sin(a * 2) * 0.08, Math.sin(a) * 0.66);
-        dizzyStars.add(st);
-      }
-      root.add(dizzyStars);
-
-      bodyPivot.scale.setScalar(pal.scale);
-      return { root, bodyPivot, leftArm, rightArm, shieldMesh, glintMesh, dizzyStars };
-    }
-
-    function disposeGroup(g) {
-      if (!g) return;
-      g.traverse(ch => {
-        if (ch.isMesh) {
-          if (ch.geometry) ch.geometry.dispose();
-          if (ch.material) {
-            if (Array.isArray(ch.material)) ch.material.forEach(m => m.dispose());
-            else ch.material.dispose();
-          }
-        }
-      });
-    }
-
-    function mountOpponentForRound() {
-      const type = opponentMode === 'cycle'
-        ? CHALLENGER_CYCLE[(currentRound - 1) % CHALLENGER_CYCLE.length]
-        : opponentMode;
-      opp.type = type;
-
-      if (oppRig) { oppMount.remove(oppRig.root); disposeGroup(oppRig.root); }
-      oppRig = createOpponentFighter(type);
-      oppMount.add(oppRig.root);
-      $('opp-name-text').textContent = CHALLENGER_META[type].label;
-      $('opp-tier-chip').textContent = `${currentRound}R`;
+      oppMount.add(root);
+      oppRig = { root, bodyPivot, headGroup, leftArm, rightArm, shieldMesh };
     }
 
     /* =========================================================================
-     * 6. CONSOLE VFX: SWEAT/SPARK SPRAY, 3D PUNCH ARCS, SHOCKWAVES & CALLOUTS
+     * 6. 3D HIT SPARKS, PUNCH ARCS & FLOATING CALLOUTS
      * ========================================================================= */
-    function spawnShockwave(pos, col, maxScale = 2.6) {
-      const m = new THREE.Mesh(
-        new THREE.RingGeometry(0.22, 0.34, 24),
-        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false })
-      );
-      m.position.copy(pos); m.lookAt(camera.position);
-      scene.add(m);
-      shockwaves.push({ mesh: m, scale: 0.4, maxScale, alpha: 0.92 });
-    }
-
-    function spawnPunchArc(pos, yaw, col, isUpper = false) {
-      const geo = new THREE.TorusGeometry(0.75, 0.06, 6, 18, Math.PI * 0.72);
-      const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
-      const m = new THREE.Mesh(geo, mat);
-      m.position.copy(pos);
-      m.rotation.y = yaw;
-      m.rotation.x = isUpper ? 0.2 : Math.PI / 2;
-      scene.add(m);
-      punchArcs.push({ mesh: m, alpha: 0.85 });
-    }
-
-    function spawnSweatAndSparks(pos, dirVec, col, count = 18) {
+    function spawnImpactSparks(worldPos, colorHex, count = 18) {
       const geo = new THREE.OctahedronGeometry(0.065, 0);
       for (let i = 0; i < count; i++) {
-        const isSweat = i % 2 === 0;
-        const mat = new THREE.MeshBasicMaterial({ color: isSweat ? 0xe0f2fe : col, transparent: true, opacity: 0.95 });
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 1 });
         const m = new THREE.Mesh(geo, mat);
-        m.position.copy(pos);
+        m.position.copy(worldPos);
         scene.add(m);
-        const spd = 3.0 + Math.random() * 4.5;
-        particles.push({
+        const spd = 2.6 + Math.random() * 4.8;
+        const th = Math.random() * Math.PI * 2;
+        const ph = Math.random() * Math.PI * 0.75;
+        fxParticles.push({
           mesh: m,
-          vx: dirVec.x * spd + (Math.random() - 0.5) * 3.0,
-          vy: 1.8 + Math.random() * 4.2,
-          vz: dirVec.z * spd + (Math.random() - 0.5) * 3.0,
-          rx: (Math.random() - 0.5) * 14,
-          ry: (Math.random() - 0.5) * 14,
-          life: 0.65 + Math.random() * 0.45
+          vx: Math.sin(ph) * Math.cos(th) * spd,
+          vy: Math.cos(ph) * spd + 1.4,
+          vz: Math.sin(ph) * Math.sin(th) * spd,
+          life: 0.42 + Math.random() * 0.25,
+          maxLife: 0.67
         });
       }
     }
 
-    function spawnCallout(worldPos, text, color = '#ffffff', sizePx = 22) {
+    function spawnPunchArc(worldPos, yaw, colorHex, scale = 1.0) {
+      const mesh = new THREE.Mesh(
+        new THREE.TorusGeometry(0.58 * scale, 0.045, 6, 18, Math.PI * 0.85),
+        new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.85 })
+      );
+      mesh.position.copy(worldPos);
+      mesh.rotation.y = yaw + Math.PI / 2;
+      mesh.rotation.x = 0.35;
+      scene.add(mesh);
+      punchArcs.push({ mesh, life: 0.22, maxLife: 0.22 });
+    }
+
+    function spawnCallout(worldPos, text, color = '#fbbf24', sizePx = 22) {
+      const layer = $('callout-layer');
+      if (!layer || !camera) return;
       const proj = worldPos.clone().project(camera);
       const sx = (proj.x * 0.5 + 0.5) * window.innerWidth;
       const sy = (-proj.y * 0.5 + 0.5) * window.innerHeight;
+
       const el = document.createElement('div');
       el.className = 'float-callout';
-      el.style.left = `${Math.max(90, Math.min(window.innerWidth - 90, sx))}px`;
-      el.style.top = `${Math.max(115, Math.min(window.innerHeight - 80, sy))}px`;
+      el.textContent = text;
+      el.style.left = `${Math.max(70, Math.min(window.innerWidth - 70, sx))}px`;
+      el.style.top = `${Math.max(85, Math.min(window.innerHeight - 85, sy))}px`;
       el.style.color = color;
       el.style.fontSize = `${sizePx}px`;
-      el.textContent = text;
-      $('callout-layer').appendChild(el);
-      setTimeout(() => el.remove(), 860);
-    }
-
-    function showUltCutin(cssClass, sub, title) {
-      const wrap = $('ult-cutin'), band = $('ult-band');
-      band.className = `ult-band ${cssClass}`;
-      $('ult-sub').textContent = sub;
-      $('ult-title').textContent = title;
-      wrap.classList.add('active');
-      setTimeout(() => wrap.classList.remove('active'), 1120);
+      layer.appendChild(el);
+      setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 860);
     }
 
     /* =========================================================================
-     * 7. COMBAT ENGINE (STAMINA, COUNTERS, 4 DEFENSES, 7 ULTIMATES)
+     * 7. COMBAT ENGINE: 5 MOVES, 4 DEFENSES, COUNTERS & 4 ANIME ULTIMATES
      * ========================================================================= */
-    function playerPunchInput() {
-      if (matchState !== 'FIGHTING') return;
-      if (jennie.action !== 'IDLE') return;
-      ensureAudio();
-      initiateAttack(jennie, opp, true, false);
+    function weightedPick(list) {
+      const sum = list.reduce((acc, item) => acc + item.weight, 0);
+      let r = Math.random() * sum;
+      for (const item of list) {
+        r -= item.weight;
+        if (r <= 0) return item;
+      }
+      return list[0];
     }
 
-    function initiateAttack(attacker, defender, isJennie, isCounter = false) {
+    function playerPunchInput() {
+      initAudio();
+      if (matchState !== 'FIGHTING' || jennie.action !== 'IDLE') return;
+      if (jennie.stamina < 8) {
+        spawnCallout(new THREE.Vector3(jennie.x, 2.3, jennie.z), '스태미나 부족!', '#fbbf24', 17);
+        return;
+      }
+      launchFighterAttack(jennie, opp, true);
+    }
+
+    function launchFighterAttack(attacker, defender, isJennie) {
       if (isJennie) {
-        // Jennie Ultimate: 9% base, 15% when HP < 35%
-        const ultProb = (jennie.hp / jennie.maxHp < 0.35) ? 0.15 : 0.09;
-        if (!isCounter && jennie.stamina >= 25 && Math.random() < ultProb) {
+        const isAwakened = jennie.hp < jennie.maxHp * 0.35;
+        const ultChance = isAwakened ? 0.16 : 0.10;
+        if (jennie.stamina >= 28 && Math.random() < ultChance) {
           jennie.stamina = Math.max(0, jennie.stamina - 28);
-          startJennieUltimate();
+          triggerAnimeUltimate(true);
           return;
         }
+        const move = weightedPick(JENNIE_MOVES);
+        jennie.stamina = Math.max(0, jennie.stamina - move.stam);
+        attacker.move = move;
+        attacker.action = 'DASH';
+        attacker.actTime = 0;
+        attacker.actDur = 0.14;
+        SFX.playWhoosh();
       } else {
-        // Opponent Ultimate: 13% -> 18% with 0.35s crimson warning telegraph
-        const stats = getRoundStats(currentRound);
-        if (!isCounter && Math.random() < stats.ultChance) {
-          startOpponentTelegraph();
-          return;
-        }
+        const move = weightedPick(OPP_MOVES);
+        attacker.move = move;
+        attacker.action = 'DASH';
+        attacker.actTime = 0;
+        attacker.actDur = 0.14;
+        SFX.playWhoosh();
       }
-
-      const move = rollBasicMove();
-      attacker.move = move;
-      attacker.isCounterStrike = isCounter;
-
-      if (isJennie) {
-        attacker.lowStaminaPenalty = jennie.stamina < 20;
-        jennie.stamina = Math.max(0, jennie.stamina - move.cost);
-      }
-
-      const dist = Math.hypot(defender.x - attacker.x, defender.z - attacker.z);
-      if (dist > 1.82) {
-        attacker.action = 'DASH'; attacker.actTime = 0; attacker.actDur = 0.16;
-      } else {
-        attacker.action = 'WINDUP'; attacker.actTime = 0; attacker.actDur = isCounter ? move.windup * 0.72 : move.windup;
-      }
-      if (isJennie) jennieRig.setExpression('fierce');
     }
 
     function resolveBasicStrike(attacker, defender, isJennie) {
       const move = attacker.move;
-      const stats = getRoundStats(currentRound);
-      const defPos = new THREE.Vector3(defender.x, 1.9, defender.z);
+      if (!move) return;
 
-      // Defender block/dodge probabilities
-      let blockProb, dodgeProb;
-      if (isJennie) {
-        blockProb = stats.blockChance + (attacker.lowStaminaPenalty ? 0.08 : 0);
-        dodgeProb = stats.dodgeChance + (attacker.lowStaminaPenalty ? 0.06 : 0);
-      } else {
-        const guarding = jennie.guardHeld || jennie.guardTapTimer > 0;
-        blockProb = guarding ? 0.44 : 0.16;
-        dodgeProb = guarding ? 0.32 : 0.14;
-      }
-
-      const roll = Math.random();
-
-      if (roll < dodgeProb) {
-        const evades = [
-          { id: 'slip',  label: 'SLIP! 슬리핑' },
-          { id: 'weave', label: 'WEAVE! 위빙' },
-          { id: 'sway',  label: 'SWAY! 스웨이' }
-        ];
-        const ev = evades[Math.floor(Math.random() * evades.length)];
-        defender.action = 'DEFEND'; defender.defType = ev.id;
-        defender.actTime = 0; defender.actDur = 0.30;
-        defender.counterReady = true;
-
-        SFX.playWhoosh();
-        spawnShockwave(defPos, 0x38bdf8, 1.7);
-        spawnCallout(defPos, ev.label, '#38bdf8', 20);
-        if (isJennie) { jennie.comboCount = 0; updateComboUI(); }
+      const dist = Math.hypot(opp.x - jennie.x, opp.z - jennie.z);
+      if (dist > 2.35) {
+        const missPos = new THREE.Vector3(attacker.x, 2.2, attacker.z);
+        spawnCallout(missPos, '헛스윙!', '#94a3b8', 18);
+        if (isJennie && jennieRig) jennieRig.setExpression('miss');
         return;
       }
 
-      let dmg = move.minDmg + Math.floor(Math.random() * (move.maxDmg - move.minDmg + 1));
-      if (!isJennie) dmg = Math.round(dmg * stats.dmgMult);
-      if (isJennie && attacker.lowStaminaPenalty) dmg = Math.round(dmg * 0.70);
-      if (attacker.isCounterStrike) dmg = Math.round(dmg * 1.35);
-
-      if (roll < dodgeProb + blockProb) {
-        const chip = Math.max(1, Math.round(dmg * 0.28)); // 72% damage reduction
-        defender.hp = Math.max(0, defender.hp - chip);
-        defender.action = 'DEFEND'; defender.defType = 'block';
-        defender.actTime = 0; defender.actDur = 0.24;
-        if (Math.random() < 0.65) defender.counterReady = true;
-
-        SFX.playBlock();
-        spawnShockwave(new THREE.Vector3(defender.x, 1.48, defender.z), 0xf8fafc, 1.9);
-        spawnCallout(defPos, `🛡️ 블로킹 -${chip}`, '#cbd5e1', 19);
-        updateHpHUD();
-        checkKO();
-        return;
-      }
-
-      // CLEAN HIT!
-      defender.hp = Math.max(0, defender.hp - dmg);
-      defender.action = 'HURT'; defender.defType = move.id;
-      defender.actTime = 0; defender.actDur = move.id === 'uppercut' ? 0.38 : 0.26;
-
-      if (move.id === 'body') defender.stunDelay = 0.60;
-
-      const dx = defender.x - attacker.x, dz = defender.z - attacker.z;
-      const d = Math.hypot(dx, dz) || 1;
-      const dirVec = new THREE.Vector3(dx / d, 0, dz / d);
-      defender.x = THREE.MathUtils.clamp(defender.x + dirVec.x * move.knock, -RING_LIMIT, RING_LIMIT);
-      defender.z = THREE.MathUtils.clamp(defender.z + dirVec.z * move.knock, -RING_LIMIT, RING_LIMIT);
-
-      const isCounter = attacker.isCounterStrike;
-      hitStopTimer = isCounter ? 0.11 : move.hitstop;
-      camShakeTimer = isCounter ? 0.22 : 0.15;
-      camShakeAmp = isCounter ? 0.16 : (move.id === 'uppercut' ? 0.14 : 0.08);
-      camDutchAngle = (isJennie ? 1 : -1) * (isCounter ? 0.075 : 0.035);
-      if (move.id === 'uppercut' || move.id === 'hook' || isCounter) ropeVibeTimer = 0.42;
-
-      const hitPos = new THREE.Vector3((attacker.x + defender.x) * 0.5, 1.48, (attacker.z + defender.z) * 0.5);
-      SFX.playPunchHit(dmg / 14);
-      if (isCounter) SFX.playCounterClang();
-      spawnShockwave(hitPos, isCounter ? 0xfbbf24 : move.col, isCounter ? 3.2 : 2.2);
-      spawnPunchArc(hitPos, attacker.yaw, isCounter ? 0xfbbf24 : move.col, move.id === 'uppercut');
-      spawnSweatAndSparks(hitPos, dirVec, isCounter ? 0xfbbf24 : move.col, isCounter ? 24 : 15);
-
-      const label = isCounter ? `⚡ 카운터! -${dmg}` : `-${dmg} ${move.name}`;
-      const colHex = isCounter ? '#fbbf24' : (isJennie ? '#' + move.col.toString(16).padStart(6, '0') : '#fb7185');
-      spawnCallout(defPos, label, colHex, isCounter ? 28 : (move.id === 'uppercut' ? 25 : 21));
-
+      // Compute defender dodge/block probability
+      let defChance = 0;
       if (isJennie) {
-        jennie.comboCount++;
-        jennie.comboTimer = 2.4;
-        updateComboUI();
+        defChance = opp.defRate;
+        if (opp.bodyStunTimer > 0) defChance *= 0.45;
       } else {
-        jennieRig.setExpression('hurt');
-        jennie.comboCount = 0;
-        updateComboUI();
+        defChance = 0.16;
+        if (jennie.guardHeld || jennie.guardTapTimer > 0) defChance = 0.62;
+        if (jennie.stamina < 20) defChance *= 0.5;
       }
 
-      updateHpHUD();
-      checkKO();
-    }
+      const defPos = new THREE.Vector3(defender.x, 2.35, defender.z);
 
-    /* ---------- JENNIE & OPPONENT CINEMATIC ULTIMATES ---------- */
-    function clearUltVfx() {
-      while (ultVfxGroup.children.length > 0) {
-        const ch = ultVfxGroup.children[0];
-        ultVfxGroup.remove(ch);
-        disposeGroup(ch);
-      }
-    }
+      if (Math.random() < defChance) {
+        const styles = ['block', 'slip', 'weave', 'sway'];
+        const chosen = styles[Math.floor(Math.random() * styles.length)];
+        defender.action = 'DEFEND';
+        defender.defType = chosen;
+        defender.actTime = 0;
+        defender.actDur = 0.34;
 
-    function startJennieUltimate() {
-      const ult = JENNIE_ULTS[Math.floor(Math.random() * JENNIE_ULTS.length)];
-      const totalDmg = ult.minDmg + Math.floor(Math.random() * (ult.maxDmg - ult.minDmg + 1));
-
-      matchState = 'ULTIMATE';
-      jennieRig.setExpression('fierce');
-      SFX.playUltimateStart();
-      showUltCutin(ult.id, ult.sub, ult.name);
-      updateJumbotron('ULTIMATE!', ult.sub, '#fbbf24');
-      clearUltVfx();
-
-      const dx = opp.x - jennie.x, dz = opp.z - jennie.z;
-      const dist = Math.hypot(dx, dz) || 1;
-      jennie.x = THREE.MathUtils.clamp(opp.x - (dx / dist) * 1.48, -RING_LIMIT, RING_LIMIT);
-      jennie.z = THREE.MathUtils.clamp(opp.z - (dz / dist) * 1.48, -RING_LIMIT, RING_LIMIT);
-
-      if (ult.id === 'dragon') {
-        const fMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
-        for (let i = 0; i < 4; i++) {
-          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.9 + i * 0.25, 0.08, 8, 28), fMat);
-          ring.rotation.x = Math.PI / 2; ring.position.set(jennie.x, 0.4 + i * 0.75, jennie.z);
-          ultVfxGroup.add(ring);
+        if (chosen === 'block') {
+          const chipDmg = Math.max(2, Math.round(move.dmg * (isJennie ? 1 : opp.atkMult) * 0.25));
+          defender.hp = Math.max(0, defender.hp - chipDmg);
+          if (isJennie && oppRig) oppRig.shieldMesh.material.opacity = 0.85;
+          if (!isJennie && jennieRig) jennieRig.shieldMesh.material.opacity = 0.85;
+          SFX.playBlock();
+          spawnCallout(defPos, `🛡️ 블로킹! (-${chipDmg})`, '#38bdf8', 20);
+        } else {
+          const labels = { slip: '💨 슬리핑 회피!', weave: '🌀 위빙 회피!', sway: '⚡ 스웨이 회피!' };
+          SFX.playWhoosh();
+          spawnCallout(defPos, labels[chosen], '#34d399', 21);
+          if (isJennie) {
+            opp.aiCooldown = 0.05;
+            opp.comboQueue = 2;
+          } else {
+            jennie.counterReady = true;
+          }
         }
-      } else if (ult.id === 'crown') {
-        const halo = new THREE.Mesh(
-          new THREE.TorusGeometry(1.38, 0.08, 10, 32),
-          new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.92 })
-        );
-        halo.position.set(jennie.x, 1.85, jennie.z);
-        ultVfxGroup.add(halo);
+        updateFightHUD();
+        checkRoundKnockout();
+        return;
       }
 
-      ultState = {
-        isJennie: true, id: ult.id, t: 0, dur: ult.dur, totalDmg, hitsDone: 0,
-        totalHits: ult.id === 'dempsey' ? 7 : (ult.id === 'starlight' ? 7 : 1)
-      };
+      // Clean Hit!
+      let dmg = move.dmg;
+      let tag = move.name;
+      if (isJennie) {
+        if (jennie.stamina < 15) dmg *= 0.72;
+        if (jennie.counterReady) {
+          dmg *= 1.35;
+          tag = `⚡ 카운터 ${move.name}`;
+          jennie.counterReady = false;
+        }
+        if (jennie.hp < jennie.maxHp * 0.35) dmg *= 1.15;
+        jennie.comboCount++;
+        jennie.comboTimer = 1.6;
+        if (jennie.comboCount >= 2) {
+          const badge = $('combo-badge');
+          if (badge) {
+            badge.textContent = `${jennie.comboCount} HIT COMBO!`;
+            badge.classList.add('visible');
+          }
+        }
+      } else {
+        dmg *= opp.atkMult;
+        if (jennie.stamina < 20) {
+          dmg *= 1.25;
+          tag = `💥 가드 브레이크 ${move.name}`;
+        }
+      }
+
+      dmg = Math.max(4, Math.round(dmg));
+      defender.hp = Math.max(0, defender.hp - dmg);
+
+      defender.action = 'HURT';
+      defender.defType = move.bodyBreak ? 'body' : 'head';
+      defender.actTime = 0;
+      defender.actDur = 0.28;
+
+      if (move.bodyBreak) {
+        if (isJennie) opp.bodyStunTimer = 2.4;
+        else jennie.stamina = Math.max(0, jennie.stamina - 18);
+      }
+      if (move.launch && isJennie) {
+        opp.launchVel = 4.6;
+      }
+
+      const pushDir = new THREE.Vector3(defender.x - attacker.x, 0, defender.z - attacker.z).normalize();
+      defender.x = THREE.MathUtils.clamp(defender.x + pushDir.x * 0.42, -RING_LIMIT, RING_LIMIT);
+      defender.z = THREE.MathUtils.clamp(defender.z + pushDir.z * 0.42, -RING_LIMIT, RING_LIMIT);
+      if (Math.abs(defender.x) > RING_LIMIT - 0.35 || Math.abs(defender.z) > RING_LIMIT - 0.35) {
+        ropeWave = 1.0;
+      }
+
+      const hitPos = isJennie
+        ? jennieRig.getGloveWorldPos(move.id === 'jab' ? 'left' : 'right')
+        : new THREE.Vector3((attacker.x + defender.x) * 0.5, 1.48, (attacker.z + defender.z) * 0.5);
+      SFX.playPunchHit(dmg / 14);
+      spawnImpactSparks(hitPos, isJennie ? 0xfbbf24 : 0xfb7185, dmg >= 18 ? 22 : 14);
+      spawnPunchArc(hitPos, attacker.yaw, isJennie ? 0xfbbf24 : 0x38bdf8, dmg >= 18 ? 1.2 : 0.9);
+      hitstopTimer = dmg >= 18 ? 0.085 : 0.05;
+      screenShake = dmg >= 18 ? 0.16 : 0.08;
+
+      if (isJennie && jennieRig) jennieRig.setExpression('impact');
+      spawnCallout(defPos, `${tag} -${dmg}`, isJennie ? move.color : '#fb7185', dmg >= 18 ? 24 : 20);
+
+      updateFightHUD();
+      checkRoundKnockout();
     }
 
-    function startOpponentTelegraph() {
-      const ult = OPP_ULTS[Math.floor(Math.random() * OPP_ULTS.length)];
-      matchState = 'TELEGRAPH';
-      telegraphState = { ult, t: 0, dur: 0.35 };
-      $('danger-vignette').classList.add('active');
-      $('opp-warn-label').textContent = '⚠️ 필살기 경고! SHIFT 가드!';
-      $('opp-warn-label').style.color = '#fb7185';
-      SFX.playTelegraphWarning();
-      spawnCallout(new THREE.Vector3(opp.x, 2.35, opp.z), '⚠️ 위험! 필살기!', '#fb7185', 26);
-    }
-
-    function startOpponentUltimate(ult) {
-      $('danger-vignette').classList.remove('active');
-      $('opp-warn-label').textContent = 'CHALLENGER';
-      $('opp-warn-label').style.color = '';
-
-      const stats = getRoundStats(currentRound);
-      let totalDmg = Math.round((ult.minDmg + Math.floor(Math.random() * (ult.maxDmg - ult.minDmg + 1))) * (0.9 + (stats.dmgMult - 1) * 0.5));
-      // Manual SHIFT guard mitigates 50% of opponent ultimate!
-      const braced = jennie.guardHeld || jennie.guardTapTimer > 0;
-      if (braced) totalDmg = Math.round(totalDmg * 0.50);
-
+    /* =========================================================================
+     * 8. 4 ANIME ULTIMATE ARTS + 3 BOSS ULTIMATES WITH CINEMATIC CAMERA WORK
+     * ========================================================================= */
+    function triggerAnimeUltimate(isJennie, bossUltKey = 'megaton') {
       matchState = 'ULTIMATE';
-      SFX.playUltimateStart();
-      showUltCutin('boss', ult.sub, ult.name);
-      updateJumbotron('DANGER!', ult.sub, '#e11d48');
-      clearUltVfx();
+      ultState.active = true;
+      ultState.isJennie = isJennie;
+      ultState.time = 0;
+      ultState.hitsDone = 0;
 
-      const dx = jennie.x - opp.x, dz = jennie.z - opp.z;
-      const dist = Math.hypot(dx, dz) || 1;
-      opp.x = THREE.MathUtils.clamp(jennie.x - (dx / dist) * 1.5, -RING_LIMIT, RING_LIMIT);
-      opp.z = THREE.MathUtils.clamp(jennie.z - (dz / dist) * 1.5, -RING_LIMIT, RING_LIMIT);
+      const cutin = $('ult-cutin');
+      const band = $('ult-band');
+      const sub = $('ult-sub');
+      const title = $('ult-title');
 
-      ultState = {
-        isJennie: false, id: ult.id, t: 0, dur: ult.dur, totalDmg, braced,
-        hitsDone: 0, totalHits: ult.id === 'meteor' ? 5 : 1
-      };
+      if (isJennie) {
+        const arts = [
+          { id: 'dempsey',   cls: 'dempsey',   sub: 'JENNIE SECRET ART I',   title: '⚡ 뎀프시 롤!',       dur: 1.55, dmg: 38 },
+          { id: 'dragon',    cls: 'dragon',    sub: 'JENNIE SECRET ART II',  title: '🔥 라이징 드래곤 어퍼!', dur: 1.45, dmg: 42 },
+          { id: 'starlight', cls: 'starlight', sub: 'JENNIE SECRET ART III', title: '💫 스타라이트 러시!',    dur: 1.60, dmg: 40 },
+          { id: 'crown',     cls: 'crown',     sub: 'JENNIE ROYAL FINISHER', title: '👑 크라운 브레이커!',    dur: 1.50, dmg: 46 }
+        ];
+        const pick = arts[Math.floor(Math.random() * arts.length)];
+        ultState.id = pick.id;
+        ultState.duration = pick.dur;
+        ultState.totalDamage = pick.dmg;
+        if (band) band.className = `ult-band ${pick.cls}`;
+        if (sub) sub.textContent = pick.sub;
+        if (title) title.textContent = pick.title;
+        if (jennieRig) jennieRig.setExpression('impact');
+        SFX.playUltimateCutin(false);
+        triggerArenaCameraFlashes();
+      } else {
+        const bossTitles = {
+          megaton: '💥 메가톤 러시!',
+          meteor:  '☄️ 메테오 크로스!',
+          giga:    '🌪️ 기가 허리케인 어퍼!'
+        };
+        ultState.id = bossUltKey;
+        ultState.duration = 1.45;
+        ultState.totalDamage = Math.round(28 * opp.atkMult);
+        if (band) band.className = 'ult-band boss';
+        if (sub) sub.textContent = 'CHALLENGER OVERDRIVE';
+        if (title) title.textContent = bossTitles[bossUltKey] || '💥 메가톤 러시!';
+        SFX.playUltimateCutin(true);
+      }
+
+      if (cutin) cutin.classList.add('active');
+      setTimeout(() => { if (cutin) cutin.classList.remove('active'); }, 920);
     }
 
-    function updateUltimate(dt) {
-      if (!ultState) return;
-      ultState.t += dt;
-      const u = Math.min(1, ultState.t / ultState.dur);
-      const midX = (jennie.x + opp.x) * 0.5, midZ = (jennie.z + opp.z) * 0.5;
-
-      hemiLight.intensity = 0.22;
-      keyLight.intensity = 0.65;
+    function updateUltimateSequence(dt) {
+      ultState.time += dt;
+      const u = Math.min(1, ultState.time / ultState.duration);
 
       if (ultState.isJennie) {
         const hitPos = new THREE.Vector3(opp.x, 1.55, opp.z);
-        const dirV = new THREE.Vector3(opp.x - jennie.x, 0, opp.z - jennie.z).normalize();
+        const dirV = new THREE.Vector3(opp.x - jennie.x, 0, opp.z - jennie.z);
+        if (dirV.lengthSq() > 1e-6) dirV.normalize();
+        else dirV.set(1, 0, 0);
+
+        if (jennieRig && jennieRig.glbActive && jennieRig.glbSolver) {
+          const ultModeMap = { dempsey: 'ULT_DEMPSEY', dragon: 'ULT_DRAGON', starlight: 'ULT_STARLIGHT', crown: 'ULT_CROWN' };
+          jennieRig.glbSolver.updatePose({
+            mode: ultModeMap[ultState.id] || 'ULT_DEMPSEY',
+            u,
+            moveSpeed: 0,
+            walkPhase: 0
+          }, dt, performance.now() * 0.001);
+        }
 
         if (ultState.id === 'dempsey') {
-          const weave = Math.sin(ultState.t * 14);
-          jennieRig.bodyPivot.position.y = Math.abs(Math.cos(ultState.t * 14)) * 0.22;
-          jennieRig.bodyPivot.rotation.z = weave * 0.28;
-          jennieRig.leftArm.position.z = 0.06 + Math.max(0, weave) * 0.68;
-          jennieRig.rightArm.position.z = 0.06 + Math.max(0, -weave) * 0.68;
+          jennie.x = THREE.MathUtils.lerp(jennie.x, opp.x - dirV.x * 1.45, dt * 8);
+          jennie.z = THREE.MathUtils.lerp(jennie.z, opp.z - dirV.z * 1.45, dt * 8);
+          jennieRig.bodyPivot.rotation.z = Math.sin(u * Math.PI * 6) * 0.34;
+          jennieRig.leftArm.position.z = 0.25 + Math.max(0, Math.sin(u * Math.PI * 8)) * 0.45;
+          jennieRig.rightArm.position.z = 0.25 + Math.max(0, -Math.sin(u * Math.PI * 8)) * 0.45;
 
-          const sideAng = Math.atan2(opp.z - jennie.z, opp.x - jennie.x) + Math.PI / 2;
-          camera.position.set(midX + Math.cos(sideAng) * 5.0, 2.0 + Math.sin(ultState.t * 8) * 0.3, midZ + Math.sin(sideAng) * 5.0);
-          camera.lookAt(midX, 1.48, midZ);
-
-          const expected = Math.min(ultState.totalHits, Math.floor((ultState.t - 0.5) / 0.22) + 1);
-          if (ultState.t > 0.5 && expected > ultState.hitsDone) {
+          const targetHits = Math.floor(u * 5);
+          while (ultState.hitsDone < targetHits) {
             ultState.hitsDone++;
-            const isLast = ultState.hitsDone === ultState.totalHits;
-            const dmg = isLast ? Math.round(ultState.totalDmg * 0.32) : Math.round((ultState.totalDmg * 0.68) / 6);
-            applyUltimateDamage(opp, dmg, dirV, isLast ? '#fbbf24' : '#38bdf8', isLast ? 32 : 21);
-            if (isLast) { SFX.playUltimateBoom(); ropeVibeTimer = 0.75; }
+            const chunk = Math.round(ultState.totalDamage / 5);
+            opp.hp = Math.max(0, opp.hp - chunk);
+            SFX.playPunchHit(1.15);
+            spawnImpactSparks(hitPos, 0x38bdf8, 12);
+            spawnPunchArc(hitPos, jennie.yaw + (ultState.hitsDone % 2 === 0 ? 0.4 : -0.4), 0xfb7185, 1.15);
+            screenShake = 0.14;
+            updateFightHUD();
           }
+          camTargetPos.set(jennie.x + 1.2, 2.35, jennie.z + 4.4);
+          camTargetLook.set((jennie.x + opp.x) * 0.5, 1.55, (jennie.z + opp.z) * 0.5);
+
         } else if (ultState.id === 'dragon') {
-          const ang = u * Math.PI * 1.45;
-          camera.position.set(midX + Math.cos(ang) * 4.7, 0.9 + u * 3.8, midZ + Math.sin(ang) * 4.7);
-          camera.lookAt(midX, 1.5 + u * 1.1, midZ);
-          ultVfxGroup.children.forEach((ring, i) => {
-            ring.rotation.z += dt * (9 + i * 2);
-            ring.position.y = 0.3 + ((ultState.t * 3.8 + i * 0.7) % 3.2);
-          });
-          if (u < 0.45) {
-            jennieRig.bodyPivot.position.y = -0.35 * (u / 0.45);
-          } else {
-            const p = (u - 0.45) / 0.55;
-            jennieRig.bodyPivot.position.y = Math.sin(p * Math.PI) * 1.4;
-            oppRig.bodyPivot.position.y = Math.sin(p * Math.PI) * 2.2;
-            oppRig.bodyPivot.rotation.z = -p * 0.85;
-            if (ultState.hitsDone === 0) {
-              ultState.hitsDone = 1;
-              SFX.playUltimateBoom();
-              slowMoTimer = 0.36;
-              applyUltimateDamage(opp, ultState.totalDmg, dirV, '#fbbf24', 34);
-              spawnShockwave(hitPos, 0xf97316, 4.4);
-            }
+          jennie.x = THREE.MathUtils.lerp(jennie.x, opp.x - dirV.x * 1.35, dt * 9);
+          jennie.z = THREE.MathUtils.lerp(jennie.z, opp.z - dirV.z * 1.35, dt * 9);
+          if (u > 0.38 && ultState.hitsDone === 0) {
+            ultState.hitsDone = 1;
+            opp.hp = Math.max(0, opp.hp - ultState.totalDamage);
+            opp.launchVel = 7.4;
+            SFX.playPunchHit(1.5);
+            spawnImpactSparks(hitPos, 0xf97316, 30);
+            spawnPunchArc(hitPos, jennie.yaw, 0xfbbf24, 1.55);
+            hitstopTimer = 0.11;
+            screenShake = 0.24;
+            spawnCallout(new THREE.Vector3(opp.x, 2.6, opp.z), `🔥 라이징 드래곤 -${ultState.totalDamage}!`, '#fb923c', 26);
+            updateFightHUD();
           }
+          const orbAng = u * Math.PI * 1.35;
+          camTargetPos.set(opp.x + Math.cos(orbAng) * 4.5, 1.25 + u * 2.2, opp.z + Math.sin(orbAng) * 4.5);
+          camTargetLook.set(opp.x, 1.7 + opp.launchY * 0.6, opp.z);
+
         } else if (ultState.id === 'starlight') {
-          const ang = u * Math.PI * 2.0;
-          camera.position.set(midX + Math.cos(ang) * 5.4, 2.5, midZ + Math.sin(ang) * 5.4);
-          camera.lookAt(midX, 1.48, midZ);
-          const expected = Math.min(ultState.totalHits, Math.floor((ultState.t - 0.48) / 0.22) + 1);
-          if (ultState.t > 0.48 && expected > ultState.hitsDone) {
+          const rotA = u * Math.PI * 4;
+          jennie.x = THREE.MathUtils.clamp(opp.x + Math.cos(rotA) * 1.55, -RING_LIMIT, RING_LIMIT);
+          jennie.z = THREE.MathUtils.clamp(opp.z + Math.sin(rotA) * 1.55, -RING_LIMIT, RING_LIMIT);
+          const targetHits = Math.floor(u * 6);
+          while (ultState.hitsDone < targetHits) {
             ultState.hitsDone++;
-            const isLast = ultState.hitsDone === ultState.totalHits;
-            const dmg = isLast ? Math.round(ultState.totalDmg * 0.30) : Math.round((ultState.totalDmg * 0.70) / 6);
-            applyUltimateDamage(opp, dmg, dirV, isLast ? '#38bdf8' : '#c084fc', isLast ? 32 : 20);
-            spawnShockwave(hitPos, 0xa855f7, isLast ? 4.0 : 2.1);
-            if (isLast) SFX.playUltimateBoom();
+            const chunk = Math.round(ultState.totalDamage / 6);
+            opp.hp = Math.max(0, opp.hp - chunk);
+            SFX.playPunchHit(1.1);
+            spawnImpactSparks(hitPos, 0xc084fc, 12);
+            screenShake = 0.12;
+            updateFightHUD();
           }
+          const camA = u * Math.PI * 1.8;
+          camTargetPos.set(opp.x + Math.cos(camA) * 5.2, 2.8, opp.z + Math.sin(camA) * 5.2);
+          camTargetLook.set(opp.x, 1.5, opp.z);
+
         } else {
-          if (ultVfxGroup.children[0]) {
-            ultVfxGroup.children[0].lookAt(camera.position);
-            ultVfxGroup.children[0].scale.setScalar(1 + u * 0.85);
+          if (u > 0.45 && ultState.hitsDone === 0) {
+            ultState.hitsDone = 1;
+            opp.hp = Math.max(0, opp.hp - ultState.totalDamage);
+            opp.x = THREE.MathUtils.clamp(opp.x + dirV.x * 1.35, -RING_LIMIT, RING_LIMIT);
+            opp.z = THREE.MathUtils.clamp(opp.z + dirV.z * 1.35, -RING_LIMIT, RING_LIMIT);
+            ropeWave = 1.4;
+            SFX.playPunchHit(1.6);
+            spawnImpactSparks(hitPos, 0xfbbf24, 34);
+            spawnPunchArc(hitPos, jennie.yaw, 0xfef08a, 1.75);
+            hitstopTimer = 0.12;
+            screenShake = 0.28;
+            spawnCallout(new THREE.Vector3(opp.x, 2.6, opp.z), `👑 크라운 브레이커 -${ultState.totalDamage}!`, '#fbbf24', 27);
+            updateFightHUD();
           }
-          if (u < 0.48) {
-            camera.position.set(jennie.x - 1.2, 2.0, jennie.z + 3.4);
-            camera.lookAt(jennie.x, 1.6, jennie.z);
-            jennieRig.bodyPivot.rotation.y = -0.65 * (u / 0.48);
-          } else {
-            camera.position.set(midX, 2.4, midZ + 7.2);
-            camera.lookAt(midX, 1.5, midZ);
-            jennieRig.bodyPivot.rotation.y = 0.55;
-            jennieRig.rightArm.position.z = 0.84;
-            if (ultState.hitsDone === 0) {
-              ultState.hitsDone = 1;
-              hitStopTimer = 0.13;
-              SFX.playUltimateBoom();
-              applyUltimateDamage(opp, ultState.totalDmg, dirV, '#fbbf24', 36);
-              spawnShockwave(hitPos, 0xfbbf24, 5.4);
-              spawnShockwave(hitPos, 0xffffff, 4.0);
-              ropeVibeTimer = 0.85; arenaFlashTimer = 1.6;
-            }
-          }
+          camTargetPos.set(jennie.x - dirV.x * 3.6, 2.2, jennie.z - dirV.z * 3.6 + 2.4);
+          camTargetLook.set(opp.x, 1.55, opp.z);
         }
       } else {
-        // Opponent Cinematic Ultimates
-        const dirV = new THREE.Vector3(jennie.x - opp.x, 0, jennie.z - opp.z).normalize();
-        const hitPos = new THREE.Vector3(jennie.x, 1.48, jennie.z);
-        const ang = u * Math.PI * 0.6;
-        camera.position.set(midX + Math.sin(ang) * 2.2, 2.3, midZ + 6.4);
-        camera.lookAt(midX, 1.45, midZ);
+        const hitPos = new THREE.Vector3(jennie.x, 1.5, jennie.z);
+        const dirV = new THREE.Vector3(jennie.x - opp.x, 0, jennie.z - opp.z);
+        if (dirV.lengthSq() > 1e-6) dirV.normalize();
+        else dirV.set(-1, 0, 0);
+        opp.x = THREE.MathUtils.lerp(opp.x, jennie.x - dirV.x * 1.45, dt * 8);
+        opp.z = THREE.MathUtils.lerp(opp.z, jennie.z - dirV.z * 1.45, dt * 8);
 
-        if (ultState.id === 'meteor') {
-          const expected = Math.min(ultState.totalHits, Math.floor((ultState.t - 0.48) / 0.26) + 1);
-          if (ultState.t > 0.48 && expected > ultState.hitsDone) {
-            ultState.hitsDone++;
-            const isLast = ultState.hitsDone === ultState.totalHits;
-            const dmg = isLast ? Math.round(ultState.totalDmg * 0.32) : Math.round((ultState.totalDmg * 0.68) / 4);
-            jennieRig.setExpression('hurt');
-            applyUltimateDamage(jennie, dmg, dirV, ultState.braced ? '#7dd3fc' : '#fb7185', isLast ? 30 : 21, ultState.braced);
-            if (isLast) SFX.playUltimateBoom();
-          }
-        } else if (u > 0.50 && ultState.hitsDone === 0) {
+        if (u > 0.42 && ultState.hitsDone === 0) {
           ultState.hitsDone = 1;
-          hitStopTimer = 0.12;
-          SFX.playUltimateBoom();
-          jennieRig.setExpression('hurt');
-          applyUltimateDamage(jennie, ultState.totalDmg, dirV, ultState.braced ? '#7dd3fc' : '#e11d48', 34, ultState.braced);
-          spawnShockwave(hitPos, 0xe11d48, 4.5);
-          ropeVibeTimer = 0.75;
+          const guarded = (jennie.guardHeld || jennie.guardTapTimer > 0);
+          const finalDmg = Math.max(8, Math.round(ultState.totalDamage * (guarded ? 0.50 : 1.0)));
+          jennie.hp = Math.max(0, jennie.hp - finalDmg);
+          jennie.x = THREE.MathUtils.clamp(jennie.x + dirV.x * 1.1, -RING_LIMIT, RING_LIMIT);
+          jennie.z = THREE.MathUtils.clamp(jennie.z + dirV.z * 1.1, -RING_LIMIT, RING_LIMIT);
+          ropeWave = 1.2;
+
+          if (guarded) {
+            if (jennieRig) jennieRig.shieldMesh.material.opacity = 0.95;
+            SFX.playBlock();
+            spawnCallout(new THREE.Vector3(jennie.x, 2.5, jennie.z), `🛡️ 필살기 가드 반감! -${finalDmg}`, '#38bdf8', 23);
+          } else {
+            SFX.playPunchHit(1.5);
+            spawnImpactSparks(hitPos, 0xe11d48, 28);
+            screenShake = 0.25;
+            spawnCallout(new THREE.Vector3(jennie.x, 2.5, jennie.z), `💥 필살기 피격! -${finalDmg}`, '#fb7185', 25);
+          }
+          updateFightHUD();
         }
+        camTargetPos.set(opp.x + 1.5, 2.5, opp.z + 4.8);
+        camTargetLook.set(jennie.x, 1.5, jennie.z);
       }
 
-      if (ultState.t >= ultState.dur) {
-        clearUltVfx();
-        hemiLight.intensity = 0.42; keyLight.intensity = 1.05;
-        jennieRig.bodyPivot.position.set(0, 0, 0); jennieRig.bodyPivot.rotation.set(0, 0, 0);
-        oppRig.bodyPivot.position.set(0, 0, 0); oppRig.bodyPivot.rotation.set(0, 0, 0);
-        jennieRig.setExpression('idle');
-        ultState = null;
-        if (matchState === 'ULTIMATE') matchState = 'FIGHTING';
-        updateJumbotron(`ROUND ${currentRound}`, CHALLENGER_META[opp.type].short);
-        checkKO();
+      if (u >= 1) {
+        ultState.active = false;
+        if (jennieRig) {
+          jennieRig.bodyPivot.rotation.set(0, 0, 0);
+          jennieRig.setExpression('idle');
+        }
+        jennie.action = 'IDLE';
+        opp.action = 'IDLE';
+        matchState = 'FIGHTING';
+        checkRoundKnockout();
       }
     }
 
-    function applyUltimateDamage(target, dmg, dirVec, col, sizePx, braced = false) {
-      target.hp = Math.max(0, target.hp - dmg);
-      camShakeTimer = 0.26; camShakeAmp = 0.17;
-      SFX.playPunchHit(1.35);
-      const pos = new THREE.Vector3(target.x, 1.9, target.z);
-      spawnSweatAndSparks(pos, dirVec, parseInt(col.replace('#', '0x'), 16), 24);
-      spawnCallout(pos, braced ? `🛡️ 가드! -${dmg}` : `-${dmg}!!`, col, sizePx);
-      if (target === opp) { jennie.comboCount++; jennie.comboTimer = 2.6; updateComboUI(); }
-      updateHpHUD();
+    function checkRoundKnockout() {
+      if (matchState === 'KO_ANIM' || matchState === 'MODAL') return;
+      if (opp.hp <= 0) {
+        opp.hp = 0;
+        koWinner = 'jennie';
+        matchState = 'KO_ANIM';
+        koTimer = 0;
+        opp.action = 'KO';
+        opp.actTime = 0;
+        jennie.action = 'IDLE';
+        totalWins++;
+        slowMoTimer = 0.72;
+        slowMoFactor = 0.24;
+        screenShake = 0.28;
+        SFX.playRingBell();
+        triggerArenaCameraFlashes();
+        updateFightHUD();
+      } else if (jennie.hp <= 0) {
+        jennie.hp = 0;
+        koWinner = 'opp';
+        matchState = 'KO_ANIM';
+        koTimer = 0;
+        jennie.action = 'KO';
+        jennie.actTime = 0;
+        opp.action = 'IDLE';
+        totalLosses++;
+        slowMoTimer = 0.72;
+        slowMoFactor = 0.24;
+        screenShake = 0.28;
+        SFX.playRingBell();
+        updateFightHUD();
+      }
     }
 
     /* =========================================================================
-     * 8. KO, GO/STOP CHOICE & ROUND PROGRESSION
+     * 9. 10-ROUND PROGRESSION, GO / STOP & REWARD EDITOR
      * ========================================================================= */
-    function checkKO() {
-      if (matchState === 'KO_ANIM' || matchState === 'MODAL') return;
-      if (opp.hp <= 0 || jennie.hp <= 0) {
-        clearUltVfx();
-        ultState = null; telegraphState = null;
-        $('danger-vignette').classList.remove('active');
-        hemiLight.intensity = 0.42; keyLight.intensity = 1.05;
+    function setupRound(roundNum, carryHp = false) {
+      currentRound = Math.max(1, Math.min(10, roundNum));
+      matchState = 'FIGHTING';
+      koWinner = null;
+      koTimer = 0;
+      ultState.active = false;
+      $('ult-cutin')?.classList.remove('active');
+      $('danger-vignette')?.classList.remove('active');
 
-        matchState = 'KO_ANIM';
-        koTimer = 0;
-        koWinner = opp.hp <= 0 ? 'jennie' : 'opp';
-        slowMoTimer = 0.85; // 0.22x dramatic KO slow-mo!
-        arenaFlashTimer = 2.2;
-        SFX.playBell(3);
-        SFX.playCrowdSwell(1.8, 0.20);
-
-        if (koWinner === 'jennie') {
-          totalWins++;
-          opp.action = 'KO'; opp.actTime = 0;
-          oppRig.dizzyStars.visible = true;
-          jennieRig.setExpression('victory');
-          updateJumbotron('K.O.!!', 'JENNIE WINS!', '#fbbf24');
-          spawnCallout(new THREE.Vector3(opp.x, 2.4, opp.z), '💥 K.O.!!', '#fbbf24', 44);
-        } else {
-          totalLosses++;
-          jennie.action = 'KO'; jennie.actTime = 0;
-          jennieRig.setExpression('hurt');
-          updateJumbotron('K.O.!!', 'CHALLENGER WINS', '#e11d48');
-          spawnCallout(new THREE.Vector3(jennie.x, 2.4, jennie.z), '💔 K.O. DOWN...', '#fb7185', 40);
-        }
-        updateRecordUI();
+      if (!carryHp) {
+        jennie.hp = JENNIE_MAX_HP;
       }
+      jennie.stamina = 100;
+      jennie.x = -1.55; jennie.z = 0;
+      jennie.action = 'IDLE';
+      jennie.comboCount = 0;
+      jennie.counterReady = false;
+      if (jennieRig) {
+        jennieRig.bodyPivot.rotation.set(0, 0, 0);
+        jennieRig.setExpression('idle');
+      }
+
+      const rIdx = currentRound - 1;
+      opp.maxHp = Math.round(118 + rIdx * 11.3);
+      opp.hp = opp.maxHp;
+      opp.atkMult = Number((1.05 + rIdx * 0.044).toFixed(2));
+      opp.defRate = Number((0.30 + rIdx * 0.018).toFixed(3));
+      opp.x = 1.55; opp.z = 0;
+      opp.action = 'IDLE';
+      opp.comboQueue = 0;
+      opp.aiCooldown = 0.75;
+      opp.bodyStunTimer = 0;
+      opp.launchY = 0; opp.launchVel = 0;
+      opp.ultReady = true;
+      opp.telegraphTimer = 0;
+
+      if (selectedOppMode === 'cycle') {
+        activeChallengerKey = CHALLENGER_CYCLE[rIdx % CHALLENGER_CYCLE.length];
+      } else {
+        activeChallengerKey = selectedOppMode;
+      }
+      buildOpponentRig(activeChallengerKey);
+
+      setText('hud-round', `ROUND ${currentRound} / 10`);
+      setText('hud-prize', `🎁 ${roundRewards[rIdx]}`);
+      setText('opp-tier-chip', `${currentRound}R`);
+      setText('opp-name-text', CHALLENGERS[activeChallengerKey].label);
+
+      updateFightHUD();
+      renderRewardLadder();
+      SFX.playRingBell();
     }
 
-    function openPostRoundModal() {
+    function openRoundVictoryModal() {
       matchState = 'MODAL';
-      if (koWinner === 'jennie') {
-        highestCleared = Math.max(highestCleared, currentRound);
-        renderRewardLadder();
-
-        if (currentRound >= 10) {
-          SFX.playVictory();
-          $('end-emoji').textContent = '👑🏆🎉';
-          $('end-title').textContent = '10라운드 그랜드 챔피언!!';
-          $('end-title').className = 'modal-title gold';
-          $('end-sub').textContent = '모든 강적을 꺾고 최종 우승을 차지했습니다!';
-          $('end-box-label').textContent = '최종 10R 그랜드 보상';
-          $('end-box-val').textContent = rewards[9];
-          $('end-modal').classList.add('open');
-        } else {
-          const heal = Math.round(JENNIE_MAX_HP * JENNIE_HEAL_RATIO);
-          const nextHp = Math.min(JENNIE_MAX_HP, jennie.hp + heal);
-          $('gs-title').textContent = `${currentRound}라운드 K.O. 승리!`;
-          $('gs-cur-reward').textContent = rewards[currentRound - 1];
-          $('gs-next-label').textContent = `다음 라운드(${currentRound + 1}R) 보상`;
-          $('gs-next-reward').textContent = rewards[currentRound];
-          $('gs-hp-note').textContent = `💚 다음 라운드 시작 체력: ${nextHp} / ${JENNIE_MAX_HP} (+${heal} HP, 28% 회복)`;
-          $('gostop-modal').classList.add('open');
-        }
-      } else {
-        $('end-emoji').textContent = '💥😢';
-        $('end-title').textContent = '도전 실패! (K.O.)';
-        $('end-title').className = 'modal-title crimson';
-        $('end-sub').textContent = `${currentRound}라운드에서 쓰러졌습니다. 다음 도전에 복수해 보세요!`;
-        $('end-box-label').textContent = '최종 결과';
-        $('end-box-val').textContent = '꽝 (보상 초기화)';
-        $('end-modal').classList.add('open');
+      if (currentRound >= 10) {
+        SFX.playVictory();
+        setText('end-emoji', '👑');
+        setText('end-title', '10라운드 전승 CHAMPION!');
+        $('end-title').className = 'modal-title gold';
+        setText('end-sub', '10명의 강적을 모두 쓰러뜨리고 최종 벨트를 차지했습니다!');
+        setText('end-box-label', '최종 챔피언 보상');
+        setText('end-box-val', roundRewards[9]);
+        $('end-modal')?.classList.add('open');
+        return;
       }
+
+      const curReward = roundRewards[currentRound - 1];
+      const nextReward = roundRewards[currentRound];
+      const healAmt = Math.round(JENNIE_MAX_HP * BETWEEN_ROUND_HEAL_PCT);
+      const previewHp = Math.min(JENNIE_MAX_HP, Math.ceil(jennie.hp) + healAmt);
+
+      setText('gs-title', `${currentRound}라운드 K.O. 승리!`);
+      setText('gs-cur-reward', curReward);
+      setText('gs-next-label', `다음 라운드(${currentRound + 1}R) 보상`);
+      setText('gs-next-reward', nextReward);
+      setText('gs-hp-note', `💚 다음 라운드 시작 체력: ${previewHp} / ${JENNIE_MAX_HP} (+${healAmt} 회복)`);
+
+      $('gostop-modal')?.classList.add('open');
     }
 
     function confirmStopPrize() {
-      $('gostop-modal').classList.remove('open');
+      $('gostop-modal')?.classList.remove('open');
       SFX.playVictory();
-      $('end-emoji').textContent = '🎁✨';
-      $('end-title').textContent = `${currentRound}라운드 보상 확정!`;
+      setText('end-emoji', '🎁');
+      setText('end-title', `${currentRound}라운드 보상 확정!`);
       $('end-title').className = 'modal-title gold';
-      $('end-sub').textContent = '현명한 선택으로 보상을 안전하게 챙겼습니다!';
-      $('end-box-label').textContent = '확정 획득 보상';
-      $('end-box-val').textContent = rewards[currentRound - 1];
-      $('end-modal').classList.add('open');
+      setText('end-sub', '승리한 시점에서 멋지게 멈춰 보상을 확보했습니다!');
+      setText('end-box-label', '획득한 보상');
+      setText('end-box-val', roundRewards[currentRound - 1]);
+      $('end-modal')?.classList.add('open');
     }
 
     function proceedNextRound() {
-      $('gostop-modal').classList.remove('open');
-      currentRound++;
-      const heal = Math.round(JENNIE_MAX_HP * JENNIE_HEAL_RATIO);
-      jennie.hp = Math.min(JENNIE_MAX_HP, jennie.hp + heal);
-      setupRound(currentRound, false);
+      $('gostop-modal')?.classList.remove('open');
+      const healAmt = Math.round(JENNIE_MAX_HP * BETWEEN_ROUND_HEAL_PCT);
+      jennie.hp = Math.min(JENNIE_MAX_HP, Math.ceil(jennie.hp) + healAmt);
+      setupRound(currentRound + 1, true);
+    }
+
+    function openDefeatModal() {
+      matchState = 'MODAL';
+      SFX.playDefeat();
+      setText('end-emoji', '💥');
+      setText('end-title', `${currentRound}라운드 K.O. 패배!`);
+      $('end-title').className = 'modal-title crimson';
+      setText('end-sub', `${CHALLENGERS[activeChallengerKey].label}의 맹공에 쓰러졌습니다. 다시 도전해보세요!`);
+      setText('end-box-label', '최종 결과');
+      setText('end-box-val', '보상 미획득 (1R부터 재도전)');
+      $('end-modal')?.classList.add('open');
     }
 
     function startNewRun() {
-      $('gostop-modal').classList.remove('open');
-      $('end-modal').classList.remove('open');
-      currentRound = 1;
-      jennie.hp = JENNIE_MAX_HP;
-      setupRound(1, true);
+      $('gostop-modal')?.classList.remove('open');
+      $('end-modal')?.classList.remove('open');
+      setupRound(1, false);
     }
 
-    function setupRound(roundNum, resetHp = false) {
-      const stats = getRoundStats(roundNum);
-      if (resetHp) jennie.hp = JENNIE_MAX_HP;
-      jennie.stamina = 100;
-      jennie.x = -1.6; jennie.z = 0; jennie.action = 'IDLE'; jennie.actTime = 0;
-      jennie.comboCount = 0; jennie.counterReady = false;
-      jennieRig.setExpression('idle');
-      jennieRig.bodyPivot.position.set(0, 0, 0); jennieRig.bodyPivot.rotation.set(0, 0, 0);
+    function updateFightHUD() {
+      const jPct = THREE.MathUtils.clamp((jennie.hp / jennie.maxHp) * 100, 0, 100);
+      const oPct = THREE.MathUtils.clamp((opp.hp / opp.maxHp) * 100, 0, 100);
+      const sPct = THREE.MathUtils.clamp((jennie.stamina / jennie.maxStamina) * 100, 0, 100);
 
-      opp.maxHp = stats.hp; opp.hp = stats.hp;
-      opp.x = 1.6; opp.z = 0; opp.action = 'IDLE'; opp.actTime = 0;
-      opp.counterReady = false; opp.comboLeft = 0; opp.stunDelay = 0;
-      opp.aiCooldown = 0.85;
+      setText('jennie-hp-text', `${Math.max(0, Math.ceil(jennie.hp))} / ${jennie.maxHp}`);
+      setText('opp-hp-text', `${Math.max(0, Math.ceil(opp.hp))} / ${opp.maxHp}`);
 
-      mountOpponentForRound();
-      matchState = 'FIGHTING';
-      updateHpHUD(true);
-      updateComboUI();
-      renderRewardLadder();
-      $('hud-round').textContent = `ROUND ${roundNum} / 10`;
-      $('hud-prize').textContent = `🎁 ${rewards[roundNum - 1]}`;
-      updateJumbotron(`ROUND ${roundNum}`, CHALLENGER_META[opp.type].short);
-      SFX.playBell(2);
-    }
-
-    /* =========================================================================
-     * 9. HUD, CAMERA PRESETS & CONTROLS
-     * ========================================================================= */
-    function updateHpHUD(instant = false) {
-      const jp = Math.max(0, Math.min(100, (jennie.hp / jennie.maxHp) * 100));
-      const op = Math.max(0, Math.min(100, (opp.hp / opp.maxHp) * 100));
-      $('jennie-hp-text').textContent = `${jennie.hp} / ${jennie.maxHp}`;
-      $('opp-hp-text').textContent = `${opp.hp} / ${opp.maxHp}`;
-      $('jennie-hp-fill').style.width = `${jp}%`;
-      $('opp-hp-fill').style.width = `${op}%`;
-
-      if (instant) {
-        $('jennie-hp-trail').style.transition = 'none';
-        $('opp-hp-trail').style.transition = 'none';
-        $('jennie-hp-trail').style.width = `${jp}%`;
-        $('opp-hp-trail').style.width = `${op}%`;
-        void $('jennie-hp-trail').offsetWidth;
-        $('jennie-hp-trail').style.transition = '';
-        $('opp-hp-trail').style.transition = '';
-      } else {
-        $('jennie-hp-trail').style.width = `${jp}%`;
-        $('opp-hp-trail').style.width = `${op}%`;
+      const jf = $('jennie-hp-fill'), jt = $('jennie-hp-trail');
+      const of = $('opp-hp-fill'), ot = $('opp-hp-trail');
+      const sf = $('jennie-stamina-fill');
+      if (jf) jf.style.width = `${jPct}%`;
+      if (jt) jt.style.width = `${jPct}%`;
+      if (of) of.style.width = `${oPct}%`;
+      if (ot) ot.style.width = `${oPct}%`;
+      if (sf) {
+        sf.style.width = `${sPct}%`;
+        sf.classList.toggle('low', sPct < 25);
       }
-      $('pinch-flag').classList.toggle('active', jennie.hp > 0 && (jennie.hp / jennie.maxHp) < 0.35);
-    }
 
-    function updateStaminaUI() {
-      const pct = Math.max(0, Math.min(100, jennie.stamina));
-      const el = $('jennie-stamina-fill');
-      el.style.width = `${pct}%`;
-      el.classList.toggle('low', pct < 22);
-    }
+      const pinch = $('pinch-flag');
+      if (pinch) pinch.classList.toggle('active', jennie.hp > 0 && jennie.hp < jennie.maxHp * 0.35);
 
-    function updateRecordUI() {
-      $('rec-wins').textContent = `${totalWins}승`;
-      $('rec-losses').textContent = `${totalLosses}패`;
-    }
+      setText('rec-wins', `${totalWins}승`);
+      setText('rec-losses', `${totalLosses}패`);
 
-    function updateComboUI() {
-      const el = $('combo-badge');
-      if (jennie.comboCount >= 2) { el.textContent = `🔥 ${jennie.comboCount} HIT COMBO!`; el.classList.add('visible'); }
-      else el.classList.remove('visible');
+      const punchBtn = $('btn-punch');
+      if (punchBtn) punchBtn.disabled = (matchState !== 'FIGHTING' || jennie.action !== 'IDLE');
+
+      updateJumbotronTexture();
     }
 
     function renderRewardLadder() {
-      $('ladder-progress').textContent = `${Math.min(highestCleared, 10)} / 10`;
-      $('ladder-list').innerHTML = rewards.map((txt, i) => {
-        const r = i + 1;
+      const list = $('ladder-list');
+      if (!list) return;
+      setText('ladder-progress', `${currentRound - 1} / 10`);
+      list.innerHTML = roundRewards.map((txt, idx) => {
+        const r = idx + 1;
         let cls = 'ladder-row';
         if (r < currentRound) cls += ' cleared';
         else if (r === currentRound) cls += ' current';
-        return `<div class="${cls}"><span class="r-num">${r}R</span><span class="r-txt">${escapeHtml(txt)}</span></div>`;
+        return `<div class="${cls}"><span class="r-num">${r}R</span><span class="r-txt">${txt}</span></div>`;
       }).join('');
     }
 
-    function escapeHtml(s) {
-      return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    function openRewardModal() {
+      const list = $('reward-editor-list');
+      if (!list) return;
+      list.innerHTML = roundRewards.map((val, idx) => `
+        <div class="ed-row">
+          <div class="ed-r">${idx + 1}R</div>
+          <input class="ed-in" type="text" data-idx="${idx}" value="${val.replace(/"/g, '&quot;')}" maxlength="22">
+        </div>
+      `).join('');
+      $('reward-modal')?.classList.add('open');
     }
 
-    function setCameraPreset(p) {
-      camPreset = p;
-      [1, 2, 3].forEach(i => $(`cam-${i}`).classList.toggle('active', i === p));
+    function resetDefaultRewards() {
+      roundRewards = [...DEFAULT_REWARDS];
+      try { localStorage.setItem(REWARD_STORAGE_KEY, JSON.stringify(roundRewards)); } catch (e) {}
+      openRewardModal();
+    }
+
+    function saveRewardEditor() {
+      const inputs = document.querySelectorAll('#reward-editor-list .ed-in');
+      const next = [];
+      for (let i = 0; i < 10; i++) {
+        next.push(String(inputs[i]?.value || '').trim() || DEFAULT_REWARDS[i]);
+      }
+      roundRewards = next;
+      try { localStorage.setItem(REWARD_STORAGE_KEY, JSON.stringify(roundRewards)); } catch (e) {}
+      $('reward-modal')?.classList.remove('open');
+      setText('hud-prize', `🎁 ${roundRewards[currentRound - 1]}`);
+      renderRewardLadder();
+      updateJumbotronTexture();
+    }
+
+    /* =========================================================================
+     * 10. CONTROLS, AI & REAL-TIME ANIMATION LOOP
+     * ========================================================================= */
+    const keys = { w: false, a: false, s: false, d: false, up: false, down: false, left: false, right: false };
+
+    function setupInputs() {
+      window.addEventListener('keydown', e => {
+        const tag = e.target?.tagName?.toLowerCase() || '';
+        if (tag === 'input' || tag === 'select') return;
+        const k = e.key.toLowerCase();
+        if (k === 'w') keys.w = true;
+        if (k === 'a') keys.a = true;
+        if (k === 's') keys.s = true;
+        if (k === 'd') keys.d = true;
+        if (e.key === 'ArrowUp') keys.up = true;
+        if (e.key === 'ArrowDown') keys.down = true;
+        if (e.key === 'ArrowLeft') keys.left = true;
+        if (e.key === 'ArrowRight') keys.right = true;
+
+        if (!e.repeat) {
+          if (e.code === 'Space') { e.preventDefault(); playerPunchInput(); }
+          if (e.key === 'Shift') {
+            jennie.guardHeld = true;
+            jennie.guardTapTimer = 0.35;
+            $('btn-guard')?.classList.add('active');
+          }
+          if (k === 'q') toggleAutoBattle();
+          if (k === 'h') toggleHud();
+          if (k === 'r') startNewRun();
+          if (e.key === '1') setCameraPreset(1);
+          if (e.key === '2') setCameraPreset(2);
+          if (e.key === '3') setCameraPreset(3);
+        }
+      });
+
+      window.addEventListener('keyup', e => {
+        const k = e.key.toLowerCase();
+        if (k === 'w') keys.w = false;
+        if (k === 'a') keys.a = false;
+        if (k === 's') keys.s = false;
+        if (k === 'd') keys.d = false;
+        if (e.key === 'ArrowUp') keys.up = false;
+        if (e.key === 'ArrowDown') keys.down = false;
+        if (e.key === 'ArrowLeft') keys.left = false;
+        if (e.key === 'ArrowRight') keys.right = false;
+        if (e.key === 'Shift') {
+          jennie.guardHeld = false;
+          $('btn-guard')?.classList.remove('active');
+        }
+      });
+
+      const guardBtn = $('btn-guard');
+      if (guardBtn) {
+        const gDown = e => { if (e?.cancelable) e.preventDefault(); initAudio(); jennie.guardHeld = true; jennie.guardTapTimer = 0.4; guardBtn.classList.add('active'); };
+        const gUp = () => { jennie.guardHeld = false; guardBtn.classList.remove('active'); };
+        guardBtn.addEventListener('mousedown', gDown);
+        guardBtn.addEventListener('touchstart', gDown, { passive: false });
+        window.addEventListener('mouseup', gUp);
+        window.addEventListener('touchend', gUp);
+      }
+
+      document.querySelectorAll('#mini-dpad .dpad-btn').forEach(btn => {
+        const dir = btn.dataset.dir;
+        const press = e => { if (e?.cancelable) e.preventDefault(); keys[dir] = true; btn.classList.add('pressed'); };
+        const rel = () => { keys[dir] = false; btn.classList.remove('pressed'); };
+        btn.addEventListener('mousedown', press);
+        btn.addEventListener('touchstart', press, { passive: false });
+        window.addEventListener('mouseup', rel);
+        window.addEventListener('touchend', rel);
+      });
     }
 
     function toggleAutoBattle() {
       autoBattle = !autoBattle;
       const btn = $('btn-auto');
-      btn.classList.toggle('active', autoBattle);
-      btn.textContent = autoBattle ? '⚡ 자동 전투: ON (A)' : '⚡ 자동 전투: OFF (A)';
+      if (btn) {
+        btn.textContent = `⚡ 자동 전투: ${autoBattle ? 'ON' : 'OFF'} (Q)`;
+        btn.classList.toggle('active', autoBattle);
+      }
     }
 
     function toggleHud() {
       hudHidden = !hudHidden;
-      $('hud-layer').classList.toggle('ui-hidden', hudHidden);
-      $('mini-dpad').style.opacity = hudHidden ? '0' : '1';
-      $('mini-dpad').style.pointerEvents = hudHidden ? 'none' : 'auto';
-      $('btn-toggle-ui').textContent = hudHidden ? 'H: UI 보이기' : 'H: UI 숨기기';
+      $('hud-layer')?.classList.toggle('ui-hidden', hudHidden);
+      setText('btn-toggle-ui', hudHidden ? 'H: UI 보이기' : 'H: UI 숨기기');
     }
 
     function onSelectOpponentMode(val) {
-      opponentMode = val;
-      if (matchState === 'FIGHTING') mountOpponentForRound();
+      selectedOppMode = val;
+      if (val === 'cycle') activeChallengerKey = CHALLENGER_CYCLE[(currentRound - 1) % CHALLENGER_CYCLE.length];
+      else activeChallengerKey = val;
+      buildOpponentRig(activeChallengerKey);
+      setText('opp-name-text', CHALLENGERS[activeChallengerKey].label);
     }
 
-    function openRewardModal() {
-      $('reward-editor-list').innerHTML = rewards.map((r, i) => `
-        <div class="ed-row"><div class="ed-r">${i + 1}R</div><input class="ed-in" id="ed-rew-${i}" type="text" value="${escapeHtml(r)}" maxlength="24"></div>
-      `).join('');
-      $('reward-modal').classList.add('open');
+    function setCameraPreset(num) {
+      cameraPreset = num;
+      [1, 2, 3].forEach(n => $(`cam-${n}`)?.classList.toggle('active', n === num));
     }
 
-    function resetDefaultRewards() {
-      DEFAULT_REWARDS.forEach((r, i) => { const el = $(`ed-rew-${i}`); if (el) el.value = r; });
-    }
+    function updateFighterAnimation(f, rig, other, dt, elapsed, isJennie) {
+      if (!rig) return;
 
-    function saveRewardEditor() {
-      const next = [];
-      for (let i = 0; i < 10; i++) next.push(($(`ed-rew-${i}`)?.value || '').trim() || DEFAULT_REWARDS[i]);
-      rewards = next;
-      try { localStorage.setItem(REWARD_STORAGE_KEY, JSON.stringify(rewards)); } catch (e) {}
-      $('reward-modal').classList.remove('open');
-      renderRewardLadder();
-      $('hud-prize').textContent = `🎁 ${rewards[currentRound - 1]}`;
-    }
-
-    function setupControls() {
-      window.addEventListener('keydown', (e) => {
-        const tag = e.target?.tagName?.toLowerCase() || '';
-        if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
-
-        if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') keys.w = true;
-        if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') keys.s = true;
-        if (e.key === 'a' || e.key === 'ArrowLeft') keys.a = true;
-        if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') keys.d = true;
-        if (e.key === 'Shift' || e.key === 'k' || e.key === 'K') {
-          keys.shift = true; jennie.guardHeld = true; jennie.guardTapTimer = 0.45;
-          $('btn-guard').classList.add('active');
-        }
-
-        if (e.repeat) return;
-        if (e.code === 'Space' || e.key === 'j' || e.key === 'J') { e.preventDefault(); playerPunchInput(); }
-        else if (e.key === 'A' && !e.shiftKey) toggleAutoBattle();
-        else if (e.key === 'h' || e.key === 'H') toggleHud();
-        else if (e.key === 'r' || e.key === 'R') startNewRun();
-        else if (e.key === '1') setCameraPreset(1);
-        else if (e.key === '2') setCameraPreset(2);
-        else if (e.key === '3') setCameraPreset(3);
-      });
-
-      window.addEventListener('keyup', (e) => {
-        if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') keys.w = false;
-        if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') keys.s = false;
-        if (e.key === 'a' || e.key === 'ArrowLeft') keys.a = false;
-        if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') keys.d = false;
-        if (e.key === 'Shift' || e.key === 'k' || e.key === 'K') {
-          keys.shift = false; jennie.guardHeld = false;
-          $('btn-guard').classList.remove('active');
-        }
-      });
-
-      const gb = $('btn-guard');
-      gb.addEventListener('pointerdown', (e) => { e.preventDefault(); ensureAudio(); jennie.guardHeld = true; jennie.guardTapTimer = 0.5; gb.classList.add('active'); });
-      window.addEventListener('pointerup', () => { jennie.guardHeld = false; gb.classList.remove('active'); });
-
-      document.querySelectorAll('#mini-dpad .dpad-btn').forEach(btn => {
-        const k = { up: 'w', down: 's', left: 'a', right: 'd' }[btn.dataset.dir];
-        btn.addEventListener('pointerdown', (e) => { e.preventDefault(); keys[k] = true; btn.classList.add('pressed'); });
-        const off = () => { keys[k] = false; btn.classList.remove('pressed'); };
-        btn.addEventListener('pointerup', off); btn.addEventListener('pointerleave', off);
-      });
-
-      $('canvas-container').addEventListener('pointerdown', () => playerPunchInput());
-    }
-
-    function onWindowResize() {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    }
-
-    /* =========================================================================
-     * 10. FIGHTER ANIMATION & AGGRESSIVE SMART AI
-     * ========================================================================= */
-    function updateFighterMotion(f, rig, other, dt, elapsed, isJennie) {
-      const targetYaw = Math.atan2(other.x - f.x, other.z - f.z);
-      let dyaw = targetYaw - f.yaw;
-      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
-      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
-      f.yaw += dyaw * Math.min(1, dt * 13);
-
+      if (f.action !== 'KO') {
+        const targetYaw = Math.atan2(other.x - f.x, other.z - f.z);
+        f.yaw = targetYaw;
+      }
       rig.root.position.set(f.x, RING_Y, f.z);
       rig.root.rotation.y = f.yaw;
-
       if (rig.shieldMesh) rig.shieldMesh.material.opacity *= Math.pow(0.82, dt * 60);
-      if (rig.glintMesh) rig.glintMesh.material.opacity *= Math.pow(0.82, dt * 60);
+
+      if (isJennie && rig.glbActive && rig.glbSolver) {
+        if (matchState === 'ULTIMATE' && ultState.isJennie) return;
+        if (f.action === 'KO') {
+          f.actTime += dt;
+          rig.glbSolver.updatePose({
+            mode: 'KO',
+            u: Math.min(1, f.actTime / 0.65),
+            moveSpeed: 0,
+            walkPhase: 0
+          }, dt, elapsed);
+          return;
+        }
+        if (f.action === 'IDLE') {
+          let mode = (f.guardHeld || f.guardTapTimer > 0) ? 'GUARD' : 'IDLE';
+          if (koWinner === 'jennie' && matchState === 'KO_ANIM') mode = 'VICTORY';
+          rig.glbSolver.updatePose({
+            mode,
+            u: 0,
+            moveSpeed: f.moveSpeed,
+            walkPhase: f.walkPhase
+          }, dt, elapsed);
+          return;
+        }
+        f.actTime += dt;
+        const u = Math.min(1, f.actTime / Math.max(0.01, f.actDur));
+        if (f.action === 'DASH') {
+          const dx = other.x - f.x, dz = other.z - f.z;
+          const dist = Math.hypot(dx, dz) || 1;
+          if (dist > 1.52) {
+            const step = Math.min(dist - 1.44, 8.2 * dt);
+            f.x = THREE.MathUtils.clamp(f.x + (dx / dist) * step, -RING_LIMIT, RING_LIMIT);
+            f.z = THREE.MathUtils.clamp(f.z + (dz / dist) * step, -RING_LIMIT, RING_LIMIT);
+          }
+          if (u >= 1 || dist <= 1.60) {
+            f.action = 'WINDUP';
+            f.actTime = 0;
+            f.actDur = f.move.windup;
+          }
+        } else if (f.action === 'WINDUP' && u >= 1) {
+          f.action = 'STRIKE';
+          f.actTime = 0;
+          f.actDur = f.move.strike;
+          resolveBasicStrike(f, other, true);
+        } else if (f.action === 'STRIKE' && u >= 1) {
+          f.action = 'RECOVER';
+          f.actTime = 0;
+          f.actDur = f.move.recover;
+        } else if ((f.action === 'RECOVER' || f.action === 'DEFEND' || f.action === 'HURT') && u >= 1) {
+          f.action = 'IDLE';
+        }
+        rig.glbSolver.updatePose({
+          mode: f.action,
+          u,
+          moveId: f.move ? f.move.id : 'jab',
+          defType: f.defType,
+          moveSpeed: f.moveSpeed,
+          walkPhase: f.walkPhase
+        }, dt, elapsed);
+        return;
+      }
 
       if (f.action === 'KO') {
         f.actTime += dt;
         const fall = Math.min(1, f.actTime / 0.65);
-        rig.bodyPivot.rotation.x = -fall * (Math.PI * 0.49);
-        // Canvas bounce on fall
-        const bounce = fall > 0.72 ? Math.abs(Math.sin((fall - 0.72) * Math.PI * 3.5)) * 0.18 : Math.sin(fall * Math.PI) * 0.42;
-        rig.bodyPivot.position.y = bounce;
-        if (rig.dizzyStars) rig.dizzyStars.rotation.y += dt * 4.5;
+        rig.bodyPivot.rotation.x = -fall * (Math.PI * 0.48);
+        rig.bodyPivot.position.y = Math.sin(fall * Math.PI) * 0.25;
         return;
       }
 
-      if (f.action === 'IDLE') {
-        const bob = Math.abs(Math.sin(elapsed * 5.0 + (isJennie ? 0 : 1.5))) * 0.06;
-        rig.bodyPivot.position.set(0, bob, 0);
-        rig.bodyPivot.rotation.set(0, Math.sin(elapsed * 2.5) * 0.08, 0);
+      rig.bodyPivot.rotation.x *= 0.85;
+      rig.bodyPivot.rotation.z *= 0.85;
 
-        const guarding = isJennie && (f.guardHeld || f.guardTapTimer > 0);
-        if (guarding) {
-          rig.leftArm.position.set(0.18, 1.54, 0.36);
-          rig.rightArm.position.set(-0.18, 1.54, 0.36);
-          if (rig.shieldMesh) rig.shieldMesh.material.opacity = 0.48;
-        } else {
-          const sx = isJennie ? 0.29 : 0.48;
-          rig.leftArm.position.set(sx, 1.42, 0.10 + Math.sin(elapsed * 5.0) * 0.04);
-          rig.rightArm.position.set(-sx, 1.42, 0.10 - Math.sin(elapsed * 5.0) * 0.04);
-          rig.leftArm.rotation.set(-0.22, 0, 0);
-          rig.rightArm.rotation.set(-0.22, 0, 0);
+      const bob = Math.abs(Math.sin(elapsed * 5.2 + (isJennie ? 0 : 1.7))) * 0.04;
+      const airY = (!isJennie && opp.launchY > 0) ? opp.launchY : 0;
+      rig.bodyPivot.position.set(0, bob + airY, 0);
+
+      if (f.action === 'IDLE') {
+        const guarding = isJennie && (jennie.guardHeld || jennie.guardTapTimer > 0);
+        rig.leftArm.position.set(guarding ? -0.18 : -0.30, guarding ? 1.56 : 1.44, guarding ? 0.26 : 0.08 + Math.sin(elapsed * 6) * 0.03);
+        rig.rightArm.position.set(guarding ? 0.18 : 0.30, guarding ? 1.56 : 1.42, guarding ? 0.26 : 0.05 - Math.sin(elapsed * 6) * 0.03);
+        if (isJennie && koWinner === 'jennie' && matchState === 'KO_ANIM') {
+          rig.leftArm.position.y = 1.95 + Math.sin(elapsed * 8) * 0.08;
+          rig.rightArm.position.y = 1.95 - Math.sin(elapsed * 8) * 0.08;
         }
         return;
       }
@@ -2635,297 +3404,282 @@
           f.x = THREE.MathUtils.clamp(f.x + (dx / dist) * step, -RING_LIMIT, RING_LIMIT);
           f.z = THREE.MathUtils.clamp(f.z + (dz / dist) * step, -RING_LIMIT, RING_LIMIT);
         }
-        rig.bodyPivot.rotation.x = 0.18;
         if (u >= 1 || dist <= 1.60) {
-          f.action = 'WINDUP'; f.actTime = 0; f.actDur = f.move.windup;
+          f.action = 'WINDUP';
+          f.actTime = 0;
+          f.actDur = f.move.windup;
         }
       } else if (f.action === 'WINDUP') {
-        const id = f.move.id;
-        if (id === 'jab') { rig.bodyPivot.rotation.y = 0.22 * u; rig.leftArm.position.z = 0.08 - 0.18 * u; }
-        else if (id === 'straight') { rig.bodyPivot.rotation.y = -0.45 * u; rig.rightArm.position.z = 0.08 - 0.26 * u; }
-        else if (id === 'hook') { rig.bodyPivot.rotation.y = -0.62 * u; rig.rightArm.position.x = -0.52 * u - 0.30; }
-        else if (id === 'body') { rig.bodyPivot.position.y = -0.28 * u; rig.bodyPivot.rotation.x = 0.22 * u; }
-        else if (id === 'uppercut') { rig.bodyPivot.position.y = -0.36 * u; rig.rightArm.position.y = 1.40 - 0.42 * u; }
+        rig.bodyPivot.rotation.y = -0.32 * u;
+        rig.rightArm.position.z = 0.05 - 0.18 * u;
         if (u >= 1) {
-          f.action = 'STRIKE'; f.actTime = 0; f.actDur = f.move.strike;
+          f.action = 'STRIKE';
+          f.actTime = 0;
+          f.actDur = f.move.strike;
           resolveBasicStrike(f, other, isJennie);
         }
       } else if (f.action === 'STRIKE') {
-        const id = f.move.id;
-        if (id === 'jab') { rig.bodyPivot.rotation.y = -0.25 * u; rig.leftArm.position.z = 0.72; }
-        else if (id === 'straight') { rig.bodyPivot.rotation.y = 0.55 * u; rig.rightArm.position.z = 0.88; }
-        else if (id === 'hook') { rig.bodyPivot.rotation.y = 0.72 * u; rig.rightArm.position.set(0.24, 1.44, 0.70); }
-        else if (id === 'body') { rig.bodyPivot.position.y = -0.22; rig.rightArm.position.set(-0.1, 1.04, 0.78); }
-        else if (id === 'uppercut') { rig.bodyPivot.position.y = 0.26 * u; rig.rightArm.position.set(-0.12, 1.92, 0.64); }
-        if (u >= 1) { f.action = 'RECOVER'; f.actTime = 0; f.actDur = f.move.recover; }
+        const ext = Math.sin(u * Math.PI);
+        rig.bodyPivot.rotation.y = 0.38 * ext;
+        if (f.move.id === 'jab') {
+          rig.leftArm.position.z = 0.08 + f.move.lunge * ext;
+        } else {
+          rig.rightArm.position.z = 0.05 + f.move.lunge * ext;
+          if (f.move.id === 'uppercut') rig.rightArm.position.y = 1.42 + 0.45 * ext;
+          if (f.move.id === 'body') rig.rightArm.position.y = 1.42 - 0.28 * ext;
+        }
+        if (u >= 1) {
+          f.action = 'RECOVER';
+          f.actTime = 0;
+          f.actDur = f.move.recover;
+        }
       } else if (f.action === 'RECOVER') {
-        rig.bodyPivot.position.y *= (1 - u);
-        rig.bodyPivot.rotation.set(0, 0, 0);
+        rig.bodyPivot.rotation.y = 0.2 * (1 - u);
         if (u >= 1) {
           f.action = 'IDLE';
-          if (isJennie) jennieRig.setExpression('idle');
+          if (isJennie && jennieRig) jennieRig.setExpression('idle');
         }
       } else if (f.action === 'DEFEND') {
-        const wave = Math.sin(u * Math.PI);
-        if (f.defType === 'block') {
-          rig.leftArm.position.set(0.16, 1.54, 0.38);
-          rig.rightArm.position.set(-0.16, 1.54, 0.38);
-          if (rig.shieldMesh) rig.shieldMesh.material.opacity = wave * 0.88;
-        } else if (f.defType === 'slip') rig.bodyPivot.rotation.z = wave * 0.58;
-        else if (f.defType === 'weave') { rig.bodyPivot.position.y = -wave * 0.52; rig.bodyPivot.rotation.z = Math.sin(u * Math.PI * 2) * 0.32; }
-        else if (f.defType === 'sway') rig.bodyPivot.rotation.x = -wave * 0.55;
+        const w = Math.sin(u * Math.PI);
+        if (f.defType === 'slip') rig.bodyPivot.rotation.z = 0.36 * w;
+        else if (f.defType === 'weave') rig.bodyPivot.position.y = -0.28 * w;
+        else if (f.defType === 'sway') rig.bodyPivot.rotation.x = -0.34 * w;
         if (u >= 1) f.action = 'IDLE';
       } else if (f.action === 'HURT') {
-        const wave = Math.sin(u * Math.PI);
-        if (f.defType === 'uppercut') { rig.bodyPivot.position.y = wave * 0.74; rig.bodyPivot.rotation.x = -wave * 0.45; }
-        else if (f.defType === 'body') { rig.bodyPivot.rotation.x = wave * 0.52; rig.bodyPivot.position.y = -wave * 0.18; }
-        else { rig.bodyPivot.rotation.x = -wave * 0.36; rig.bodyPivot.rotation.z = wave * 0.26; }
-        if (u >= 1) { f.action = 'IDLE'; if (isJennie) jennieRig.setExpression('idle'); }
+        const w = Math.sin(u * Math.PI);
+        rig.bodyPivot.rotation.x = (f.defType === 'body' ? 0.38 : -0.34) * w;
+        if (u >= 1) f.action = 'IDLE';
       }
     }
 
-    function updateAIAndMovement(dt) {
-      const stats = getRoundStats(currentRound);
+    let lastTime = performance.now();
 
-      // Jennie Stamina Regeneration
-      if (jennie.action === 'IDLE' || jennie.action === 'DEFEND') {
-        const regen = (jennie.guardHeld || jennie.guardTapTimer > 0) ? 16 : 28;
-        jennie.stamina = Math.min(jennie.maxStamina, jennie.stamina + regen * dt);
+    function animate(now) {
+      requestAnimationFrame(animate);
+      try {
+      const tNow = typeof now === 'number' ? now : performance.now();
+      const rawDt = Math.min(Math.max((tNow - lastTime) / 1000, 0.001), 0.05);
+      lastTime = tNow;
+
+      if (hitstopTimer > 0) {
+        hitstopTimer = Math.max(0, hitstopTimer - rawDt);
+        renderer.render(scene, camera);
+        return;
       }
-      updateStaminaUI();
 
+      if (slowMoTimer > 0) {
+        slowMoTimer = Math.max(0, slowMoTimer - rawDt);
+      } else {
+        slowMoFactor = 1.0;
+      }
+      const dt = rawDt * slowMoFactor;
+      const elapsed = tNow * 0.001;
+
+      if (jennieRig) jennieRig.updateBlink(dt);
       if (jennie.guardTapTimer > 0) jennie.guardTapTimer = Math.max(0, jennie.guardTapTimer - dt);
       if (jennie.comboTimer > 0) {
         jennie.comboTimer -= dt;
-        if (jennie.comboTimer <= 0) { jennie.comboCount = 0; updateComboUI(); }
+        if (jennie.comboTimer <= 0) {
+          jennie.comboCount = 0;
+          $('combo-badge')?.classList.remove('visible');
+        }
+      }
+      if (opp.bodyStunTimer > 0) opp.bodyStunTimer = Math.max(0, opp.bodyStunTimer - dt);
+      if (opp.launchY > 0 || opp.launchVel > 0) {
+        opp.launchY += opp.launchVel * dt;
+        opp.launchVel -= 18 * dt;
+        if (opp.launchY <= 0) { opp.launchY = 0; opp.launchVel = 0; }
       }
 
-      // 1. Jennie Movement (Manual or Smart Auto-Battle)
-      if (jennie.action === 'IDLE') {
-        if (autoBattle) {
-          const dx = opp.x - jennie.x, dz = opp.z - jennie.z;
+      if (matchState === 'FIGHTING') {
+        const regenRate = jennie.action === 'IDLE' ? 24 : 9;
+        jennie.stamina = Math.min(jennie.maxStamina, jennie.stamina + regenRate * dt);
+        if (Math.floor(elapsed * 20) % 2 === 0) updateFightHUD();
+
+        // 1. Jennie Movement (Manual or Smart Auto-Battle)
+        const prevJx = jennie.x, prevJz = jennie.z;
+        if (jennie.action === 'IDLE') {
+          let mx = (keys.d || keys.right ? 1 : 0) - (keys.a || keys.left ? 1 : 0);
+          let mz = (keys.s || keys.down ? 1 : 0) - (keys.w || keys.up ? 1 : 0);
+          const mLen = Math.hypot(mx, mz);
+          if (mLen > 0) {
+            mx /= mLen; mz /= mLen;
+            jennie.x = THREE.MathUtils.clamp(jennie.x + mx * 3.8 * dt, -RING_LIMIT, RING_LIMIT);
+            jennie.z = THREE.MathUtils.clamp(jennie.z + mz * 3.8 * dt, -RING_LIMIT, RING_LIMIT);
+          } else if (autoBattle) {
+            const dx = opp.x - jennie.x, dz = opp.z - jennie.z;
+            const dist = Math.hypot(dx, dz) || 1;
+            jennie.aiStrafeTimer -= dt;
+            if (jennie.aiStrafeTimer <= 0) { jennie.aiStrafeDir *= -1; jennie.aiStrafeTimer = 1.2 + Math.random(); }
+            if (dist > 2.2) {
+              jennie.x = THREE.MathUtils.clamp(jennie.x + (dx / dist) * 3.1 * dt, -RING_LIMIT, RING_LIMIT);
+              jennie.z = THREE.MathUtils.clamp(jennie.z + (dz / dist) * 3.1 * dt, -RING_LIMIT, RING_LIMIT);
+            } else {
+              jennie.x = THREE.MathUtils.clamp(jennie.x + (-dz / dist) * jennie.aiStrafeDir * 2.0 * dt, -RING_LIMIT, RING_LIMIT);
+              jennie.z = THREE.MathUtils.clamp(jennie.z + (dx / dist) * jennie.aiStrafeDir * 2.0 * dt, -RING_LIMIT, RING_LIMIT);
+            }
+            jennie.aiCooldown -= dt;
+            if (jennie.aiCooldown <= 0 && jennie.stamina >= 18) {
+              jennie.aiCooldown = 0.72 + Math.random() * 0.45;
+              launchFighterAttack(jennie, opp, true);
+            }
+          }
+        }
+        jennie.moveSpeed = Math.hypot(jennie.x - prevJx, jennie.z - prevJz) / Math.max(dt, 0.001);
+        if (jennie.moveSpeed > 0.15) jennie.walkPhase += dt * 11.5;
+
+        // 2. Aggressive Smart Opponent AI
+        if (opp.telegraphTimer > 0) {
+          opp.telegraphTimer -= dt;
+          if (opp.telegraphTimer <= 0) {
+            $('danger-vignette')?.classList.remove('active');
+            setText('opp-warn-label', 'CHALLENGER');
+            triggerAnimeUltimate(false, opp.telegraphMove);
+          }
+        } else if (opp.action === 'IDLE') {
+          const dx = jennie.x - opp.x, dz = jennie.z - opp.z;
           const dist = Math.hypot(dx, dz) || 1;
-          jennie.aiStrafeTimer -= dt;
-          if (jennie.aiStrafeTimer <= 0) { jennie.aiStrafeDir *= -1; jennie.aiStrafeTimer = 1.1 + Math.random() * 1.2; }
-          const nx = dx / dist, nz = dz / dist;
-          const radStep = dist > 2.2 ? 1 : (dist < 1.35 ? -0.7 : 0);
-          jennie.x = THREE.MathUtils.clamp(jennie.x + (nx * radStep - nz * 0.6 * jennie.aiStrafeDir) * 2.5 * dt, -RING_LIMIT, RING_LIMIT);
-          jennie.z = THREE.MathUtils.clamp(jennie.z + (nz * radStep + nx * 0.6 * jennie.aiStrafeDir) * 2.5 * dt, -RING_LIMIT, RING_LIMIT);
 
-          jennie.aiCooldown -= dt;
-          if (jennie.stamina >= 22 && (jennie.aiCooldown <= 0 || jennie.counterReady)) {
-            const doCnt = jennie.counterReady;
-            jennie.counterReady = false;
-            jennie.aiCooldown = doCnt ? 0.58 : (0.72 + Math.random() * 0.55);
-            initiateAttack(jennie, opp, true, doCnt);
+          opp.aiStrafeTimer -= dt;
+          if (opp.aiStrafeTimer <= 0) {
+            opp.aiStrafeDir *= -1;
+            opp.aiStrafeTimer = 0.9 + Math.random() * 0.8;
           }
+
+          if (dist > 1.95) {
+            const spd = 3.5 + currentRound * 0.08;
+            opp.x = THREE.MathUtils.clamp(opp.x + (dx / dist) * spd * dt, -RING_LIMIT, RING_LIMIT);
+            opp.z = THREE.MathUtils.clamp(opp.z + (dz / dist) * spd * dt, -RING_LIMIT, RING_LIMIT);
+          } else {
+            opp.x = THREE.MathUtils.clamp(opp.x + (-dz / dist) * opp.aiStrafeDir * 2.2 * dt, -RING_LIMIT, RING_LIMIT);
+            opp.z = THREE.MathUtils.clamp(opp.z + (dx / dist) * opp.aiStrafeDir * 2.2 * dt, -RING_LIMIT, RING_LIMIT);
+          }
+
+          opp.aiCooldown -= dt;
+          if (opp.aiCooldown <= 0 && dist <= 2.85) {
+            if (opp.ultReady && opp.hp < opp.maxHp * 0.55 && Math.random() < 0.22) {
+              opp.ultReady = false;
+              opp.telegraphTimer = 0.38;
+              const uKeys = ['megaton', 'meteor', 'giga'];
+              opp.telegraphMove = uKeys[Math.floor(Math.random() * uKeys.length)];
+              $('danger-vignette')?.classList.add('active');
+              setText('opp-warn-label', '⚠️ 필살기 경보! (SHIFT 가드)');
+              SFX.playTelegraphWarning();
+            } else {
+              launchFighterAttack(opp, jennie, false);
+              if (opp.comboQueue > 0) {
+                opp.comboQueue--;
+                opp.aiCooldown = 0.32;
+              } else {
+                opp.comboQueue = Math.random() < (0.34 + currentRound * 0.03) ? 1 : 0;
+                const baseCd = Math.max(0.42, 0.78 - currentRound * 0.032);
+                opp.aiCooldown = opp.bodyStunTimer > 0 ? baseCd * 1.45 : baseCd;
+              }
+            }
+          }
+        }
+      } else if (matchState === 'ULTIMATE') {
+        updateUltimateSequence(dt);
+      } else if (matchState === 'KO_ANIM') {
+        koTimer += rawDt;
+        if (koTimer >= 1.55) {
+          if (koWinner === 'jennie') openRoundVictoryModal();
+          else openDefeatModal();
+        }
+      }
+
+      // 3. Fighter Pose Updates
+      updateFighterAnimation(jennie, jennieRig, opp, dt, elapsed, true);
+      updateFighterAnimation(opp, oppRig, jennie, dt, elapsed, false);
+
+      // 4. Ring Ropes, Arena Flashes, Sparks & Punch Arcs
+      if (ropeWave > 0.01) {
+        ringRopes.forEach(r => {
+          r.mesh.position.y = r.baseY + Math.sin(elapsed * 28 + r.phase) * 0.06 * ropeWave;
+        });
+        ropeWave *= Math.pow(0.88, rawDt * 60);
+      }
+      arenaFlashLights.forEach(f => {
+        if (f.timer > 0) {
+          f.timer -= rawDt;
+          if (f.timer <= 0) f.light.intensity = 0;
+        }
+      });
+      for (let i = fxParticles.length - 1; i >= 0; i--) {
+        const p = fxParticles[i];
+        p.life -= rawDt;
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          p.mesh.material.dispose();
+          fxParticles.splice(i, 1);
         } else {
-          let mx = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
-          let mz = (keys.s ? 1 : 0) - (keys.w ? 1 : 0);
-          const m = Math.hypot(mx, mz);
-          if (m > 0) {
-            mx /= m; mz /= m;
-            const spd = jennie.guardHeld ? 1.8 : 3.5;
-            jennie.x = THREE.MathUtils.clamp(jennie.x + mx * spd * dt, -RING_LIMIT, RING_LIMIT);
-            jennie.z = THREE.MathUtils.clamp(jennie.z + mz * spd * dt, -RING_LIMIT, RING_LIMIT);
-          }
+          p.vy -= 9.5 * rawDt;
+          p.mesh.position.x += p.vx * rawDt;
+          p.mesh.position.y += p.vy * rawDt;
+          p.mesh.position.z += p.vz * rawDt;
+          p.mesh.material.opacity = p.life / p.maxLife;
+        }
+      }
+      for (let i = punchArcs.length - 1; i >= 0; i--) {
+        const a = punchArcs[i];
+        a.life -= rawDt;
+        if (a.life <= 0) {
+          scene.remove(a.mesh);
+          a.mesh.geometry.dispose();
+          a.mesh.material.dispose();
+          punchArcs.splice(i, 1);
+        } else {
+          a.mesh.scale.multiplyScalar(1 + rawDt * 4.5);
+          a.mesh.material.opacity = (a.life / a.maxLife) * 0.85;
         }
       }
 
-      // 2. Aggressive Smart Opponent AI (Stalks, Chains 2-3 Hit Combos, Punishes with Counters)
-      if (opp.stunDelay > 0) opp.stunDelay = Math.max(0, opp.stunDelay - dt);
-      if (opp.action === 'IDLE') {
-        const dx = jennie.x - opp.x, dz = jennie.z - opp.z;
-        const dist = Math.hypot(dx, dz) || 1;
-        opp.aiStrafeTimer -= dt;
-        if (opp.aiStrafeTimer <= 0) { opp.aiStrafeDir *= -1; opp.aiStrafeTimer = 0.9 + Math.random() * 1.2; }
-        const nx = dx / dist, nz = dz / dist;
-        const radStep = dist > 2.0 ? 1.05 : (dist < 1.32 ? -0.65 : 0);
-        const oppSpd = 2.4 + (currentRound - 1) * 0.12;
-        opp.x = THREE.MathUtils.clamp(opp.x + (nx * radStep - nz * 0.58 * opp.aiStrafeDir) * oppSpd * dt, -RING_LIMIT, RING_LIMIT);
-        opp.z = THREE.MathUtils.clamp(opp.z + (nz * radStep + nx * 0.58 * opp.aiStrafeDir) * oppSpd * dt, -RING_LIMIT, RING_LIMIT);
-
-        opp.aiCooldown -= dt;
-        if (opp.stunDelay <= 0) {
-          if (opp.counterReady) {
-            opp.counterReady = false;
-            opp.aiCooldown = stats.atkIntervalMin;
-            initiateAttack(opp, jennie, false, true);
-          } else if (opp.comboLeft > 0) {
-            opp.comboLeft--;
-            initiateAttack(opp, jennie, false, false);
-          } else if (opp.aiCooldown <= 0) {
-            opp.aiCooldown = stats.atkIntervalMin + Math.random() * (stats.atkIntervalMax - stats.atkIntervalMin);
-            opp.comboLeft = Math.random() < stats.comboChainChance ? (Math.random() < 0.35 ? 2 : 1) : 0;
-            initiateAttack(opp, jennie, false, false);
-          }
+      // 5. Camera Tracking
+      if (matchState !== 'ULTIMATE') {
+        const midX = (jennie.x + opp.x) * 0.5;
+        const midZ = (jennie.z + opp.z) * 0.5;
+        if (cameraPreset === 1) {
+          camTargetPos.set(midX * 0.65, 3.65, midZ * 0.4 + 8.6);
+          camTargetLook.set(midX, 1.55, midZ);
+        } else if (cameraPreset === 2) {
+          camTargetPos.set(jennie.x - 2.4, 2.75, jennie.z + 4.8);
+          camTargetLook.set(opp.x, 1.55, opp.z);
+        } else {
+          camTargetPos.set(midX * 0.7, 1.45, midZ * 0.4 + 6.8);
+          camTargetLook.set(midX, 1.75, midZ);
         }
       }
 
-      // Fighter separation
-      const sx = opp.x - jennie.x, sz = opp.z - jennie.z;
-      const sd = Math.hypot(sx, sz);
-      if (sd > 0.001 && sd < 1.18) {
-        const push = (1.18 - sd) * 0.5;
-        const ux = sx / sd, uz = sz / sd;
-        jennie.x = THREE.MathUtils.clamp(jennie.x - ux * push, -RING_LIMIT, RING_LIMIT);
-        jennie.z = THREE.MathUtils.clamp(jennie.z - uz * push, -RING_LIMIT, RING_LIMIT);
-        opp.x = THREE.MathUtils.clamp(opp.x + ux * push, -RING_LIMIT, RING_LIMIT);
-        opp.z = THREE.MathUtils.clamp(opp.z + uz * push, -RING_LIMIT, RING_LIMIT);
+      camCurrentPos.lerp(camTargetPos, Math.min(1, rawDt * 7.5));
+      camCurrentLook.lerp(camTargetLook, Math.min(1, rawDt * 9.5));
+      camera.position.copy(camCurrentPos);
+      if (screenShake > 0.005) {
+        camera.position.x += (Math.random() - 0.5) * screenShake;
+        camera.position.y += (Math.random() - 0.5) * screenShake;
+        screenShake *= Math.pow(0.84, rawDt * 60);
+      } else {
+        screenShake = 0;
+      }
+      camera.lookAt(camCurrentLook);
+
+      renderer.render(scene, camera);
+      } catch (err) {
+        console.error('[JENNIE PUNCH RING] Frame error:', err);
       }
     }
 
-    /* =========================================================================
-     * 11. MAIN ANIMATION LOOP (CLAMPED performance.now() DT)
-     * ========================================================================= */
-    let lastMs = performance.now();
-
-    function animate(nowMs) {
-      requestAnimationFrame(animate);
-
-      const tNow = typeof nowMs === 'number' ? nowMs : performance.now();
-      const rawDt = Math.min(Math.max((tNow - lastMs) / 1000, 0.001), 0.05);
-      lastMs = tNow;
-      const elapsed = tNow * 0.001;
-
-      try {
-        if (hitStopTimer > 0) {
-          hitStopTimer -= rawDt;
-          camera.position.x += (Math.random() - 0.5) * 0.06;
-          renderer.render(scene, camera);
-          return;
-        }
-
-        const simScale = slowMoTimer > 0 ? (matchState === 'KO_ANIM' ? 0.22 : 0.35) : 1.0;
-        if (slowMoTimer > 0) slowMoTimer = Math.max(0, slowMoTimer - rawDt);
-        const dt = rawDt * simScale;
-
-        jennieRig.updateBlink(rawDt);
-
-        if (matchState === 'TELEGRAPH' && telegraphState) {
-          telegraphState.t += rawDt;
-          if (oppRig.glintMesh) {
-            oppRig.glintMesh.material.opacity = 0.9;
-            oppRig.glintMesh.rotation.y += rawDt * 12;
-            oppRig.glintMesh.scale.setScalar(1 + Math.sin(telegraphState.t * 28) * 0.35);
-          }
-          if (telegraphState.t >= telegraphState.dur) {
-            const u = telegraphState.ult;
-            telegraphState = null;
-            startOpponentUltimate(u);
-          }
-        } else if (matchState === 'FIGHTING') {
-          updateAIAndMovement(dt);
-          updateFighterMotion(jennie, jennieRig, opp, dt, elapsed, true);
-          updateFighterMotion(opp, oppRig, jennie, dt, elapsed, false);
-
-          const midX = (jennie.x + opp.x) * 0.5, midZ = (jennie.z + opp.z) * 0.5;
-          const sep = Math.hypot(opp.x - jennie.x, opp.z - jennie.z);
-          let desiredCam;
-          if (camPreset === 1) {
-            desiredCam = new THREE.Vector3(midX * 0.55, 3.6 + sep * 0.14, midZ + 7.5 + sep * 0.52);
-          } else if (camPreset === 2) {
-            desiredCam = new THREE.Vector3(midX + Math.sin(elapsed * 0.35) * 2.2, 2.7 + sep * 0.12, midZ + 6.4 + sep * 0.45);
-          } else {
-            desiredCam = new THREE.Vector3(midX * 0.65, 1.85, midZ + 6.2 + sep * 0.40);
-          }
-          camera.position.lerp(desiredCam, Math.min(1, rawDt * 4.8));
-          camera.lookAt(midX, 1.48, midZ);
-          camera.rotation.z += camDutchAngle;
-          camDutchAngle *= Math.pow(0.86, rawDt * 60);
-
-        } else if (matchState === 'ULTIMATE') {
-          updateUltimate(dt);
-
-        } else if (matchState === 'KO_ANIM') {
-          koTimer += rawDt;
-          updateFighterMotion(jennie, jennieRig, opp, dt, elapsed, true);
-          updateFighterMotion(opp, oppRig, jennie, dt, elapsed, false);
-          const loser = koWinner === 'jennie' ? opp : jennie;
-          const sweepA = koTimer * 0.9;
-          camera.position.lerp(new THREE.Vector3(loser.x + Math.sin(sweepA) * 4.8, 2.2, loser.z + Math.cos(sweepA) * 4.8), Math.min(1, rawDt * 3.5));
-          camera.lookAt(loser.x, 1.0, loser.z);
-          if (koTimer >= 1.85) openPostRoundModal();
-        }
-
-        // Expanding Shockwaves
-        for (let i = shockwaves.length - 1; i >= 0; i--) {
-          const sw = shockwaves[i];
-          sw.scale += (sw.maxScale - sw.scale) * Math.min(1, rawDt * 12);
-          sw.alpha -= rawDt * 2.8;
-          sw.mesh.scale.setScalar(sw.scale);
-          sw.mesh.material.opacity = Math.max(0, sw.alpha);
-          if (sw.alpha <= 0.02) {
-            scene.remove(sw.mesh); sw.mesh.geometry.dispose(); sw.mesh.material.dispose();
-            shockwaves.splice(i, 1);
-          }
-        }
-
-        // Curved 3D Punch Arcs
-        for (let i = punchArcs.length - 1; i >= 0; i--) {
-          const pa = punchArcs[i];
-          pa.alpha -= rawDt * 5.2;
-          pa.mesh.scale.multiplyScalar(1 + rawDt * 3.5);
-          pa.mesh.material.opacity = Math.max(0, pa.alpha);
-          if (pa.alpha <= 0.02) {
-            scene.remove(pa.mesh); pa.mesh.geometry.dispose(); pa.mesh.material.dispose();
-            punchArcs.splice(i, 1);
-          }
-        }
-
-        // Sweat & Spark Particles
-        for (let i = particles.length - 1; i >= 0; i--) {
-          const p = particles[i];
-          p.life -= rawDt;
-          if (p.life <= 0) { scene.remove(p.mesh); p.mesh.material.dispose(); particles.splice(i, 1); }
-          else {
-            p.vy -= 11.5 * rawDt;
-            p.mesh.position.x += p.vx * rawDt; p.mesh.position.y += p.vy * rawDt; p.mesh.position.z += p.vz * rawDt;
-            p.mesh.rotation.x += p.rx * rawDt; p.mesh.rotation.y += p.ry * rawDt;
-            p.mesh.material.opacity = Math.min(1, p.life * 1.5);
-          }
-        }
-
-        // Drifting Arena Dust
-        if (dustPoints) {
-          dustPoints.rotation.y += rawDt * 0.03;
-        }
-
-        // Rope Vibration
-        if (ropeVibeTimer > 0) {
-          ropeVibeTimer = Math.max(0, ropeVibeTimer - rawDt);
-          const v = (ropeVibeTimer / 0.85) * 0.09;
-          ringRopes.forEach(r => { r.mesh.position.y = r.baseY + Math.sin(elapsed * 48 + r.idx) * v; });
-          if (ropeVibeTimer === 0) ringRopes.forEach(r => r.mesh.position.y = r.baseY);
-        }
-
-        // Crowd Camera Flashes
-        if (arenaFlashTimer > 0) {
-          arenaFlashTimer = Math.max(0, arenaFlashTimer - rawDt);
-          arenaFlashes.forEach(f => {
-            const w = Math.sin(elapsed * 24 + f.phase);
-            f.sprite.material.opacity = w > 0.72 ? (w - 0.72) * 3.2 : 0;
-          });
-          if (arenaFlashTimer === 0) arenaFlashes.forEach(f => f.sprite.material.opacity = 0);
-        }
-
-        // Directional Camera Shake
-        if (camShakeTimer > 0) {
-          camShakeTimer = Math.max(0, camShakeTimer - rawDt);
-          camera.position.x += (Math.random() - 0.5) * camShakeAmp;
-          camera.position.y += (Math.random() - 0.5) * camShakeAmp;
-        }
-
-        renderer.render(scene, camera);
-      } catch (e) {
-        try { renderer.render(scene, camera); } catch (err) {}
-      }
+    function onResize() {
+      if (!camera || !renderer) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
     }
 
     window.onload = function () {
-      initScene();
-      startNewRun();
-      lastMs = performance.now();
+      initArena();
+      setupInputs();
+      setupRound(1, false);
+      lastTime = performance.now();
       requestAnimationFrame(animate);
     };
   </script>
