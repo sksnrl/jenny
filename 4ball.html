@@ -3,1181 +3,2246 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>가을 제니의 4구 실력 당구 뽑기</title>
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Fonts -->
+  <title>제니의 3D 4구 실력 당구</title>
+
+  <!-- Fonts: Pretendard & Outfit -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
-  <!-- Confetti library -->
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+
+  <!-- Three.js r128 (Direct Native MSAA, Zero Post-Processing Blur) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Confetti Library -->
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
 
   <style>
-    body {
-      font-family: 'Jua', 'Noto Sans KR', sans-serif;
+    :root {
+      --bg-arena: #090c12;
+      --surface: rgba(15, 20, 30, 0.90);
+      --surface-solid: #121722;
+      --surface-elev: #1b2232;
+      --surface-hover: #252f45;
+      --border: rgba(212, 175, 55, 0.24);
+      --border-subtle: rgba(148, 163, 184, 0.18);
+      --border-gold: rgba(244, 201, 93, 0.58);
+
+      --gold: #f4c95d;
+      --gold-deep: #c9972e;
+      --emerald: #34d399;
+      --crimson: #f43f5e;
+      --sky: #38bdf8;
+
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #8b9bb4;
+
+      --font-ko: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-num: 'Outfit', 'Pretendard', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
       user-select: none;
+      -webkit-user-select: none;
       -webkit-tap-highlight-color: transparent;
-      background: radial-gradient(circle at 50% 20%, #FFF8EE 0%, #F5E5D0 45%, #E6CEB3 100%);
-      overflow-x: hidden;
-      min-height: 100vh;
     }
 
-    /* Claymorphism UI Styles */
-    .clay-card {
-      background: #FFFDF9;
-      border-radius: 28px;
-      box-shadow: 
-        10px 16px 32px rgba(175, 130, 95, 0.25),
-        -6px -6px 20px rgba(255, 255, 255, 0.95),
-        inset 4px 4px 8px rgba(255, 255, 255, 0.8),
-        inset -4px -6px 12px rgba(190, 145, 105, 0.15);
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-arena);
+      color: var(--text-main);
+      font-family: var(--font-ko);
+      -webkit-font-smoothing: antialiased;
     }
 
-    .clay-btn {
-      transition: all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+    .tabular {
+      font-family: var(--font-num);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Fullscreen 3D Canvas */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    /* ================= HUD LAYER ================= */
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .hud-layer.ui-hidden .hideable-ui {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
+    .flat-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    /* ================= TOP COMPACT SCOREBOARD BAR ================= */
+    .top-bar {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(860px, calc(100vw - 24px));
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      pointer-events: auto;
+      transition: opacity 0.2s ease;
+    }
+
+    .brand-block {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-emblem {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #f4c95d 0%, #b8821d 100%);
+      color: #161005;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-num);
+      font-weight: 900;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+    .brand-title span { color: var(--gold); }
+    .brand-sub {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.06em;
+    }
+
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .token-box {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: #0d121c;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 5px 10px;
+    }
+    .token-dots {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .gold-chip {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #fef08a 0%, #f4c95d 55%, #b8821d 100%);
+      border: 1.5px solid #fde68a;
+      transition: all 0.2s ease;
+    }
+    .gold-chip.used {
+      background: #1e2536;
+      border-color: #334155;
+      opacity: 0.4;
+    }
+    .token-count {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--gold);
+    }
+
+    .hit-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .hit-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      background: #121824;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+      transition: all 0.2s ease;
+    }
+    .ball-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .dot-red { background: radial-gradient(circle at 35% 30%, #fca5a5, #dc2626 70%); }
+    .dot-yellow { background: radial-gradient(circle at 35% 30%, #fef08a, #eab308 70%); }
+
+    .hit-pill.hit-ok {
+      background: rgba(52, 211, 153, 0.16);
+      border-color: var(--emerald);
+      color: #a7f3d0;
+    }
+    .hit-pill.safe-ok {
+      background: rgba(52, 211, 153, 0.10);
+      border-color: rgba(52, 211, 153, 0.35);
+      color: #6ee7b7;
+    }
+    .hit-pill.foul {
+      background: rgba(244, 63, 94, 0.22);
+      border-color: var(--crimson);
+      color: #fecdd3;
+      animation: pulseFoul 0.55s infinite alternate;
+    }
+    @keyframes pulseFoul {
+      from { box-shadow: 0 0 0 rgba(244, 63, 94, 0); }
+      to   { box-shadow: 0 0 12px rgba(244, 63, 94, 0.5); }
+    }
+
+    /* ================= RIGHT COMPACT CONTROL DOCK ================= */
+    .right-dock {
+      position: fixed;
+      right: 12px;
+      top: 76px;
+      width: 204px;
+      padding: 11px;
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: calc(100vh - 92px);
+      overflow-y: auto;
+      transition: opacity 0.2s ease;
+    }
+
+    .dock-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .dock-divider {
+      height: 1px;
+      background: var(--border-subtle);
+      margin: 1px 0;
+    }
+
+    /* Cue Spin (당점) Diagram */
+    .spin-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #0d121c;
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 8px;
+    }
+    .spin-ball {
+      position: relative;
+      width: 62px;
+      height: 62px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 32%, #ffffff 0%, #eae5dc 62%, #b5afa4 100%);
+      border: 1.5px solid rgba(255, 255, 255, 0.45);
+      cursor: crosshair;
+      flex-shrink: 0;
+      box-shadow: inset -3px -4px 8px rgba(0, 0, 0, 0.35);
+    }
+    .spin-cross-h, .spin-cross-v {
+      position: absolute;
+      background: rgba(15, 23, 42, 0.20);
+      pointer-events: none;
+    }
+    .spin-cross-h { left: 6px; right: 6px; top: 50%; height: 1px; }
+    .spin-cross-v { top: 6px; bottom: 6px; left: 50%; width: 1px; }
+    .spin-dot {
+      position: absolute;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #e11d48;
+      border: 2px solid #ffffff;
+      transform: translate(-50%, -50%);
+      left: 50%;
+      top: 50%;
+      pointer-events: none;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+    }
+    .spin-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+      min-width: 0;
+    }
+    .spin-readout {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-sub);
+      line-height: 1.3;
+    }
+    .spin-reset-btn {
+      background: var(--surface-elev);
+      color: var(--gold);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 3px 6px;
+      font-family: var(--font-ko);
+      font-size: 10.5px;
+      font-weight: 800;
       cursor: pointer;
     }
-    .clay-btn:active {
-      transform: scale(0.92) translateY(2px);
+    .spin-reset-btn:hover { background: var(--surface-hover); }
+
+    /* Camera Presets */
+    .cam-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+    }
+    .cam-btn {
+      height: 29px;
+      border-radius: 7px;
+      border: 1px solid var(--border-subtle);
+      background: var(--surface-elev);
+      color: var(--text-sub);
+      font-family: var(--font-ko);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .cam-btn:hover { background: var(--surface-hover); color: #fff; }
+    .cam-btn.active {
+      background: linear-gradient(135deg, #f4c95d 0%, #c9972e 100%);
+      border-color: #fde68a;
+      color: #161005;
     }
 
-    .clay-btn-reset {
-      background: linear-gradient(135deg, #9FA8DA, #5C6BC0);
-      box-shadow: 
-        4px 6px 14px rgba(92, 107, 192, 0.35),
-        -2px -2px 6px rgba(230, 235, 255, 0.8),
-        inset 3px 3px 5px rgba(255, 255, 255, 0.6),
-        inset -3px -4px 8px rgba(40, 50, 120, 0.35);
-      color: white;
+    /* Cloth Swatches */
+    .cloth-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+    .cloth-btn {
+      height: 28px;
+      border-radius: 7px;
+      border: 1.5px solid var(--border-subtle);
+      color: #f8fafc;
+      font-family: var(--font-ko);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .cloth-btn.active { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+    .cloth-btn.blue { background: #155e96; }
+    .cloth-btn.green { background: #19613c; }
+    .cloth-btn.burgundy { background: #6e1d2f; }
+
+    /* Action Buttons */
+    .util-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+    .dock-btn {
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: var(--surface-elev);
+      color: var(--text-main);
+      font-family: var(--font-ko);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .dock-btn:hover { background: var(--surface-hover); border-color: var(--border-gold); }
+    .dock-btn.gold {
+      background: linear-gradient(135deg, #f4c95d 0%, #c9972e 100%);
+      color: #161005;
+      border-color: #fde68a;
+      font-weight: 900;
     }
 
-    .clay-btn-green {
-      background: linear-gradient(135deg, #8FC472, #558E38);
-      box-shadow: 
-        4px 6px 14px rgba(85, 142, 56, 0.35),
-        -2px -2px 6px rgba(215, 245, 200, 0.8),
-        inset 3px 3px 5px rgba(255, 255, 255, 0.6),
-        inset -3px -4px 8px rgba(45, 80, 20, 0.35);
-      color: white;
+    /* Volume Row */
+    .vol-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: #0d121c;
+      border: 1px solid var(--border-subtle);
     }
-
-    .clay-badge {
-      background: #FFF7EC;
-      border-radius: 18px;
-      box-shadow: 
-        3px 5px 12px rgba(180, 135, 95, 0.18),
-        -2px -2px 6px rgba(255, 255, 255, 0.95),
-        inset 2px 2px 4px rgba(255, 255, 255, 0.9),
-        inset -2px -2px 5px rgba(190, 145, 105, 0.12);
+    .vol-btn {
+      background: none;
+      border: none;
+      color: var(--text-main);
+      font-size: 14px;
+      cursor: pointer;
     }
-
-    /* Billiards Table Wood Cushion Clay Frame */
-    .billiards-table-frame {
-      background: linear-gradient(135deg, #B5784C 0%, #8A4B23 50%, #683412 100%);
-      border-radius: 36px;
-      box-shadow: 
-        16px 24px 44px rgba(110, 60, 25, 0.4),
-        -8px -8px 24px rgba(255, 220, 190, 0.6),
-        inset 6px 6px 12px rgba(255, 255, 255, 0.4),
-        inset -8px -10px 20px rgba(60, 25, 5, 0.7);
-      padding: 18px;
+    .vol-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.35);
+      outline: none;
+      cursor: pointer;
     }
-
-    /* Felt Inner Surface (Autumn Velvet Moss Green) */
-    .felt-surface {
-      background: radial-gradient(circle at 50% 50%, #2A6E48 0%, #1D5436 70%, #143D26 100%);
-      border-radius: 22px;
-      box-shadow: 
-        inset 6px 8px 18px rgba(0, 0, 0, 0.65),
-        inset -4px -4px 14px rgba(255, 255, 255, 0.15),
-        0 4px 10px rgba(0,0,0,0.3);
-    }
-
-    /* Moon & Floating Leaves */
-    .clay-moon {
-      background: radial-gradient(circle at 35% 35%, #FFFCE6 0%, #FEE88C 60%, #E8BE3B 100%);
-      box-shadow: 0 0 50px rgba(255, 225, 110, 0.5), inset 8px 8px 20px rgba(255, 255, 255, 0.9), inset -10px -10px 24px rgba(190, 145, 25, 0.4);
+    .vol-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
       border-radius: 50%;
+      background: var(--gold);
+      cursor: pointer;
+    }
+    .vol-pct {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-sub);
+      min-width: 28px;
+      text-align: right;
     }
 
-    @keyframes leafDrift {
-      0% { transform: translateY(-30px) rotate(0deg) translateX(0); opacity: 0; }
-      15% { opacity: 0.8; }
-      90% { opacity: 0.8; }
-      100% { transform: translateY(105vh) rotate(360deg) translateX(80px); opacity: 0; }
+    .controls-hint {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      line-height: 1.4;
+      text-align: center;
     }
-    .floating-leaf {
+
+    /* ================= BOTTOM-LEFT UI TOGGLE PILL ================= */
+    .ui-toggle-pill {
       position: fixed;
+      left: 14px;
+      bottom: 14px;
+      z-index: 25;
+      pointer-events: auto;
+      background: rgba(15, 20, 30, 0.85);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-family: var(--font-ko);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ui-toggle-pill:hover { color: #fff; background: var(--surface-elev); }
+
+    /* ================= BOTTOM-CENTER BROADCAST POWER GAUGE ================= */
+    .power-hud {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      background: rgba(11, 14, 20, 0.92);
+      border: 1px solid var(--border-gold);
+      border-radius: 12px;
+      padding: 9px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      opacity: 0;
       pointer-events: none;
-      z-index: 1;
-      animation: leafDrift linear infinite;
+      transition: opacity 0.14s ease;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+    }
+    .power-hud.visible { opacity: 1; }
+    .power-label {
+      font-size: 12px;
+      font-weight: 900;
+      color: var(--text-sub);
+      letter-spacing: 0.05em;
+    }
+    .power-track {
+      width: 210px;
+      height: 11px;
+      border-radius: 999px;
+      background: #1e2536;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .power-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #34d399 0%, #f4c95d 55%, #f43f5e 100%);
+    }
+    .power-pct {
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--gold);
+      min-width: 44px;
+      text-align: right;
+    }
+    .power-pct.overdrive { color: #fb7185; }
+
+    /* ================= TOAST ================= */
+    .toast-pill {
+      position: fixed;
+      bottom: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 80;
+      background: rgba(15, 20, 30, 0.96);
+      border: 1px solid var(--border-gold);
+      color: var(--text-main);
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+      white-space: nowrap;
     }
 
-    .clay-modal-bg {
-      background: rgba(60, 40, 20, 0.45);
-      backdrop-filter: blur(8px);
+    /* ================= MODALS ================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(6, 8, 14, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 450px;
+      background: var(--surface-solid);
+      border: 1px solid var(--border-gold);
+      border-radius: 16px;
+      padding: 22px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-height: 88vh;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .modal-title { font-size: 18px; font-weight: 900; }
+    .modal-close {
+      background: var(--surface-elev);
+      color: var(--text-main);
+      border: 1px solid var(--border-subtle);
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .result-center {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .result-icon-ring {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: var(--surface-elev);
+      border: 2px solid var(--border-gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 36px;
+    }
+    .result-tag { font-size: 12px; font-weight: 800; letter-spacing: 0.1em; color: var(--gold); }
+    .result-banner {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 11px;
+      background: rgba(244, 201, 93, 0.12);
+      border: 1px solid rgba(244, 201, 93, 0.45);
+      font-size: 24px;
+      font-weight: 900;
+      color: var(--gold);
+    }
+    .result-banner.miss {
+      background: rgba(148, 163, 184, 0.10);
+      border-color: rgba(148, 163, 184, 0.30);
+      color: var(--text-sub);
+    }
+    .result-desc { font-size: 13.5px; color: var(--text-sub); line-height: 1.5; }
+
+    .btn-primary {
+      width: 100%;
+      height: 45px;
+      border-radius: 10px;
+      border: 1px solid #fde68a;
+      background: linear-gradient(180deg, #f7d577 0%, #d99b26 100%);
+      color: #161005;
+      font-family: var(--font-ko);
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .btn-primary:hover { filter: brightness(1.06); }
+
+    .scroll-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding-right: 4px;
+    }
+    .scroll-list::-webkit-scrollbar { width: 5px; }
+    .scroll-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 999px; }
+
+    .hist-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: #0d121c;
+      border: 1px solid var(--border-subtle);
+    }
+    .hist-row.win { border-left: 3px solid var(--gold); }
+    .hist-row.fail { border-left: 3px solid #64748b; }
+
+    .prize-ed-row {
+      display: grid;
+      grid-template-columns: 30px 1fr 68px 54px;
+      gap: 7px;
+      align-items: center;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: #0d121c;
+      border: 1px solid var(--border-subtle);
+    }
+    .ed-input {
+      background: var(--surface-elev);
+      color: var(--text-main);
+      border: 1px solid var(--border-subtle);
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-family: var(--font-ko);
+      font-size: 13px;
+      font-weight: 700;
+      outline: none;
+      width: 100%;
+    }
+    .ed-input:focus { border-color: var(--gold); }
+    .prob-pct { font-size: 12px; font-weight: 800; color: var(--emerald); text-align: right; }
+
+    .modal-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-subtle);
+      gap: 10px;
+    }
+
+    @media (max-width: 820px) {
+      .right-dock { width: 176px; top: 112px; }
+      .top-bar { flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px 12px; }
+      .brand-sub { display: none; }
     }
   </style>
 </head>
-<body class="relative flex flex-col items-center justify-between p-3 sm:p-5 min-h-screen text-stone-800">
+<body>
 
-  <!-- Background Moon & Leaves -->
-  <div class="fixed -top-12 -right-12 w-48 h-48 sm:w-60 sm:h-60 clay-moon pointer-events-none opacity-80 z-0"></div>
-  <div id="leaves-container" class="fixed inset-0 pointer-events-none overflow-hidden z-0"></div>
+  <!-- Fullscreen 3D Viewport -->
+  <div id="canvas-container"></div>
 
-  <!-- Header Section -->
-  <header class="relative z-10 w-full max-w-xl flex flex-col items-center">
-    <div class="text-center mt-1 mb-2">
-      <div class="inline-flex items-center gap-1.5 px-3.5 py-1 clay-badge mb-1">
-        <span class="text-base">🍂</span>
-        <span class="text-xs sm:text-sm font-bold text-amber-900 tracking-wider">가을 EVENT 제니의 실력 4구 당구</span>
-        <span class="text-base">🎱</span>
-      </div>
-      <h1 class="text-2xl sm:text-3xl font-extrabold text-amber-950 tracking-tight flex items-center justify-center gap-2">
-        실력으로 뽑는 4구 당구
-      </h1>
-      <p class="text-stone-600 text-xs sm:text-sm mt-0.5">
-        내 공(⚪하얀제니)을 당겨 <strong>빨간 적구 2개</strong>를 모두 맞추면 경품 득점!
-      </p>
+  <!-- Bottom-Left Broadcast Clean UI Toggle -->
+  <button class="ui-toggle-pill" id="btn-toggle-ui" onclick="toggleHud()">H: UI 숨기기</button>
+
+  <!-- Bottom-Center Broadcast Power Gauge -->
+  <div class="power-hud" id="power-hud">
+    <span class="power-label">SHOT POWER</span>
+    <div class="power-track">
+      <div class="power-fill" id="power-fill"></div>
     </div>
-
-    <!-- Status Bar & Controls -->
-    <div class="w-full flex items-center justify-between px-3.5 py-2.5 clay-card mb-3 gap-2">
-      <!-- Lucky Pouches (3 Chances) -->
-      <div class="flex items-center gap-1.5 bg-amber-100/70 px-2.5 py-1 rounded-2xl border border-amber-200/80 shadow-inner">
-        <div id="coin-pouches" class="flex gap-1"></div>
-        <div class="text-sm sm:text-base font-black text-amber-950 ml-1">
-          <span id="coin-count">3</span> / 3
-        </div>
-      </div>
-
-      <!-- Action Buttons -->
-      <div class="flex items-center gap-1.5">
-        <button id="btn-shuffle" class="clay-btn px-2.5 py-1.5 rounded-xl clay-badge text-amber-950 font-bold text-xs flex items-center gap-1 hover:bg-amber-100" title="공들의 위치를 무작위로 섞습니다">
-          🔀 <span>공 섞기</span>
-        </button>
-        <button id="btn-reset" class="clay-btn px-2.5 py-1.5 rounded-xl clay-btn-reset font-bold text-xs flex items-center gap-1 shadow-sm">
-          🔄 <span>새 게임</span>
-        </button>
-        <button id="btn-history" class="clay-btn px-2.5 py-1.5 rounded-xl clay-badge text-stone-700 font-bold text-xs flex items-center gap-1">
-          📜 <span>내역</span>
-        </button>
-        <button id="btn-settings" class="clay-btn px-2 py-1.5 rounded-xl clay-badge text-stone-700 font-bold text-xs flex items-center gap-1">
-          ⚙️
-        </button>
-      </div>
-    </div>
-  </header>
-
-  <!-- Billiards Arena Container -->
-  <main class="relative z-10 w-full max-w-xl flex flex-col items-center justify-center my-auto">
-    <!-- Table Clay Frame -->
-    <div class="billiards-table-frame w-full max-w-[540px]">
-      <!-- Felt Surface & Canvas Wrapper -->
-      <div class="relative felt-surface w-full aspect-[4/3] flex items-center justify-center overflow-hidden">
-        
-        <!-- Interactive Canvas for Billiards Physics & Rendering -->
-        <canvas id="billiards-canvas" class="w-full h-full block cursor-crosshair"></canvas>
-
-        <!-- Dynamic Cue Ball Hint Overlay -->
-        <div id="drag-hint" class="absolute pointer-events-none text-white/90 bg-black/40 backdrop-blur-sm px-3 py-1 rounded-full text-xs font-bold transition-opacity duration-300">
-          ⚪ 하얀제니를 뒤로 당겨 샷을 쏘세요!
-        </div>
-
-        <!-- In-canvas Shuffle Floating Button -->
-        <button id="btn-canvas-shuffle" class="absolute top-2.5 right-2.5 bg-black/40 hover:bg-black/60 text-white/90 px-2.5 py-1 rounded-full text-[11px] font-bold backdrop-blur-sm transition-all border border-white/20 flex items-center gap-1 shadow-md">
-          🔀 배치 섞기
-        </button>
-      </div>
-    </div>
-
-    <!-- Live Hit Indicator Bar -->
-    <div class="w-full max-w-[540px] flex items-center justify-between mt-2.5 px-3 py-1.5 clay-card text-xs font-bold text-stone-700">
-      <div class="flex items-center gap-2">
-        <span class="text-stone-500">목표 적구:</span>
-        <div id="indicator-red1" class="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-stone-100 text-stone-400 border border-stone-200">
-          🍎 적구1 <span class="state-icon">○</span>
-        </div>
-        <div id="indicator-red2" class="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-stone-100 text-stone-400 border border-stone-200">
-          🍎 적구2 <span class="state-icon">○</span>
-        </div>
-      </div>
-      <div id="indicator-yellow" class="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
-        💛 노란공: <span>세이프</span>
-      </div>
-    </div>
-  </main>
-
-  <!-- Footer Controls -->
-  <footer class="relative z-10 w-full max-w-xl flex items-center justify-between py-2 text-stone-600 text-xs">
-    <button id="btn-sound" class="clay-btn px-3 py-1 rounded-full clay-badge text-stone-700 flex items-center gap-1 font-bold">
-      <span id="sound-icon">🔊</span> <span id="sound-text">효과음 켜짐</span>
-    </button>
-    <div class="text-stone-500 font-semibold flex items-center gap-1">
-      <span>🟡 4구 룰: 빨간공 2개 동시 타격 시 경품 획득!</span>
-    </div>
-  </footer>
-
-  <!-- Modal: Shot Result -->
-  <div id="modal-result" class="fixed inset-0 clay-modal-bg hidden flex items-center justify-center p-4 z-50">
-    <div class="w-full max-w-sm clay-card p-6 text-center transform transition-all scale-95 duration-200" id="result-box">
-      <div class="w-20 h-20 mx-auto mb-3 flex items-center justify-center text-4xl clay-badge p-2" id="result-icon">
-        🎁
-      </div>
-
-      <div class="text-xs font-bold text-amber-800 uppercase tracking-widest mb-1" id="result-badge-text">
-        4구 샷 결과
-      </div>
-
-      <div class="py-3 px-4 bg-amber-50 rounded-2xl border border-amber-200/80 mb-2" id="result-title-box">
-        <h2 class="text-2xl sm:text-3xl font-black text-amber-950 tracking-tight" id="result-title">
-          카롬 성공!
-        </h2>
-      </div>
-
-      <p class="text-xs sm:text-sm text-stone-500 mb-5 leading-relaxed" id="result-desc">
-        두 적구를 모두 정확히 맞췄습니다! 경품을 획득합니다 🎉
-      </p>
-
-      <button id="btn-close-result" class="w-full py-3 clay-btn clay-btn-green rounded-2xl font-bold text-base shadow-md">
-        확인하고 계속하기 (새로운 공 배치 🔀)
-      </button>
-    </div>
+    <span class="power-pct tabular" id="power-pct">0%</span>
   </div>
 
-  <!-- Modal: History -->
-  <div id="modal-history" class="fixed inset-0 clay-modal-bg hidden flex items-center justify-center p-4 z-50">
-    <div class="w-full max-w-md clay-card p-6 flex flex-col max-h-[85vh]">
-      <div class="flex items-center justify-between pb-3 border-b border-stone-200 mb-4">
-        <div class="flex items-center gap-2">
-          <span class="text-2xl">📜</span>
-          <h3 class="text-lg sm:text-xl font-extrabold text-stone-900">당첨 & 경기 내역</h3>
+  <!-- Main HUD Layer -->
+  <div class="hud-layer" id="hud-layer">
+    <!-- Top Compact Tournament Scoreboard -->
+    <header class="flat-panel top-bar hideable-ui">
+      <div class="brand-block">
+        <div class="brand-emblem">3D</div>
+        <div>
+          <div class="brand-title">제니의 <span>3D 4구 실력 당구</span></div>
+          <div class="brand-sub">PRO CAROM 3D · DOUBLE POWER</div>
         </div>
-        <button onclick="toggleModal('modal-history', false)" class="text-stone-400 hover:text-stone-600 text-2xl font-bold">&times;</button>
       </div>
 
-      <div id="history-list" class="overflow-y-auto space-y-2 flex-1 pr-1"></div>
+      <div class="status-group">
+        <div class="token-box" title="남은 샷 기회">
+          <div class="token-dots" id="coin-tokens"></div>
+          <span class="token-count tabular"><span id="coin-count">3</span> / 3</span>
+        </div>
 
-      <div class="pt-4 mt-2 border-t border-stone-200 flex justify-between items-center">
-        <button onclick="clearHistory()" class="text-xs text-red-500 font-bold hover:underline">
-          내역 초기화
+        <div class="hit-pills">
+          <div class="hit-pill" id="pill-red1">
+            <span class="ball-dot dot-red"></span>
+            <span>적구 1</span>
+            <span class="state-mark">○</span>
+          </div>
+          <div class="hit-pill" id="pill-red2">
+            <span class="ball-dot dot-red"></span>
+            <span>적구 2</span>
+            <span class="state-mark">○</span>
+          </div>
+          <div class="hit-pill safe-ok" id="pill-yellow">
+            <span class="ball-dot dot-yellow"></span>
+            <span id="yellow-status-text">노란공: 세이프</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Right Compact Control Dock -->
+    <aside class="flat-panel right-dock hideable-ui">
+      <div class="dock-label">
+        <span>🎯 당점 (회전·밀어/끌어치기)</span>
+      </div>
+      <div class="spin-wrap">
+        <div class="spin-ball" id="spin-ball" title="클릭/드래그하여 당점 조절">
+          <div class="spin-cross-h"></div>
+          <div class="spin-cross-v"></div>
+          <div class="spin-dot" id="spin-dot"></div>
+        </div>
+        <div class="spin-info">
+          <div class="spin-readout" id="spin-readout">중단 중앙<br>(무회전)</div>
+          <button class="spin-reset-btn" onclick="resetSpin()">중앙 초기화</button>
+        </div>
+      </div>
+
+      <div class="dock-divider"></div>
+
+      <span class="dock-label">카메라 시점 (1/2/3)</span>
+      <div class="cam-row">
+        <button class="cam-btn active" id="cam-1" onclick="setCameraPreset(1)">1 탑뷰</button>
+        <button class="cam-btn" id="cam-2" onclick="setCameraPreset(2)">2 쿼터뷰</button>
+        <button class="cam-btn" id="cam-3" onclick="setCameraPreset(3)">3 플레이어</button>
+      </div>
+
+      <span class="dock-label">당구대 천 색상</span>
+      <div class="cloth-row">
+        <button class="cloth-btn blue active" data-cloth="blue" onclick="setClothTheme('blue')">블루</button>
+        <button class="cloth-btn green" data-cloth="green" onclick="setClothTheme('green')">그린</button>
+        <button class="cloth-btn burgundy" data-cloth="burgundy" onclick="setClothTheme('burgundy')">버건디</button>
+      </div>
+
+      <div class="dock-divider"></div>
+
+      <div class="util-grid">
+        <button class="dock-btn" onclick="onClickShuffle()">🔀 공 섞기</button>
+        <button class="dock-btn gold" onclick="startNewGame()">🔄 새 게임</button>
+        <button class="dock-btn" onclick="openHistoryModal()">📜 내역</button>
+        <button class="dock-btn" onclick="openSettingsModal()">⚙️ 경품 설정</button>
+      </div>
+
+      <div class="vol-row">
+        <button class="vol-btn" id="btn-sound" onclick="toggleSound()">🔊</button>
+        <input class="vol-slider" id="vol-slider" type="range" min="0" max="100" value="50" oninput="onVolumeChange(this.value)">
+        <span class="vol-pct tabular" id="vol-pct">50%</span>
+      </div>
+
+      <div class="controls-hint">
+        좌클릭 드래그: 조준 &amp; 샷<br>
+        우클릭 드래그: 3D 시점 회전 · 휠: 줌<br>
+        우클릭/ESC: 조준 취소 · H: UI 숨김
+      </div>
+    </aside>
+  </div>
+
+  <!-- ==================== MODAL: SHOT RESULT ==================== -->
+  <div class="modal-backdrop" id="modal-result">
+    <div class="modal-card">
+      <div class="result-center">
+        <div class="result-icon-ring" id="result-icon">🎁</div>
+        <div class="result-tag" id="result-badge">4구 카롬 결과</div>
+        <div class="result-banner" id="result-title">카롬 성공!</div>
+        <p class="result-desc" id="result-desc"></p>
+      </div>
+      <div id="result-btn-single">
+        <button class="btn-primary" id="btn-close-result" onclick="onCloseResultModal()">
+          확인하고 이어서 치기 🎱
         </button>
-        <button onclick="toggleModal('modal-history', false)" class="px-5 py-2.5 clay-btn clay-badge text-stone-800 font-bold text-sm rounded-xl">
-          닫기
-        </button>
+      </div>
+      <div id="result-btn-dual" style="display:none; grid-template-columns: 1.5fr 1fr; gap: 8px;">
+        <button class="btn-primary" onclick="onRestartFromModal()">🔄 새 게임 (3코인 충전)</button>
+        <button class="dock-btn" style="height:45px; font-size:14px;" onclick="onJustCloseResultModal()">닫기</button>
       </div>
     </div>
   </div>
 
-  <!-- Modal: Settings / Prize Table -->
-  <div id="modal-settings" class="fixed inset-0 clay-modal-bg hidden flex items-center justify-center p-4 z-50">
-    <div class="w-full max-w-md clay-card p-6 flex flex-col max-h-[88vh]">
-      <div class="flex items-center justify-between pb-2 border-b border-stone-200 mb-2">
-        <div class="flex items-center gap-2">
-          <span class="text-2xl">⚙️</span>
-          <h3 class="text-lg sm:text-xl font-extrabold text-stone-900">성공 시 당첨 경품 확률</h3>
-        </div>
-        <button onclick="toggleModal('modal-settings', false)" class="text-stone-400 hover:text-stone-600 text-2xl font-bold">&times;</button>
+  <!-- ==================== MODAL: HISTORY ==================== -->
+  <div class="modal-backdrop" id="modal-history">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="modal-title">📜 당첨 &amp; 경기 내역</div>
+        <button class="modal-close" onclick="toggleModal('modal-history', false)">✕</button>
       </div>
+      <div class="scroll-list" id="history-list"></div>
+      <div class="modal-foot">
+        <button class="dock-btn" style="color:#fb7185; padding:0 12px;" onclick="clearHistory()">🗑️ 내역 초기화</button>
+        <button class="dock-btn" style="padding:0 14px;" onclick="toggleModal('modal-history', false)">닫기</button>
+      </div>
+    </div>
+  </div>
 
-      <p class="text-xs text-stone-500 mb-3">
-        4구 득점 성공 시 지급되는 경품 가중치입니다. (역1 &gt; 랜덤시댄 &gt; ... &gt; 예쁜방셀)
-      </p>
-
-      <div id="prizes-table" class="overflow-y-auto space-y-2 flex-1 pr-1"></div>
-
-      <div class="pt-3 mt-2 border-t border-stone-200 flex items-center justify-between">
-        <button onclick="resetDefaultPrizes()" class="text-xs text-amber-800 font-bold hover:underline">
-          기본 설정 복원
-        </button>
-        <button onclick="saveCustomPrizes()" class="px-4 py-2 clay-btn clay-btn-green font-bold text-sm rounded-xl">
-          저장 완료
-        </button>
+  <!-- ==================== MODAL: SETTINGS (PRIZE WEIGHTS) ==================== -->
+  <div class="modal-backdrop" id="modal-settings">
+    <div class="modal-card" style="max-width: 500px;">
+      <div class="modal-head">
+        <div class="modal-title">⚙️ 경품 &amp; 당첨 확률 설정</div>
+        <button class="modal-close" onclick="toggleModal('modal-settings', false)">✕</button>
+      </div>
+      <div style="font-size:12.5px; color:var(--text-muted);">
+        4구 카롬 득점 성공 시 지급되는 경품과 가중치입니다. 실시간 확률(%)이 자동 계산됩니다.
+      </div>
+      <div class="scroll-list" id="prizes-table"></div>
+      <div class="modal-foot">
+        <button class="dock-btn" style="padding:0 12px;" onclick="resetDefaultPrizes()">기본 설정 복원</button>
+        <button class="dock-btn gold" style="padding:0 16px;" onclick="saveCustomPrizes()">저장 완료</button>
       </div>
     </div>
   </div>
 
   <script>
-    /* Web Audio Sound Synthesizer */
+    /* =========================================================================
+     * 1. PRESERVED PRIZES, STORAGE KEYS & GAME STATE
+     * ========================================================================= */
+    const STORAGE_PRIZES_KEY = 'jennie_billiards_prizes_v1';
+    const STORAGE_HISTORY_KEY = 'jennie_billiards_history_v1';
+
+    const DEFAULT_PRIZES = [
+      { id: 1, name: '역1',       weight: 36,  icon: '🔥' },
+      { id: 2, name: '랜덤시댄',   weight: 25,  icon: '💃' },
+      { id: 3, name: '노래한곡',   weight: 16,  icon: '🎤' },
+      { id: 4, name: '뽑기1장',   weight: 10,  icon: '🎟️' },
+      { id: 5, name: '스쿼트20',  weight: 6,   icon: '🏋️' },
+      { id: 6, name: '셀카',      weight: 4,   icon: '🤳' },
+      { id: 7, name: '한장방셀',   weight: 2.5, icon: '📸' },
+      { id: 8, name: '1000사다리', weight: 1.5, icon: '🪜' },
+      { id: 9, name: '예쁜방셀',   weight: 0.5, icon: '🌸' }
+    ];
+
+    const MAX_COINS = 3;
+    let coins = MAX_COINS;
+    let prizes = JSON.parse(JSON.stringify(DEFAULT_PRIZES));
+    let history = [];
+
+    try {
+      const sp = JSON.parse(localStorage.getItem(STORAGE_PRIZES_KEY) || 'null');
+      if (Array.isArray(sp) && sp.length === 9) prizes = sp;
+      const sh = JSON.parse(localStorage.getItem(STORAGE_HISTORY_KEY) || 'null');
+      if (Array.isArray(sh)) history = sh;
+    } catch (e) {}
+
+    const $ = (id) => document.getElementById(id);
+
+    /* =========================================================================
+     * 2. REALISTIC WEB AUDIO BILLIARDS SOUND ENGINE
+     * ========================================================================= */
     const AudioEngine = {
       ctx: null,
+      masterGain: null,
       enabled: true,
+      volume: 0.50,
+      lastHitMs: 0,
 
       init() {
-        if (!this.ctx) {
-          const AudioContext = window.AudioContext || window.webkitAudioContext;
-          this.ctx = new AudioContext();
+        try {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            this.ctx = new AC();
+            this.masterGain = this.ctx.createGain();
+            this.masterGain.gain.value = this.enabled ? this.volume : 0;
+            this.masterGain.connect(this.ctx.destination);
+          }
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          return this.ctx;
+        } catch (e) {
+          return null;
         }
-        if (this.ctx && this.ctx.state === 'suspended') {
-          this.ctx.resume();
+      },
+
+      setGain() {
+        if (this.masterGain && this.ctx) {
+          this.masterGain.gain.setTargetAtTime(this.enabled ? this.volume : 0, this.ctx.currentTime, 0.02);
         }
       },
 
-      // 공과 공 충돌 딱! 소리
-      playBallHit(velocity = 1) {
-        if (!this.enabled) return;
-        this.init();
+      playBallClack(impactSpeed = 8.0) {
+        if (!this.enabled || this.volume <= 0.001) return;
+        const nowMs = performance.now();
+        if (nowMs - this.lastHitMs < 18) return;
+        this.lastHitMs = nowMs;
+
+        const ctx = this.init();
+        if (!ctx || !this.masterGain) return;
         try {
-          const now = this.ctx.currentTime;
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
+          const t0 = ctx.currentTime;
+          const intensity = Math.min(1.0, Math.max(0.12, impactSpeed / 14.0));
 
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(800 + Math.random() * 200, now);
-          osc.frequency.exponentialRampToValueAtTime(160, now + 0.05);
-
-          const vol = Math.min(0.6, Math.max(0.08, velocity * 0.07));
-          gain.gain.setValueAtTime(vol, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-
-          osc.connect(gain);
-          gain.connect(this.ctx.destination);
-
-          osc.start(now);
-          osc.stop(now + 0.07);
-        } catch (e) {}
-      },
-
-      // 쿠션 퉁 부딪히는 둔탁한 소리
-      playCushion() {
-        if (!this.enabled) return;
-        this.init();
-        try {
-          const now = this.ctx.currentTime;
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
-
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(140, now);
-          osc.frequency.exponentialRampToValueAtTime(60, now + 0.09);
-
-          gain.gain.setValueAtTime(0.25, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-
-          osc.connect(gain);
-          gain.connect(this.ctx.destination);
-
-          osc.start(now);
-          osc.stop(now + 0.1);
-        } catch (e) {}
-      },
-
-      // 큐대로 타격하는 경쾌한 딱 소리
-      playCueShot() {
-        if (!this.enabled) return;
-        this.init();
-        try {
-          const now = this.ctx.currentTime;
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
-
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(620, now);
-          osc.frequency.exponentialRampToValueAtTime(200, now + 0.08);
-
-          gain.gain.setValueAtTime(0.4, now);
-          gain.gain.linearRampToValueAtTime(0.01, now + 0.08);
-
-          osc.connect(gain);
-          gain.connect(this.ctx.destination);
-
-          osc.start(now);
-          osc.stop(now + 0.09);
-        } catch (e) {}
-      },
-
-      // 공 섞기 / 셔플 효과음
-      playShuffle() {
-        if (!this.enabled) return;
-        this.init();
-        try {
-          const now = this.ctx.currentTime;
-          [0, 0.06, 0.12, 0.18].forEach((delay, idx) => {
-            const osc = this.ctx.createOscillator();
-            const gain = this.ctx.createGain();
+          [2420, 3820, 4660].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
             osc.type = 'sine';
-            osc.frequency.setValueAtTime(650 - idx * 80, now + delay);
-            gain.gain.setValueAtTime(0.2, now + delay);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.05);
-            osc.connect(gain);
-            gain.connect(this.ctx.destination);
-            osc.start(now + delay);
-            osc.stop(now + delay + 0.06);
+            osc.frequency.setValueAtTime(freq * (0.98 + Math.random() * 0.04), t0);
+            const pk = intensity * (idx === 0 ? 0.34 : (idx === 1 ? 0.22 : 0.12));
+            g.gain.setValueAtTime(0.0001, t0);
+            g.gain.linearRampToValueAtTime(pk, t0 + 0.0018);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.032 - idx * 0.005);
+            osc.connect(g); g.connect(this.masterGain);
+            osc.start(t0); osc.stop(t0 + 0.04);
           });
+
+          const len = Math.floor(ctx.sampleRate * 0.014);
+          const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const d = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.18));
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          const flt = ctx.createBiquadFilter();
+          flt.type = 'bandpass'; flt.frequency.value = 3400; flt.Q.value = 2.2;
+          const ng = ctx.createGain();
+          ng.gain.setValueAtTime(intensity * 0.45, t0);
+          ng.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.014);
+          src.connect(flt); flt.connect(ng); ng.connect(this.masterGain);
+          src.start(t0);
         } catch (e) {}
+      },
+
+      playCushion(speed = 6.0) {
+        if (!this.enabled || this.volume <= 0.001) return;
+        const ctx = this.init();
+        if (!ctx || !this.masterGain) return;
+        try {
+          const t0 = ctx.currentTime;
+          const intensity = Math.min(1.0, Math.max(0.10, speed / 14.0));
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(118, t0);
+          osc.frequency.exponentialRampToValueAtTime(46, t0 + 0.085);
+          g.gain.setValueAtTime(intensity * 0.38, t0);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.09);
+          osc.connect(g); g.connect(this.masterGain);
+          osc.start(t0); osc.stop(t0 + 0.10);
+        } catch (e) {}
+      },
+
+      playCueStrike(powerRatio = 0.6) {
+        if (!this.enabled || this.volume <= 0.001) return;
+        const ctx = this.init();
+        if (!ctx || !this.masterGain) return;
+        try {
+          const t0 = ctx.currentTime;
+          const amp = 0.22 + powerRatio * 0.44;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(780, t0);
+          osc.frequency.exponentialRampToValueAtTime(185, t0 + 0.045);
+          g.gain.setValueAtTime(amp, t0);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.05);
+          osc.connect(g); g.connect(this.masterGain);
+          osc.start(t0); osc.stop(t0 + 0.06);
+
+          const len = Math.floor(ctx.sampleRate * 0.02);
+          const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const d = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.2));
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          const flt = ctx.createBiquadFilter();
+          flt.type = 'bandpass'; flt.frequency.value = 1850; flt.Q.value = 1.6;
+          const ng = ctx.createGain();
+          ng.gain.setValueAtTime(amp * 0.55, t0);
+          ng.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.02);
+          src.connect(flt); flt.connect(ng); ng.connect(this.masterGain);
+          src.start(t0);
+        } catch (e) {}
+      },
+
+      playShuffle() {
+        if (!this.enabled || this.volume <= 0.001) return;
+        [0, 48, 96].forEach(ms => setTimeout(() => this.playBallClack(6.5), ms));
       },
 
       playWin() {
-        if (!this.enabled) return;
-        this.init();
+        if (!this.enabled || this.volume <= 0.001) return;
+        const ctx = this.init();
+        if (!ctx || !this.masterGain) return;
         try {
-          const chords = [523.25, 659.25, 783.99, 1046.50];
-          chords.forEach((freq, idx) => {
-            const osc = this.ctx.createOscillator();
-            const gain = this.ctx.createGain();
-            const start = this.ctx.currentTime + idx * 0.09;
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+            const t0 = ctx.currentTime + idx * 0.075;
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
             osc.type = 'triangle';
-            osc.frequency.setValueAtTime(freq, start);
-            gain.gain.setValueAtTime(0.25, start);
-            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.45);
-            osc.connect(gain);
-            gain.connect(this.ctx.destination);
-            osc.start(start);
-            osc.stop(start + 0.46);
+            osc.frequency.setValueAtTime(f, t0);
+            g.gain.setValueAtTime(0.22, t0);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.42);
+            osc.connect(g); g.connect(this.masterGain);
+            osc.start(t0); osc.stop(t0 + 0.44);
           });
         } catch (e) {}
       },
 
       playFoul() {
-        if (!this.enabled) return;
-        this.init();
+        if (!this.enabled || this.volume <= 0.001) return;
+        const ctx = this.init();
+        if (!ctx || !this.masterGain) return;
         try {
-          const now = this.ctx.currentTime;
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
+          const t0 = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
           osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(240, now);
-          osc.frequency.linearRampToValueAtTime(130, now + 0.35);
-          gain.gain.setValueAtTime(0.25, now);
-          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
-          osc.connect(gain);
-          gain.connect(this.ctx.destination);
-          osc.start(now);
-          osc.stop(now + 0.36);
+          osc.frequency.setValueAtTime(195, t0);
+          osc.frequency.linearRampToValueAtTime(115, t0 + 0.28);
+          g.gain.setValueAtTime(0.18, t0);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.30);
+          osc.connect(g); g.connect(this.masterGain);
+          osc.start(t0); osc.stop(t0 + 0.32);
         } catch (e) {}
       }
     };
 
-    /* 9 Designated Prizes with Correct Inverse Weights */
-    const DEFAULT_PRIZES = [
-      { id: 1, name: '역1', weight: 36, icon: '🔥' },
-      { id: 2, name: '랜덤시댄', weight: 25, icon: '💃' },
-      { id: 3, name: '노래한곡', weight: 16, icon: '🎤' },
-      { id: 4, name: '뽑기1장', weight: 10, icon: '🎟️' },
-      { id: 5, name: '스쿼트20', weight: 6, icon: '🏋️' },
-      { id: 6, name: '셀카', weight: 4, icon: '🤳' },
-      { id: 7, name: '한장방셀', weight: 2.5, icon: '📸' },
-      { id: 8, name: '1000사다리', weight: 1.5, icon: '🪜' },
-      { id: 9, name: '예쁜방셀', weight: 0.5, icon: '🌸' }
+    /* =========================================================================
+     * 3. 3D TABLE DIMENSIONS, PHYSICS CONSTANTS & CLOTH THEMES
+     * ========================================================================= */
+    const BED_W = 7.6;
+    const BED_D = 3.8;
+    const HALF_W = BED_W / 2;
+    const HALF_D = BED_D / 2;
+    const TABLE_TOP_Y = 0.92;
+    const BALL_R = 0.145;
+    const BALL_Y = TABLE_TOP_Y + BALL_R;
+
+    const SUB_STEPS = 16;
+    const MAX_SPEED = 26.0;          // DOUBLE MAX POWER (5~7 cushions at 100%)
+    const MAX_PULL_WORLD = 2.65;
+    const BALL_RESTITUTION = 0.94;
+    const CUSHION_RESTITUTION = 0.84;
+    const FOLLOW_COEFF = 0.58;       // 상단 당점(밀어치기) 계수 — 물리 & 가이드 동일 적용
+    const DRAW_COEFF = 0.78;         // 하단 당점(끌어치기) 계수 — 물리 & 가이드 동일 적용
+    const SPIN_CUSHION_COEFF = 0.24; // 좌우 당점(회전) 쿠션 반사 계수
+
+    const CLOTH_THEMES = {
+      blue:     { name: '프로 블루',   hex: '#155e96', cushion: 0x104c7a },
+      green:    { name: '클래식 그린', hex: '#19613c', cushion: 0x134d2f },
+      burgundy: { name: '버건디',     hex: '#6e1d2f', cushion: 0x561624 }
+    };
+    let currentCloth = 'blue';
+
+    /* =========================================================================
+     * 4. THREE.JS SCENE, STUDIO LIGHTING & PROCEDURAL TEXTURES
+     * ========================================================================= */
+    let scene, camera, renderer;
+    let feltMat = null;
+    let cushionMat = null;
+    let cueGroup = null;
+    let ghostBallMesh = null;
+    let aimLineObj = null;
+    let whiteDeflectLineObj = null;
+    let whiteBounceLineObj = null;
+    let targetContactRing = null;
+    let secondGhostRing = null;
+    let chalkParticles = [];
+
+    // Camera Orbit State (Spherical around table center)
+    const camOrbit = {
+      theta: 0,
+      phi: 0.42,
+      radius: 8.6,
+      targetTheta: 0,
+      targetPhi: 0.42,
+      targetRadius: 8.6,
+      lookAt: new THREE.Vector3(0, TABLE_TOP_Y, 0),
+      targetLookAt: new THREE.Vector3(0, TABLE_TOP_Y, 0)
+    };
+    let cameraPreset = 1;
+    let hudHidden = false;
+
+    // 4 Carom Balls
+    const balls = [
+      { id: 'white',  type: 'cue',      x: -1.9, z: 0,    vx: 0, vz: 0, mesh: null, shadow: null, ring: null, spinY: 0, spinX: 0, firstHitDone: false },
+      { id: 'yellow', type: 'opponent', x:  2.0, z: -0.7, vx: 0, vz: 0, mesh: null, shadow: null, ring: null },
+      { id: 'red1',   type: 'target',   x:  1.4, z: 0,    vx: 0, vz: 0, mesh: null, shadow: null, ring: null },
+      { id: 'red2',   type: 'target',   x:  2.0, z: 0.7,  vx: 0, vz: 0, mesh: null, shadow: null, ring: null }
     ];
 
-    const MAX_COINS = 3;
-    let coins = MAX_COINS;
-    let prizes = JSON.parse(localStorage.getItem('jennie_billiards_prizes_v1')) || DEFAULT_PRIZES;
-    let history = JSON.parse(localStorage.getItem('jennie_billiards_history_v1')) || [];
-
-    /* Billiards Engine Variables */
-    const canvas = document.getElementById('billiards-canvas');
-    const ctx = canvas.getContext('2d');
-    let width = 600;
-    let height = 450;
-    const BALL_RADIUS = 18;
-    const FRICTION = 0.987;
-    const RESTITUTION = 0.88;
-
-    // 4 Balls: 내 수구(White), 상대 수구(Yellow), 적구1(Red1), 적구2(Red2)
-    let balls = [
-      { id: 'white', name: '하얀제니 (내 공)', type: 'cue', color: '#FFFFFF', x: 140, y: 225, vx: 0, vy: 0, r: BALL_RADIUS },
-      { id: 'yellow', name: '단호박 (상대 공)', type: 'opponent', color: '#F6B144', x: 440, y: 150, vx: 0, vy: 0, r: BALL_RADIUS },
-      { id: 'red1', name: '사과1 (적구)', type: 'target', color: '#E84545', x: 380, y: 225, vx: 0, vy: 0, r: BALL_RADIUS },
-      { id: 'red2', name: '사과2 (적구)', type: 'target', color: '#E84545', x: 440, y: 300, vx: 0, vy: 0, r: BALL_RADIUS }
-    ];
+    // Cue Tip Spin (당점)
+    let tipSpinX = 0; // -1 (left) to +1 (right)
+    let tipSpinY = 0; // -1 (draw/back) to +1 (follow/top)
 
     // Interaction State
     let isAiming = false;
-    let dragStart = { x: 0, y: 0 };
-    let dragCurrent = { x: 0, y: 0 };
+    let isOrbiting = false;
+    let orbitLastX = 0, orbitLastY = 0;
+    let aimPointWorld = new THREE.Vector3();
+    let aimPullDist = 0;
+    let aimAngle = 0;
     let isMoving = false;
+    let pendingResult = false;
     let hitTargets = new Set();
     let hitOpponent = false;
-    let pendingResult = false;
+    let yellowPulseTimer = 0;
 
-    // Background leaves
-    function createFallingLeaves() {
-      const container = document.getElementById('leaves-container');
-      const emojis = ['🍁', '🍂', '🌾', '🌰', '🍃'];
-      for (let i = 0; i < 12; i++) {
-        const leaf = document.createElement('div');
-        leaf.className = 'floating-leaf';
-        leaf.innerText = emojis[Math.floor(Math.random() * emojis.length)];
-        leaf.style.left = `${Math.random() * 95}%`;
-        leaf.style.fontSize = `${16 + Math.random() * 16}px`;
-        leaf.style.animationDuration = `${8 + Math.random() * 8}s`;
-        leaf.style.animationDelay = `${Math.random() * 6}s`;
-        leaf.style.opacity = '0';
-        container.appendChild(leaf);
+    let strikeAnim = { active: false, t: 0, dur: 0.12, angle: 0, startOffset: 0.6, cueX: 0, cueZ: 0 };
+
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    const tablePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BALL_Y);
+
+    function createStudioEnv(r) {
+      const pmrem = new THREE.PMREMGenerator(r);
+      pmrem.compileEquirectangularShader();
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x101520);
+
+      const addPanel = (w, h, col, pos) => {
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(w, h),
+          new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })
+        );
+        m.position.set(pos[0], pos[1], pos[2]);
+        m.lookAt(0, 0, 0);
+        envScene.add(m);
+      };
+      // Tournament dual overhead lightbars + subtle warm/cool side reflections
+      addPanel(12, 3.2, 0xffffff, [0, 10, -1.6]);
+      addPanel(12, 3.2, 0xffffff, [0, 10,  1.6]);
+      addPanel(10, 6,   0x93c5fd, [-12, 5, 4]);
+      addPanel(10, 6,   0xfde68a, [12, 5, -4]);
+
+      const rt = pmrem.fromScene(envScene, 0.04);
+      pmrem.dispose();
+      return rt.texture;
+    }
+
+    function createWoodTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const g = c.getContext('2d');
+      g.fillStyle = '#3b1c0e';
+      g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 180; i++) {
+        const y = (i / 180) * 512;
+        g.strokeStyle = i % 2 === 0 ? 'rgba(96, 46, 22, 0.32)' : 'rgba(22, 8, 3, 0.35)';
+        g.lineWidth = 1.5 + (i % 4);
+        g.beginPath();
+        g.moveTo(0, y);
+        g.bezierCurveTo(170, y + Math.sin(i * 0.4) * 10, 340, y - Math.cos(i * 0.3) * 10, 512, y);
+        g.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 1);
+      return tex;
+    }
+
+    function createClothTextures(hexColor) {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 512;
+      const g = c.getContext('2d');
+      g.fillStyle = hexColor;
+      g.fillRect(0, 0, 1024, 512);
+
+      // Subtle wool weave noise
+      for (let i = 0; i < 12000; i++) {
+        const x = Math.random() * 1024;
+        const y = Math.random() * 512;
+        g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.042)';
+        g.fillRect(x, y, 2, 2);
+      }
+
+      // Traditional Carom Spots (baulk, center, foot)
+      g.fillStyle = 'rgba(255,255,255,0.28)';
+      const spots = [
+        [256, 256], [512, 256], [768, 256],
+        [256, 128], [256, 384]
+      ];
+      spots.forEach(([sx, sy]) => {
+        g.beginPath();
+        g.arc(sx, sy, 4.5, 0, Math.PI * 2);
+        g.fill();
+      });
+
+      const mapTex = new THREE.CanvasTexture(c);
+      mapTex.encoding = THREE.sRGBEncoding;
+      mapTex.anisotropy = 8;
+
+      const bc = document.createElement('canvas');
+      bc.width = 256; bc.height = 256;
+      const bg = bc.getContext('2d');
+      bg.fillStyle = '#808080';
+      bg.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 3) {
+        for (let x = 0; x < 256; x += 3) {
+          const v = ((x + y) % 6 === 0) ? 142 : 114;
+          bg.fillStyle = `rgb(${v},${v},${v})`;
+          bg.fillRect(x, y, 2, 2);
+        }
+      }
+      const bumpTex = new THREE.CanvasTexture(bc);
+      bumpTex.wrapS = THREE.RepeatWrapping;
+      bumpTex.wrapT = THREE.RepeatWrapping;
+      bumpTex.repeat.set(24, 12);
+
+      return { mapTex, bumpTex };
+    }
+
+    function createNameplateTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 128;
+      const g = c.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, 512, 128);
+      gr.addColorStop(0, '#c9972e');
+      gr.addColorStop(0.5, '#f7d97e');
+      gr.addColorStop(1, '#9c6e12');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 512, 128);
+      g.strokeStyle = '#3b2404';
+      g.lineWidth = 8;
+      g.strokeRect(8, 8, 496, 112);
+      g.fillStyle = '#1c1203';
+      g.font = '900 52px Outfit, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('JENNIE CAROM', 256, 66);
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    /**
+     * Generates an equirectangular Aramith Pro-Cup ball texture with 6 exact
+     * orthogonal spots (±X, ±Y, ±Z) so 3D quaternion rolling is unmistakably visible.
+     */
+    function createAramithBallTexture(baseHex, spotHex) {
+      const W = 512, H = 256;
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const g = c.getContext('2d');
+      g.fillStyle = baseHex;
+      g.fillRect(0, 0, W, H);
+
+      if (spotHex) {
+        const img = g.getImageData(0, 0, W, H);
+        const data = img.data;
+        const sr = parseInt(spotHex.slice(1, 3), 16);
+        const sg = parseInt(spotHex.slice(3, 5), 16);
+        const sb = parseInt(spotHex.slice(5, 7), 16);
+        const cosThresh = Math.cos(0.19); // Crisp Pro-Cup spot angular radius
+
+        const axes = [
+          [1, 0, 0], [-1, 0, 0],
+          [0, 1, 0], [0, -1, 0],
+          [0, 0, 1], [0, 0, -1]
+        ];
+
+        for (let py = 0; py < H; py++) {
+          const theta = (py / H) * Math.PI;
+          const sinT = Math.sin(theta), cosT = Math.cos(theta);
+          for (let px = 0; px < W; px++) {
+            const phi = (px / W) * Math.PI * 2;
+            const nx = sinT * Math.cos(phi);
+            const ny = cosT;
+            const nz = sinT * Math.sin(phi);
+
+            let hit = false;
+            for (let a = 0; a < 6; a++) {
+              const dot = nx * axes[a][0] + ny * axes[a][1] + nz * axes[a][2];
+              if (dot > cosThresh) { hit = true; break; }
+            }
+            if (hit) {
+              const idx = (py * W + px) * 4;
+              data[idx] = sr;
+              data[idx + 1] = sg;
+              data[idx + 2] = sb;
+            }
+          }
+        }
+        g.putImageData(img, 0, 0);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    function createContactShadowTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const g = c.getContext('2d');
+      const gr = g.createRadialGradient(64, 64, 6, 64, 64, 60);
+      gr.addColorStop(0, 'rgba(0, 0, 0, 0.65)');
+      gr.addColorStop(0.55, 'rgba(0, 0, 0, 0.28)');
+      gr.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 128, 128);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function init3DScene() {
+      const container = $('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x090c12);
+      scene.fog = new THREE.Fog(0x090c12, 18, 42);
+
+      camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 80);
+
+      // Direct Native MSAA Renderer (Zero Post-Processing Blur)
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.98;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.appendChild(renderer.domElement);
+
+      scene.environment = createStudioEnv(renderer);
+
+      // Balanced Tournament Studio Lighting
+      const hemi = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.36);
+      scene.add(hemi);
+
+      const mainSpot = new THREE.SpotLight(0xfffaf0, 1.15, 28, Math.PI / 3.2, 0.52, 1.0);
+      mainSpot.position.set(0, 7.6, 0.6);
+      mainSpot.castShadow = true;
+      mainSpot.shadow.mapSize.width = 2048;
+      mainSpot.shadow.mapSize.height = 2048;
+      mainSpot.shadow.bias = -0.0004;
+      scene.add(mainSpot);
+
+      const leftFill = new THREE.DirectionalLight(0xe0f2fe, 0.28);
+      leftFill.position.set(-6, 5, 3);
+      scene.add(leftFill);
+
+      const rightFill = new THREE.DirectionalLight(0xfef3c7, 0.24);
+      rightFill.position.set(6, 5, -3);
+      scene.add(rightFill);
+
+      buildCaromTable();
+      buildCaromBalls();
+      buildCueStickAndGuides();
+
+      setCameraPreset(1, true);
+      window.addEventListener('resize', onResize);
+    }
+
+    function buildCaromTable() {
+      // Dark Tournament Arena Floor
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(60, 60),
+        new THREE.MeshStandardMaterial({ color: 0x0b0f17, roughness: 0.82, metalness: 0.1 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      const { mapTex, bumpTex } = createClothTextures(CLOTH_THEMES[currentCloth].hex);
+      feltMat = new THREE.MeshStandardMaterial({
+        map: mapTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.008,
+        roughness: 0.88,
+        metalness: 0.02
+      });
+      cushionMat = new THREE.MeshStandardMaterial({
+        color: CLOTH_THEMES[currentCloth].cushion,
+        roughness: 0.82,
+        metalness: 0.02
+      });
+
+      // Playable Slate Bed
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(BED_W, 0.14, BED_D), feltMat);
+      bed.position.set(0, TABLE_TOP_Y - 0.07, 0);
+      bed.receiveShadow = true;
+      scene.add(bed);
+
+      // Beveled Inner Rubber Cushions
+      const cushH = 0.165;
+      const cushW = 0.11;
+      const cTop = new THREE.Mesh(new THREE.BoxGeometry(BED_W + cushW * 2, cushH, cushW), cushionMat);
+      cTop.position.set(0, TABLE_TOP_Y + cushH / 2 - 0.02, -HALF_D - cushW / 2);
+      cTop.castShadow = true; cTop.receiveShadow = true;
+
+      const cBot = cTop.clone();
+      cBot.position.z = HALF_D + cushW / 2;
+
+      const cLeft = new THREE.Mesh(new THREE.BoxGeometry(cushW, cushH, BED_D), cushionMat);
+      cLeft.position.set(-HALF_W - cushW / 2, TABLE_TOP_Y + cushH / 2 - 0.02, 0);
+      cLeft.castShadow = true; cLeft.receiveShadow = true;
+
+      const cRight = cLeft.clone();
+      cRight.position.x = HALF_W + cushW / 2;
+
+      scene.add(cTop, cBot, cLeft, cRight);
+
+      // Outer Mahogany Wood Rails
+      const woodMat = new THREE.MeshStandardMaterial({
+        map: createWoodTexture(),
+        roughness: 0.34,
+        metalness: 0.08
+      });
+      const railW = 0.34;
+      const railH = 0.24;
+      const railY = TABLE_TOP_Y + 0.05;
+      const outerW = BED_W + cushW * 2 + railW * 2;
+      const outerD = BED_D + cushW * 2 + railW * 2;
+
+      const rTop = new THREE.Mesh(new THREE.BoxGeometry(outerW, railH, railW), woodMat);
+      rTop.position.set(0, railY, -HALF_D - cushW - railW / 2);
+      rTop.castShadow = true; rTop.receiveShadow = true;
+
+      const rBot = rTop.clone();
+      rBot.position.z = HALF_D + cushW + railW / 2;
+
+      const rLeft = new THREE.Mesh(new THREE.BoxGeometry(railW, railH, BED_D + cushW * 2), woodMat);
+      rLeft.position.set(-HALF_W - cushW - railW / 2, railY, 0);
+      rLeft.castShadow = true; rLeft.receiveShadow = true;
+
+      const rRight = rLeft.clone();
+      rRight.position.x = HALF_W + cushW + railW / 2;
+
+      scene.add(rTop, rBot, rLeft, rRight);
+
+      // Brushed Brass Corner Castings
+      const brassMat = new THREE.MeshStandardMaterial({ color: 0xe5b94c, metalness: 0.86, roughness: 0.24 });
+      const cornerX = HALF_W + cushW + railW / 2;
+      const cornerZ = HALF_D + cushW + railW / 2;
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(railW + 0.04, railH + 0.015, railW + 0.04), brassMat);
+        cap.position.set(sx * cornerX, railY, sz * cornerZ);
+        scene.add(cap);
+      });
+
+      // Front-side "JENNIE CAROM" Brass Nameplate
+      const npMat = new THREE.MeshStandardMaterial({
+        map: createNameplateTexture(),
+        metalness: 0.72,
+        roughness: 0.28
+      });
+      const np = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.20), npMat);
+      np.position.set(0, railY, HALF_D + cushW + railW + 0.005);
+      scene.add(np);
+
+      // Mother-of-Pearl Diamond Sights (8x4 Layout)
+      const pearlMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.15 });
+      const diamondGeo = new THREE.OctahedronGeometry(0.036, 0);
+      diamondGeo.scale(1, 0.22, 1.35);
+
+      for (let i = 1; i <= 7; i++) {
+        const dx = -HALF_W + (BED_W * i) / 8;
+        [-1, 1].forEach(sz => {
+          const d = new THREE.Mesh(diamondGeo, pearlMat);
+          d.position.set(dx, railY + railH / 2 + 0.006, sz * (HALF_D + cushW + railW * 0.5));
+          scene.add(d);
+        });
+      }
+      for (let j = 1; j <= 3; j++) {
+        const dz = -HALF_D + (BED_D * j) / 4;
+        [-1, 1].forEach(sx => {
+          const d = new THREE.Mesh(diamondGeo, pearlMat);
+          d.rotation.y = Math.PI / 2;
+          d.position.set(sx * (HALF_W + cushW + railW * 0.5), railY + railH / 2 + 0.006, dz);
+          scene.add(d);
+        });
+      }
+
+      // Dark Apron & Sturdy Tournament Pedestal Legs
+      const darkBaseMat = new THREE.MeshStandardMaterial({ color: 0x141821, roughness: 0.55, metalness: 0.25 });
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(outerW - 0.35, 0.28, outerD - 0.35), darkBaseMat);
+      apron.position.set(0, TABLE_TOP_Y - 0.22, 0);
+      scene.add(apron);
+
+      [-2.35, 2.35].forEach(lx => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.55, TABLE_TOP_Y - 0.28, 2.45), darkBaseMat);
+        leg.position.set(lx, (TABLE_TOP_Y - 0.28) / 2, 0);
+        leg.castShadow = true;
+        scene.add(leg);
+      });
+    }
+
+    function buildCaromBalls() {
+      const geo = new THREE.SphereGeometry(BALL_R, 36, 28);
+      const shadowTex = createContactShadowTexture();
+      const shadowGeo = new THREE.PlaneGeometry(BALL_R * 2.5, BALL_R * 2.5);
+      const ringGeo = new THREE.RingGeometry(BALL_R * 1.18, BALL_R * 1.52, 32);
+
+      const configs = {
+        white:  { base: '#f7f4ee', spot: '#c81e1e', ringCol: 0x38bdf8 },
+        yellow: { base: '#f5c22c', spot: '#991b1b', ringCol: 0xf43f5e },
+        red1:   { base: '#c81d25', spot: null,      ringCol: 0x34d399 },
+        red2:   { base: '#c81d25', spot: null,      ringCol: 0x34d399 }
+      };
+
+      balls.forEach(b => {
+        const cfg = configs[b.id];
+        const tex = createAramithBallTexture(cfg.base, cfg.spot);
+        const mat = new THREE.MeshPhysicalMaterial({
+          map: tex,
+          roughness: 0.12,
+          metalness: 0.04,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.08
+        });
+
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.position.set(b.x, BALL_Y, b.z);
+        scene.add(mesh);
+
+        const shadow = new THREE.Mesh(
+          shadowGeo,
+          new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+        );
+        shadow.rotation.x = -Math.PI / 2;
+        shadow.position.set(b.x, TABLE_TOP_Y + 0.002, b.z);
+        scene.add(shadow);
+
+        const ring = new THREE.Mesh(
+          ringGeo,
+          new THREE.MeshBasicMaterial({ color: cfg.ringCol, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(b.x, TABLE_TOP_Y + 0.005, b.z);
+        scene.add(ring);
+
+        b.mesh = mesh;
+        b.shadow = shadow;
+        b.ring = ring;
+      });
+    }
+
+    function buildCueStickAndGuides() {
+      // 3D Maple & Ebony Tournament Cue Stick
+      cueGroup = new THREE.Group();
+      const stick = new THREE.Group();
+      // Slight natural downward elevation angle
+      stick.rotation.x = 0.065;
+
+      const tipMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.85 });
+      const ferruleMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+      const mapleMat = new THREE.MeshStandardMaterial({ color: 0xe6c28b, roughness: 0.36 });
+      const brassMat = new THREE.MeshStandardMaterial({ color: 0xf4c95d, metalness: 0.85, roughness: 0.25 });
+      const ebonyMat = new THREE.MeshStandardMaterial({ color: 0x1b1512, roughness: 0.32 });
+
+      // Segments extending along +Z (behind cue ball)
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.015, 0.025, 12), tipMat);
+      tip.rotation.x = Math.PI / 2; tip.position.z = 0.0125;
+
+      const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.016, 0.055, 12), ferruleMat);
+      ferrule.rotation.x = Math.PI / 2; ferrule.position.z = 0.0525;
+
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.024, 1.35, 16), mapleMat);
+      shaft.rotation.x = Math.PI / 2; shaft.position.z = 0.755;
+      shaft.castShadow = true;
+
+      const joint = new THREE.Mesh(new THREE.CylinderGeometry(0.0245, 0.0245, 0.045, 16), brassMat);
+      joint.rotation.x = Math.PI / 2; joint.position.z = 1.4525;
+
+      const butt = new THREE.Mesh(new THREE.CylinderGeometry(0.0245, 0.036, 1.35, 16), ebonyMat);
+      butt.rotation.x = Math.PI / 2; butt.position.z = 2.15;
+      butt.castShadow = true;
+
+      stick.add(tip, ferrule, shaft, joint, butt);
+      cueGroup.add(stick);
+      cueGroup.visible = false;
+      scene.add(cueGroup);
+
+      // Translucent 3D Ghost Ball
+      ghostBallMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(BALL_R, 24, 18),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.34, depthWrite: false })
+      );
+      ghostBallMesh.visible = false;
+      scene.add(ghostBallMesh);
+
+      // Aiming Lines on Felt (100% White Cue Ball Trajectory)
+      const makeLine = (colorHex, dashed = false, opacity = 0.88) => {
+        const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+        const mat = dashed
+          ? new THREE.LineDashedMaterial({ color: colorHex, dashSize: 0.14, gapSize: 0.09, transparent: true, opacity })
+          : new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity });
+        const line = new THREE.Line(geo, mat);
+        line.visible = false;
+        scene.add(line);
+        return line;
+      };
+
+      aimLineObj = makeLine(0xffffff, true, 0.92);
+      whiteDeflectLineObj = makeLine(0x38bdf8, false, 0.96);
+      whiteBounceLineObj = makeLine(0x7dd3fc, true, 0.75);
+
+      // Subtle ring under first contacted object ball
+      targetContactRing = new THREE.Mesh(
+        new THREE.RingGeometry(BALL_R * 1.15, BALL_R * 1.38, 28),
+        new THREE.MeshBasicMaterial({ color: 0xf4c95d, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false })
+      );
+      targetContactRing.rotation.x = -Math.PI / 2;
+      targetContactRing.visible = false;
+      scene.add(targetContactRing);
+
+      // Glowing cyan/gold ring at 2nd ball carom contact point
+      secondGhostRing = new THREE.Mesh(
+        new THREE.RingGeometry(BALL_R * 0.85, BALL_R * 1.25, 28),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+      );
+      secondGhostRing.rotation.x = -Math.PI / 2;
+      secondGhostRing.visible = false;
+      scene.add(secondGhostRing);
+    }
+
+    function spawnChalkDust(worldPos, dirX, dirZ) {
+      const geo = new THREE.SphereGeometry(0.016, 6, 6);
+      for (let i = 0; i < 10; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 });
+        const m = new THREE.Mesh(geo, mat);
+        m.position.copy(worldPos);
+        scene.add(m);
+        chalkParticles.push({
+          mesh: m,
+          vx: -dirX * (0.4 + Math.random() * 0.9) + (Math.random() - 0.5) * 0.8,
+          vy: 0.4 + Math.random() * 0.7,
+          vz: -dirZ * (0.4 + Math.random() * 0.9) + (Math.random() - 0.5) * 0.8,
+          life: 0.38 + Math.random() * 0.2
+        });
       }
     }
 
-    function resizeCanvas() {
-      const rect = canvas.getBoundingClientRect();
-      width = canvas.width = rect.width * window.devicePixelRatio;
-      height = canvas.height = rect.height * window.devicePixelRatio;
-      ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
-      width = rect.width;
-      height = rect.height;
+    /* =========================================================================
+     * 5. 16-SUBSTEP PHYSICS ENGINE WITH DOUBLE POWER & CUE SPIN (당점)
+     * ========================================================================= */
+    function computeCushionRebound(vx, vz, nx, nz, spinX) {
+      const dot = vx * nx + vz * nz;
+      let rx = (vx - 2 * dot * nx) * CUSHION_RESTITUTION;
+      let rz = (vz - 2 * dot * nz) * CUSHION_RESTITUTION;
+      if (Math.abs(spinX) > 0.02) {
+        const spd = Math.hypot(rx, rz);
+        // Rail right tangent = (nz, -nx)
+        const tx = nz;
+        const tz = -nx;
+        rx += tx * (spd * spinX * SPIN_CUSHION_COEFF);
+        rz += tz * (spd * spinX * SPIN_CUSHION_COEFF);
+      }
+      return { vx: rx, vz: rz };
     }
 
-    /* 겹치지 않는 스마트 랜덤 공 배치 알고리즘 */
-    function randomizeBallPositions(animateEffect = true) {
-      const margin = BALL_RADIUS * 2.8;
-      const minDistance = BALL_RADIUS * 3.2; // 공 사이 최소 간격 보장
+    function stepPhysics(dt) {
+      let anyMoving = false;
+      const subDt = dt / SUB_STEPS;
+      const minX = -HALF_W + BALL_R;
+      const maxX =  HALF_W - BALL_R;
+      const minZ = -HALF_D + BALL_R;
+      const maxZ =  HALF_D - BALL_R;
 
-      const placedPositions = [];
+      const tmpAxis = new THREE.Vector3();
+      const tmpQ = new THREE.Quaternion();
 
-      balls.forEach((ball) => {
-        let placed = false;
-        let attempts = 0;
-        let testX, testY;
+      for (let step = 0; step < SUB_STEPS; step++) {
+        // 1. Integrate Positions, 3D Quaternion Rolling & Cushion Rebounds
+        for (let i = 0; i < balls.length; i++) {
+          const b = balls[i];
+          const spd = Math.hypot(b.vx, b.vz);
+          if (spd < 0.045) {
+            b.vx = 0; b.vz = 0;
+            continue;
+          }
+          anyMoving = true;
 
-        while (!placed && attempts < 150) {
-          attempts++;
-          testX = margin + Math.random() * (width - margin * 2);
-          testY = margin + Math.random() * (height - margin * 2);
+          const dx = b.vx * subDt;
+          const dz = b.vz * subDt;
+          b.x += dx;
+          b.z += dz;
 
-          // 하얀제니(내 공)는 샷 치기 편하게 가급적 왼쪽 절반에 우대 배치
-          if (ball.id === 'white' && attempts < 60) {
-            testX = margin + Math.random() * (width * 0.45 - margin);
+          // True 3D Quaternion Rolling: axis = UP x velocity
+          const dist = Math.hypot(dx, dz);
+          if (dist > 1e-6 && b.mesh) {
+            tmpAxis.set(dz / dist, 0, -dx / dist);
+            tmpQ.setFromAxisAngle(tmpAxis, dist / BALL_R);
+            b.mesh.quaternion.premultiply(tmpQ);
           }
 
-          let collision = false;
-          for (const pos of placedPositions) {
-            const dist = Math.hypot(testX - pos.x, testY - pos.y);
-            if (dist < minDistance) {
-              collision = true;
-              break;
-            }
+          // Smooth realistic Simonis felt friction
+          const expDrag = Math.pow(0.68, subDt);
+          const linDecel = (spd < 1.8 ? 0.95 : 0.62) * subDt;
+          const nextSpd = Math.max(0, spd * expDrag - linDecel);
+          const ratio = nextSpd / spd;
+          b.vx *= ratio;
+          b.vz *= ratio;
+
+          // Cushion Collisions + Exact English Spin Rebound
+          if (b.x < minX) {
+            b.x = minX;
+            AudioEngine.playCushion(Math.abs(b.vx));
+            const reb = computeCushionRebound(b.vx, b.vz, 1, 0, b.id === 'white' ? b.spinX : 0);
+            b.vx = reb.vx; b.vz = reb.vz;
+            if (b.id === 'white') b.spinX *= 0.48;
+          } else if (b.x > maxX) {
+            b.x = maxX;
+            AudioEngine.playCushion(Math.abs(b.vx));
+            const reb = computeCushionRebound(b.vx, b.vz, -1, 0, b.id === 'white' ? b.spinX : 0);
+            b.vx = reb.vx; b.vz = reb.vz;
+            if (b.id === 'white') b.spinX *= 0.48;
           }
 
-          if (!collision) {
-            placed = true;
+          if (b.z < minZ) {
+            b.z = minZ;
+            AudioEngine.playCushion(Math.abs(b.vz));
+            const reb = computeCushionRebound(b.vx, b.vz, 0, 1, b.id === 'white' ? b.spinX : 0);
+            b.vx = reb.vx; b.vz = reb.vz;
+            if (b.id === 'white') b.spinX *= 0.48;
+          } else if (b.z > maxZ) {
+            b.z = maxZ;
+            AudioEngine.playCushion(Math.abs(b.vz));
+            const reb = computeCushionRebound(b.vx, b.vz, 0, -1, b.id === 'white' ? b.spinX : 0);
+            b.vx = reb.vx; b.vz = reb.vz;
+            if (b.id === 'white') b.spinX *= 0.48;
           }
         }
 
-        ball.x = testX;
-        ball.y = testY;
-        ball.vx = 0;
-        ball.vy = 0;
-        placedPositions.push({ x: testX, y: testY });
-      });
+        // 2. Elastic Ball-vs-Ball Collisions + Follow/Draw Spin Impulse
+        const minD = BALL_R * 2;
+        const minDSq = minD * minD;
+        for (let i = 0; i < balls.length; i++) {
+          for (let j = i + 1; j < balls.length; j++) {
+            const b1 = balls[i];
+            const b2 = balls[j];
+            const dx = b2.x - b1.x;
+            const dz = b2.z - b1.z;
+            const distSq = dx * dx + dz * dz;
 
-      if (animateEffect) {
-        AudioEngine.playShuffle();
-        showToast('🔀 공들이 무작위 위치로 새로 배치되었습니다!');
+            if (distSq < minDSq && distSq > 1e-8) {
+              const dist = Math.sqrt(distSq);
+              const nx = dx / dist;
+              const nz = dz / dist;
+
+              const overlap = (minD - dist) * 0.5;
+              b1.x -= nx * overlap; b1.z -= nz * overlap;
+              b2.x += nx * overlap; b2.z += nz * overlap;
+
+              const rvx = b1.vx - b2.vx;
+              const rvz = b1.vz - b2.vz;
+              const vn = rvx * nx + rvz * nz;
+
+              if (vn > 0) {
+                const cueIncomingSpd = (b1.id === 'white') ? Math.hypot(b1.vx, b1.vz) : 0;
+                const cueDirX = cueIncomingSpd > 1e-4 ? b1.vx / cueIncomingSpd : nx;
+                const cueDirZ = cueIncomingSpd > 1e-4 ? b1.vz / cueIncomingSpd : nz;
+
+                // Equal-mass elastic collision impulse
+                const imp = vn * (1 + BALL_RESTITUTION) * 0.5;
+                b1.vx -= imp * nx; b1.vz -= imp * nz;
+                b2.vx += imp * nx; b2.vz += imp * nz;
+
+                // Apply Follow (밀어치기) / Draw (끌어치기) matching the white ball aiming guide
+                if (b1.id === 'white' && !b1.firstHitDone) {
+                  b1.firstHitDone = true;
+                  if (Math.abs(b1.spinY) > 0.02) {
+                    const coeff = b1.spinY > 0 ? FOLLOW_COEFF : DRAW_COEFF;
+                    const spinBoost = b1.spinY * vn * coeff;
+                    b1.vx += cueDirX * spinBoost;
+                    b1.vz += cueDirZ * spinBoost;
+                    b1.spinY *= 0.25;
+                  }
+                }
+
+                AudioEngine.playBallClack(vn);
+
+                // 4-Ball Carom Rules Check
+                if (b1.id === 'white' || b2.id === 'white') {
+                  const target = b1.id === 'white' ? b2 : b1;
+                  if (target.id === 'yellow') {
+                    hitOpponent = true;
+                    yellowPulseTimer = 1.6;
+                  } else if (target.id === 'red1' || target.id === 'red2') {
+                    hitTargets.add(target.id);
+                  }
+                  updateHitIndicators();
+                }
+              }
+            }
+          }
+        }
       }
 
+      // Sync 3D Ball Meshes, Shadows & Felt Rings
+      const nowPulse = 0.55 + Math.sin(performance.now() * 0.009) * 0.35;
+      if (yellowPulseTimer > 0) yellowPulseTimer = Math.max(0, yellowPulseTimer - dt);
+
+      balls.forEach(b => {
+        if (b.mesh) b.mesh.position.set(b.x, BALL_Y, b.z);
+        if (b.shadow) b.shadow.position.set(b.x + 0.02, TABLE_TOP_Y + 0.002, b.z + 0.02);
+        if (b.ring) {
+          b.ring.position.set(b.x, TABLE_TOP_Y + 0.006, b.z);
+          if ((b.id === 'red1' || b.id === 'red2') && hitTargets.has(b.id)) {
+            b.ring.material.opacity = 0.85 * nowPulse;
+          } else if (b.id === 'yellow' && (hitOpponent || yellowPulseTimer > 0)) {
+            b.ring.material.opacity = 0.90 * nowPulse;
+          } else {
+            b.ring.material.opacity = 0;
+          }
+        }
+      });
+
+      // Check Turn End
+      if (isMoving && !anyMoving) {
+        isMoving = false;
+        if (pendingResult) {
+          pendingResult = false;
+          evaluateShotResult();
+        }
+      }
+    }
+
+    /* =========================================================================
+     * 6. 3D RAY-CAST AIMING GUIDES — WHITE CUE BALL POST-COLLISION PATH
+     * ========================================================================= */
+    function computeAimRay3D(originX, originZ, dirX, dirZ, ignoreBallId = null) {
+      const len = Math.hypot(dirX, dirZ);
+      if (len < 1e-4) return null;
+      const ux = dirX / len;
+      const uz = dirZ / len;
+
+      let bestT = Infinity;
+      let hitType = 'cushion';
+      let hitBall = null;
+      let nx = 0, nz = 0;
+
+      const minX = -HALF_W + BALL_R, maxX = HALF_W - BALL_R;
+      const minZ = -HALF_D + BALL_R, maxZ = HALF_D - BALL_R;
+
+      if (ux < -1e-6) {
+        const t = (minX - originX) / ux;
+        if (t > 1e-4 && t < bestT) { bestT = t; hitType = 'cushion'; nx = 1; nz = 0; }
+      } else if (ux > 1e-6) {
+        const t = (maxX - originX) / ux;
+        if (t > 1e-4 && t < bestT) { bestT = t; hitType = 'cushion'; nx = -1; nz = 0; }
+      }
+      if (uz < -1e-6) {
+        const t = (minZ - originZ) / uz;
+        if (t > 1e-4 && t < bestT) { bestT = t; hitType = 'cushion'; nx = 0; nz = 1; }
+      } else if (uz > 1e-6) {
+        const t = (maxZ - originZ) / uz;
+        if (t > 1e-4 && t < bestT) { bestT = t; hitType = 'cushion'; nx = 0; nz = -1; }
+      }
+
+      const combinedR = BALL_R * 2;
+      for (let i = 1; i < balls.length; i++) {
+        const b = balls[i];
+        if (ignoreBallId && b.id === ignoreBallId) continue;
+        const ocx = originX - b.x;
+        const ocz = originZ - b.z;
+        const proj = ocx * ux + ocz * uz;
+        const c = ocx * ocx + ocz * ocz - combinedR * combinedR;
+        const disc = proj * proj - c;
+        if (disc >= 0) {
+          const t = -proj - Math.sqrt(disc);
+          if (t > 1e-4 && t < bestT) {
+            bestT = t;
+            hitType = 'ball';
+            hitBall = b;
+          }
+        }
+      }
+
+      if (!Number.isFinite(bestT)) return null;
+      return {
+        gx: originX + ux * bestT,
+        gz: originZ + uz * bestT,
+        t: bestT,
+        ux, uz, hitType, hitBall, nx, nz
+      };
+    }
+
+    function updateLinePositions(lineObj, x1, z1, x2, z2) {
+      const pos = lineObj.geometry.attributes.position;
+      const y = TABLE_TOP_Y + 0.015;
+      pos.setXYZ(0, x1, y, z1);
+      pos.setXYZ(1, x2, y, z2);
+      pos.needsUpdate = true;
+      if (lineObj.material.isLineDashedMaterial) lineObj.computeLineDistances();
+    }
+
+    function hideAllGuides() {
+      aimLineObj.visible = false;
+      ghostBallMesh.visible = false;
+      whiteDeflectLineObj.visible = false;
+      whiteBounceLineObj.visible = false;
+      targetContactRing.visible = false;
+      secondGhostRing.visible = false;
+    }
+
+    function updateCueAndGuides(dt) {
+      const cueBall = balls[0];
+
+      if (isAiming && !isMoving && aimPullDist > 0.14) {
+        const dirX = Math.cos(aimAngle);
+        const dirZ = Math.sin(aimAngle);
+
+        // Position 3D Cue Stick behind cue ball
+        const pullback = Math.min(aimPullDist, MAX_PULL_WORLD) * 0.42;
+        const offset = BALL_R + 0.08 + pullback;
+        cueGroup.visible = true;
+        cueGroup.position.set(cueBall.x - dirX * offset, BALL_Y + 0.015, cueBall.z - dirZ * offset);
+        cueGroup.rotation.y = Math.atan2(-dirX, -dirZ);
+
+        // Segment 1: White Cue Ball incoming path to first contact
+        const ray1 = computeAimRay3D(cueBall.x, cueBall.z, dirX, dirZ, null);
+        if (ray1) {
+          aimLineObj.visible = true;
+          updateLinePositions(aimLineObj, cueBall.x, cueBall.z, ray1.gx, ray1.gz);
+
+          ghostBallMesh.visible = true;
+          ghostBallMesh.position.set(ray1.gx, BALL_Y, ray1.gz);
+
+          if (ray1.hitType === 'ball' && ray1.hitBall) {
+            // Subtle highlight ring under first contacted object ball
+            targetContactRing.visible = true;
+            targetContactRing.position.set(ray1.hitBall.x, TABLE_TOP_Y + 0.008, ray1.hitBall.z);
+            targetContactRing.material.color.setHex(ray1.hitBall.id === 'yellow' ? 0xf43f5e : 0xf4c95d);
+
+            // Compute WHITE CUE BALL post-collision velocity vector (exact match with physics)
+            const tdx = ray1.hitBall.x - ray1.gx;
+            const tdz = ray1.hitBall.z - ray1.gz;
+            const tlen = Math.hypot(tdx, tdz) || 1;
+            const nx = tdx / tlen;
+            const nz = tdz / tlen;
+            const vn = ray1.ux * nx + ray1.uz * nz;
+
+            // Elastic stun deflection + Follow/Draw spin (tipSpinY)
+            const imp = vn * (1 + BALL_RESTITUTION) * 0.5;
+            let outX = ray1.ux - imp * nx;
+            let outZ = ray1.uz - imp * nz;
+            if (Math.abs(tipSpinY) > 0.02) {
+              const coeff = tipSpinY > 0 ? FOLLOW_COEFF : DRAW_COEFF;
+              const spinBoost = tipSpinY * vn * coeff;
+              outX += ray1.ux * spinBoost;
+              outZ += ray1.uz * spinBoost;
+            }
+
+            const outLen = Math.hypot(outX, outZ);
+            if (outLen > 0.03) {
+              // Segment 2: White Cue Ball post-collision deflection path
+              const ray2 = computeAimRay3D(ray1.gx, ray1.gz, outX, outZ, ray1.hitBall.id);
+              if (ray2) {
+                whiteDeflectLineObj.visible = true;
+                updateLinePositions(whiteDeflectLineObj, ray1.gx, ray1.gz, ray2.gx, ray2.gz);
+
+                if (ray2.hitType === 'ball' && ray2.hitBall) {
+                  // White ball hits a 2nd ball! Show glowing cyan/gold ring
+                  secondGhostRing.visible = true;
+                  secondGhostRing.position.set(ray2.gx, TABLE_TOP_Y + 0.01, ray2.gz);
+                  secondGhostRing.material.color.setHex(ray2.hitBall.id === 'yellow' ? 0xf43f5e : 0x38bdf8);
+                  whiteBounceLineObj.visible = false;
+                } else {
+                  // Segment 3: White ball hits a cushion -> reflect with English side-spin (tipSpinX)
+                  secondGhostRing.visible = false;
+                  const reb = computeCushionRebound(ray2.ux, ray2.uz, ray2.nx, ray2.nz, tipSpinX);
+                  const ray3 = computeAimRay3D(ray2.gx, ray2.gz, reb.vx, reb.vz, null);
+                  if (ray3) {
+                    const maxSeg3 = Math.min(ray3.t, 2.2);
+                    const rx3 = ray2.gx + ray3.ux * maxSeg3;
+                    const rz3 = ray2.gz + ray3.uz * maxSeg3;
+                    whiteBounceLineObj.visible = true;
+                    updateLinePositions(whiteBounceLineObj, ray2.gx, ray2.gz, rx3, rz3);
+                    if (ray3.hitType === 'ball' && ray3.t <= 2.2) {
+                      secondGhostRing.visible = true;
+                      secondGhostRing.position.set(ray3.gx, TABLE_TOP_Y + 0.01, ray3.gz);
+                      secondGhostRing.material.color.setHex(ray3.hitBall.id === 'yellow' ? 0xf43f5e : 0xf4c95d);
+                    }
+                  } else {
+                    whiteBounceLineObj.visible = false;
+                  }
+                }
+              } else {
+                whiteDeflectLineObj.visible = false;
+                whiteBounceLineObj.visible = false;
+                secondGhostRing.visible = false;
+              }
+            } else {
+              // Dead-center stun shot (white ball stops at contact)
+              whiteDeflectLineObj.visible = false;
+              whiteBounceLineObj.visible = false;
+              secondGhostRing.visible = false;
+            }
+          } else {
+            // Direct Cushion Shot: Reflect White Ball with English side-spin (tipSpinX)
+            targetContactRing.visible = false;
+            whiteBounceLineObj.visible = false;
+            secondGhostRing.visible = false;
+
+            const reb = computeCushionRebound(ray1.ux, ray1.uz, ray1.nx, ray1.nz, tipSpinX);
+            const ray2 = computeAimRay3D(ray1.gx, ray1.gz, reb.vx, reb.vz, null);
+            if (ray2) {
+              const maxSeg2 = Math.min(ray2.t, 3.0);
+              const rx2 = ray1.gx + ray2.ux * maxSeg2;
+              const rz2 = ray1.gz + ray2.uz * maxSeg2;
+              whiteDeflectLineObj.visible = true;
+              updateLinePositions(whiteDeflectLineObj, ray1.gx, ray1.gz, rx2, rz2);
+              if (ray2.hitType === 'ball' && ray2.t <= 3.0) {
+                secondGhostRing.visible = true;
+                secondGhostRing.position.set(ray2.gx, TABLE_TOP_Y + 0.01, ray2.gz);
+                secondGhostRing.material.color.setHex(ray2.hitBall.id === 'yellow' ? 0xf43f5e : 0x38bdf8);
+              }
+            } else {
+              whiteDeflectLineObj.visible = false;
+            }
+          }
+        }
+      } else if (strikeAnim.active) {
+        strikeAnim.t += dt;
+        const p = Math.min(1, strikeAnim.t / strikeAnim.dur);
+        const ease = 1 - Math.pow(1 - p, 3);
+        const offset = strikeAnim.startOffset * (1 - ease) + (BALL_R + 0.02) * ease;
+        const dirX = Math.cos(strikeAnim.angle);
+        const dirZ = Math.sin(strikeAnim.angle);
+        cueGroup.visible = true;
+        cueGroup.position.set(strikeAnim.cueX - dirX * offset, BALL_Y + 0.015, strikeAnim.cueZ - dirZ * offset);
+        cueGroup.rotation.y = Math.atan2(-dirX, -dirZ);
+        hideAllGuides();
+        if (p >= 1) {
+          strikeAnim.active = false;
+          cueGroup.visible = false;
+        }
+      } else {
+        cueGroup.visible = false;
+        hideAllGuides();
+      }
+    }
+
+    /* =========================================================================
+     * 7. 4-BALL CAROM RULES, PRIZES, RANDOM PLACEMENT & UI CONTROLS
+     * ========================================================================= */
+    function randomizeBallPositions(withSound = true) {
+      const pad = BALL_R * 2.8;
+      const minDist = BALL_R * 4.2;
+      const placed = [];
+
+      balls.forEach(b => {
+        let ok = false, tries = 0, tx = 0, tz = 0;
+        while (!ok && tries < 180) {
+          tries++;
+          tx = -HALF_W + pad + Math.random() * (BED_W - pad * 2);
+          tz = -HALF_D + pad + Math.random() * (BED_D - pad * 2);
+          if (b.id === 'white' && tries < 70) {
+            tx = -HALF_W + pad + Math.random() * (BED_W * 0.42 - pad);
+          }
+          ok = true;
+          for (const p of placed) {
+            if (Math.hypot(tx - p.x, tz - p.z) < minDist) { ok = false; break; }
+          }
+        }
+        b.x = tx; b.z = tz;
+        b.vx = 0; b.vz = 0;
+        if (b.mesh) b.mesh.position.set(b.x, BALL_Y, b.z);
+        placed.push({ x: tx, z: tz });
+      });
+
       resetTurnStatus();
+      if (cameraPreset === 3) setCameraPreset(3);
+      if (withSound) {
+        AudioEngine.playShuffle();
+        showToast('🔀 공들이 새로운 위치로 배치되었습니다!');
+      }
     }
 
     function resetTurnStatus() {
       hitTargets.clear();
       hitOpponent = false;
+      yellowPulseTimer = 0;
       updateHitIndicators();
     }
 
     function updateHitIndicators() {
-      const ind1 = document.getElementById('indicator-red1');
-      const ind2 = document.getElementById('indicator-red2');
-      const indY = document.getElementById('indicator-yellow');
+      const p1 = $('pill-red1');
+      const p2 = $('pill-red2');
+      const py = $('pill-yellow');
+      const yt = $('yellow-status-text');
 
-      if (hitTargets.has('red1')) {
-        ind1.className = 'flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 border border-rose-300 font-extrabold';
-        ind1.querySelector('.state-icon').innerText = '●';
-      } else {
-        ind1.className = 'flex items-center gap-1 px-2 py-0.5 rounded-lg bg-stone-100 text-stone-400 border border-stone-200';
-        ind1.querySelector('.state-icon').innerText = '○';
+      if (p1) {
+        const hit1 = hitTargets.has('red1');
+        p1.classList.toggle('hit-ok', hit1);
+        p1.querySelector('.state-mark').textContent = hit1 ? '●' : '○';
       }
-
-      if (hitTargets.has('red2')) {
-        ind2.className = 'flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 border border-rose-300 font-extrabold';
-        ind2.querySelector('.state-icon').innerText = '●';
-      } else {
-        ind2.className = 'flex items-center gap-1 px-2 py-0.5 rounded-lg bg-stone-100 text-stone-400 border border-stone-200';
-        ind2.querySelector('.state-icon').innerText = '○';
+      if (p2) {
+        const hit2 = hitTargets.has('red2');
+        p2.classList.toggle('hit-ok', hit2);
+        p2.querySelector('.state-mark').textContent = hit2 ? '●' : '○';
       }
-
-      if (hitOpponent) {
-        indY.className = 'flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-200 text-rose-900 border border-rose-400 font-extrabold animate-pulse';
-        indY.innerHTML = '💛 노란공: <span>파울(꽝)!</span>';
-      } else {
-        indY.className = 'flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200';
-        indY.innerHTML = '💛 노란공: <span>세이프</span>';
+      if (py && yt) {
+        py.classList.toggle('foul', hitOpponent);
+        py.classList.toggle('safe-ok', !hitOpponent);
+        yt.textContent = hitOpponent ? '노란공: 파울(꽝)!' : '노란공: 세이프';
       }
     }
 
     function updateCoinUI() {
-      const coinCountEl = document.getElementById('coin-count');
-      const pouchesEl = document.getElementById('coin-pouches');
-      coinCountEl.innerText = coins;
-
-      pouchesEl.innerHTML = '';
+      $('coin-count').textContent = coins;
+      const wrap = $('coin-tokens');
+      wrap.innerHTML = '';
       for (let i = 0; i < MAX_COINS; i++) {
-        const span = document.createElement('span');
-        span.className = 'text-base sm:text-lg transition-all duration-300';
-        if (i < coins) {
-          span.innerText = '💰';
-          span.style.filter = 'drop-shadow(0 2px 4px rgba(210,130,20,0.4))';
-        } else {
-          span.innerText = '👝';
-          span.style.opacity = '0.35';
-          span.style.filter = 'grayscale(1)';
-        }
-        pouchesEl.appendChild(span);
+        const d = document.createElement('div');
+        d.className = 'gold-chip' + (i >= coins ? ' used' : '');
+        wrap.appendChild(d);
       }
     }
 
-    function pickRandomPrize() {
-      const totalWeight = prizes.reduce((sum, p) => sum + Number(p.weight), 0);
-      let rand = Math.random() * totalWeight;
-
-      for (const item of prizes) {
-        if (rand < item.weight) {
-          return item;
-        }
-        rand -= item.weight;
+    function pickWeightedPrize() {
+      const total = prizes.reduce((s, p) => s + Number(p.weight), 0);
+      let r = Math.random() * total;
+      for (const p of prizes) {
+        if (r < Number(p.weight)) return p;
+        r -= Number(p.weight);
       }
       return prizes[0];
     }
 
-    /* Physics Loop & Collision Resolution */
-    function updatePhysics() {
-      let anyBallMoving = false;
-
-      // 1. Move & Wall Cushion Collision
-      balls.forEach(b => {
-        b.x += b.vx;
-        b.y += b.vy;
-        b.vx *= FRICTION;
-        b.vy *= FRICTION;
-
-        if (Math.hypot(b.vx, b.vy) < 0.05) {
-          b.vx = 0;
-          b.vy = 0;
-        } else {
-          anyBallMoving = true;
-        }
-
-        // Left / Right Cushion
-        if (b.x - b.r < 0) {
-          b.x = b.r;
-          b.vx = -b.vx * RESTITUTION;
-          AudioEngine.playCushion();
-        } else if (b.x + b.r > width) {
-          b.x = width - b.r;
-          b.vx = -b.vx * RESTITUTION;
-          AudioEngine.playCushion();
-        }
-
-        // Top / Bottom Cushion
-        if (b.y - b.r < 0) {
-          b.y = b.r;
-          b.vy = -b.vy * RESTITUTION;
-          AudioEngine.playCushion();
-        } else if (b.y + b.r > height) {
-          b.y = height - b.r;
-          b.vy = -b.vy * RESTITUTION;
-          AudioEngine.playCushion();
-        }
-      });
-
-      // 2. Ball vs Ball Elastic Collision
-      for (let i = 0; i < balls.length; i++) {
-        for (let j = i + 1; j < balls.length; j++) {
-          const b1 = balls[i];
-          const b2 = balls[j];
-
-          const dx = b2.x - b1.x;
-          const dy = b2.y - b1.y;
-          const dist = Math.hypot(dx, dy);
-
-          if (dist < b1.r + b2.r && dist > 0) {
-            // Overlap Separation
-            const overlap = (b1.r + b2.r) - dist;
-            const nx = dx / dist;
-            const ny = dy / dist;
-
-            b1.x -= nx * overlap * 0.5;
-            b1.y -= ny * overlap * 0.5;
-            b2.x += nx * overlap * 0.5;
-            b2.y += ny * overlap * 0.5;
-
-            // Elastic Collision Response
-            const kx = b1.vx - b2.vx;
-            const ky = b1.vy - b2.vy;
-            const p = 2 * (nx * kx + ny * ky) / 2; // Equal mass = 1
-
-            b1.vx -= p * nx * RESTITUTION;
-            b1.vy -= p * ny * RESTITUTION;
-            b2.vx += p * nx * RESTITUTION;
-            b2.vy += p * ny * RESTITUTION;
-
-            const relativeVel = Math.hypot(kx, ky);
-            AudioEngine.playBallHit(relativeVel);
-
-            // Check 4-Ball Game Rules (Cue ball hits)
-            if (b1.id === 'white' || b2.id === 'white') {
-              const target = (b1.id === 'white') ? b2 : b1;
-              if (target.id === 'yellow') {
-                hitOpponent = true;
-              } else if (target.id === 'red1' || target.id === 'red2') {
-                hitTargets.add(target.id);
-              }
-              updateHitIndicators();
-            }
-          }
-        }
-      }
-
-      // 3. Check Turn End
-      if (isMoving && !anyBallMoving) {
-        isMoving = false;
-        if (pendingResult) {
-          evaluateShotResult();
-          pendingResult = false;
-        }
-      }
-    }
-
     function evaluateShotResult() {
-      const isCaromSuccess = !hitOpponent && hitTargets.has('red1') && hitTargets.has('red2');
+      const isWin = !hitOpponent && hitTargets.has('red1') && hitTargets.has('red2');
+      const iconEl = $('result-icon');
+      const badgeEl = $('result-badge');
+      const titleEl = $('result-title');
+      const descEl = $('result-desc');
+      const singleWrap = $('result-btn-single');
+      const dualWrap = $('result-btn-dual');
 
-      const titleBox = document.getElementById('result-title-box');
-      const titleEl = document.getElementById('result-title');
-      const descEl = document.getElementById('result-desc');
-      const iconEl = document.getElementById('result-icon');
-      const badgeTextEl = document.getElementById('result-badge-text');
-
-      if (isCaromSuccess) {
-        const prize = pickRandomPrize();
-        AudioEngine.playWin();
-        if (window.confetti) {
-          confetti({
-            particleCount: 75,
-            spread: 60,
-            origin: { y: 0.65 },
-            colors: ['#FFE47F', '#F6B144', '#E8748A', '#8FC472', '#C292D6']
-          });
-        }
-
-        badgeTextEl.innerText = '🎯 4구 카롬 대성공!';
-        iconEl.innerText = prize.icon;
-        titleBox.className = 'py-3 px-4 bg-amber-50 rounded-2xl border border-amber-300 mb-2';
-        titleEl.innerText = `${prize.name} 당첨!`;
-        descEl.innerHTML = `정확한 두께와 각도로 적구 2개를 모두 맞췄습니다!<br><strong>[${prize.name}]</strong> 경품을 획득했습니다 🎉`;
-
-        const record = {
-          date: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }),
-          type: '성공',
-          prize: prize.name,
-          icon: prize.icon
-        };
-        history.unshift(record);
-        localStorage.setItem('jennie_billiards_history_v1', JSON.stringify(history));
-
-      } else {
+      if (!isWin) {
+        // 득점 실패/파울 시 팝업 없이 내역만 조용히 기록하고 바로 다음 샷 준비
         AudioEngine.playFoul();
-        badgeTextEl.innerText = '🍂 아쉬운 샷... (꽝)';
-        iconEl.innerText = hitOpponent ? '💥' : '💨';
-        titleBox.className = 'py-3 px-4 bg-stone-100 rounded-2xl border border-stone-200 mb-2';
-
-        if (hitOpponent) {
-          titleEl.innerText = '노란공 파울 (꽝)';
-          descEl.innerHTML = '상대방 수구(노란공)를 맞춰 파울이 되었습니다.<br>노란공을 피해 빨간공 2개만 노려보세요!';
-        } else {
-          titleEl.innerText = '득점 실패 (꽝)';
-          descEl.innerHTML = `적구 ${hitTargets.size}/2개만 맞췄습니다.<br>쿠션이나 각도를 이용해 두 적구를 모두 맞춰보세요!`;
-        }
-
-        const record = {
+        history.unshift({
           date: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }),
           type: '실패',
           prize: hitOpponent ? '노란공 파울' : '적구 미달',
-          icon: '🍂'
-        };
-        history.unshift(record);
-        localStorage.setItem('jennie_billiards_history_v1', JSON.stringify(history));
+          icon: hitOpponent ? '💥' : '💨'
+        });
+        try { localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(history)); } catch (e) {}
+        resetTurnStatus();
+        if (cameraPreset === 3) setCameraPreset(3);
+        return;
+      }
+
+      const prize = pickWeightedPrize();
+      AudioEngine.playWin();
+      if (window.confetti) {
+        confetti({
+          particleCount: 85,
+          spread: 68,
+          origin: { y: 0.62 },
+          colors: ['#f4c95d', '#fef08a', '#34d399', '#38bdf8', '#ffffff']
+        });
+      }
+      iconEl.textContent = prize.icon;
+      badgeEl.textContent = '🎯 4구 카롬 대성공!';
+      titleEl.className = 'result-banner';
+      titleEl.textContent = `${prize.name} 당첨!`;
+      descEl.innerHTML = `정확한 두께와 각도로 적구 2개를 모두 맞췄습니다!<br><strong>[${prize.name}]</strong> 경품을 획득했습니다 🎉`;
+
+      history.unshift({
+        date: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }),
+        type: '성공',
+        prize: prize.name,
+        icon: prize.icon
+      });
+      try { localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(history)); } catch (e) {}
+
+      if (coins > 0) {
+        singleWrap.style.display = 'block';
+        dualWrap.style.display = 'none';
+      } else {
+        singleWrap.style.display = 'none';
+        dualWrap.style.display = 'grid';
       }
 
       toggleModal('modal-result', true);
     }
 
-    /* Clay Visual Rendering */
-    function render() {
-      ctx.clearRect(0, 0, width, height);
-
-      // 1. Table Diamond Inlays (Cushion points)
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-      const pointsX = [width * 0.25, width * 0.5, width * 0.75];
-      pointsX.forEach(px => {
-        drawDiamond(px, 5, 4);
-        drawDiamond(px, height - 5, 4);
-      });
-      const pointsY = [height * 0.33, height * 0.66];
-      pointsY.forEach(py => {
-        drawDiamond(5, py, 4);
-        drawDiamond(width - 5, py, 4);
-      });
-
-      // 2. Draw Aiming Cue & Trajectory Guideline
-      const cueBall = balls[0];
-      if (isAiming && !isMoving) {
-        const pullDx = dragStart.x - dragCurrent.x;
-        const pullDy = dragStart.y - dragCurrent.y;
-        const pullDist = Math.hypot(pullDx, pullDy);
-
-        if (pullDist > 5) {
-          const aimAngle = Math.atan2(pullDy, pullDx);
-          const power = Math.min(pullDist, 130);
-
-          // Forward Trajectory Dotted Guideline
-          ctx.beginPath();
-          ctx.setLineDash([6, 6]);
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-          ctx.lineWidth = 2.5;
-          ctx.moveTo(cueBall.x, cueBall.y);
-          ctx.lineTo(cueBall.x + Math.cos(aimAngle) * (power * 2.2), cueBall.y + Math.sin(aimAngle) * (power * 2.2));
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          // Clay Cue Stick (Wooden texture with clay shadow)
-          const cueOffset = cueBall.r + 14 + (power * 0.35);
-          const cueLen = 170;
-          const cueStartX = cueBall.x - Math.cos(aimAngle) * (cueOffset + cueLen);
-          const cueStartY = cueBall.y - Math.sin(aimAngle) * (cueOffset + cueLen);
-          const cueEndX = cueBall.x - Math.cos(aimAngle) * cueOffset;
-          const cueEndY = cueBall.y - Math.sin(aimAngle) * cueOffset;
-
-          ctx.beginPath();
-          ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-          ctx.lineWidth = 7;
-          ctx.lineCap = 'round';
-          ctx.moveTo(cueStartX + 3, cueStartY + 5);
-          ctx.lineTo(cueEndX + 3, cueEndY + 5);
-          ctx.stroke();
-
-          // Cue shaft
-          const cueGrad = ctx.createLinearGradient(cueStartX, cueStartY, cueEndX, cueEndY);
-          cueGrad.addColorStop(0, '#5C381E');
-          cueGrad.addColorStop(0.7, '#D79E6A');
-          cueGrad.addColorStop(1, '#FFF5EA');
-
-          ctx.beginPath();
-          ctx.strokeStyle = cueGrad;
-          ctx.lineWidth = 6;
-          ctx.moveTo(cueStartX, cueStartY);
-          ctx.lineTo(cueEndX, cueEndY);
-          ctx.stroke();
-        }
-      }
-
-      // 3. Draw Clay 3D Balls with Cute Faces
-      balls.forEach(b => {
-        drawClayBall(b);
-      });
+    function onCloseResultModal() {
+      toggleModal('modal-result', false);
+      // 이어서 치기: 공 위치는 그대로 유지하고 턴 상태만 초기화
+      resetTurnStatus();
+      if (cameraPreset === 3) setCameraPreset(3);
     }
 
-    function drawDiamond(x, y, size) {
-      ctx.beginPath();
-      ctx.moveTo(x, y - size);
-      ctx.lineTo(x + size, y);
-      ctx.lineTo(x, y + size);
-      ctx.lineTo(x - size, y);
-      ctx.closePath();
-      ctx.fill();
+    function onRestartFromModal() {
+      toggleModal('modal-result', false);
+      startNewGame();
     }
 
-    function drawClayBall(b) {
-      // Ambient Clay Shadow
-      ctx.beginPath();
-      ctx.arc(b.x + 3, b.y + 4, b.r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-      ctx.fill();
-
-      // 3D Sphere Radial Gradient
-      const grad = ctx.createRadialGradient(
-        b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.1,
-        b.x, b.y, b.r
-      );
-
-      if (b.id === 'white') { // White Cue Ball (하얀제니)
-        grad.addColorStop(0, '#FFFFFF');
-        grad.addColorStop(0.65, '#EBE4DB');
-        grad.addColorStop(1, '#BDB3A6');
-      } else if (b.id === 'yellow') { // Opponent (단호박 Yellow)
-        grad.addColorStop(0, '#FFE885');
-        grad.addColorStop(0.7, '#F6B144');
-        grad.addColorStop(1, '#BF7213');
-      } else { // Red Target Balls (적구 Red)
-        grad.addColorStop(0, '#FFA3A3');
-        grad.addColorStop(0.65, '#E83434');
-        grad.addColorStop(1, '#8C1212');
-      }
-
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-      ctx.fillStyle = grad;
-      ctx.fill();
-
-      // Clay Highlight Reflection
-      ctx.beginPath();
-      ctx.ellipse(b.x - b.r * 0.32, b.y - b.r * 0.32, b.r * 0.35, b.r * 0.18, -Math.PI / 4, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-      ctx.fill();
-
-      // Cute Little Clay Faces
-      ctx.save();
-      ctx.translate(b.x, b.y);
-
-      if (b.id === 'white') {
-        // 하얀제니 눈 & 볼터치 & 미소
-        ctx.fillStyle = '#3D291F';
-        ctx.beginPath();
-        ctx.arc(-5, -1, 1.8, 0, Math.PI * 2);
-        ctx.arc(5, -1, 1.8, 0, Math.PI * 2);
-        ctx.fill();
-        // 볼터치
-        ctx.fillStyle = '#FF8BA7';
-        ctx.beginPath();
-        ctx.arc(-7, 3, 2.5, 0, Math.PI * 2);
-        ctx.arc(7, 3, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-        // 스마일
-        ctx.strokeStyle = '#B85D43';
-        ctx.lineWidth = 1.3;
-        ctx.beginPath();
-        ctx.arc(0, 2, 3, 0.1 * Math.PI, 0.9 * Math.PI);
-        ctx.stroke();
-
-      } else if (b.id === 'yellow') {
-        // 단호박 윙크 표정
-        ctx.strokeStyle = '#3D291F';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(-5, -1, 2.5, 1.1 * Math.PI, 1.9 * Math.PI); // 윙크
-        ctx.stroke();
-        ctx.fillStyle = '#3D291F';
-        ctx.beginPath();
-        ctx.arc(5, -1, 1.8, 0, Math.PI * 2);
-        ctx.fill();
-        // 볼터치
-        ctx.fillStyle = '#FF9A68';
-        ctx.beginPath();
-        ctx.arc(-7, 3, 2.3, 0, Math.PI * 2);
-        ctx.arc(7, 3, 2.3, 0, Math.PI * 2);
-        ctx.fill();
-
-      } else {
-        // 빨간 사과공 초롱초롱 눈
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.arc(-5, -2, 2.2, 0, Math.PI * 2);
-        ctx.arc(5, -2, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#222';
-        ctx.beginPath();
-        ctx.arc(-4.5, -2, 1.3, 0, Math.PI * 2);
-        ctx.arc(5.5, -2, 1.3, 0, Math.PI * 2);
-        ctx.fill();
-        // 미소
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(0, 1.5, 2.5, 0.1 * Math.PI, 0.9 * Math.PI);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    function gameLoop() {
-      updatePhysics();
-      render();
-      requestAnimationFrame(gameLoop);
-    }
-
-    /* Input Handling (Slingshot Drag) */
-    function getPointerPos(e) {
-      const rect = canvas.getBoundingClientRect();
-      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-      return {
-        x: clientX - rect.left,
-        y: clientY - rect.top
-      };
-    }
-
-    function startAim(pos) {
-      if (isMoving) return;
-      if (coins <= 0) {
-        showToast('남은 복주머니가 없습니다. [새 게임]을 눌러주세요!');
-        return;
-      }
-
-      const cueBall = balls[0];
-      const dist = Math.hypot(pos.x - cueBall.x, pos.y - cueBall.y);
-
-      // Cue ball 클릭 또는 주변 터치 시 조준 개시
-      if (dist < cueBall.r * 2.2) {
-        isAiming = true;
-        dragStart = { x: cueBall.x, y: cueBall.y };
-        dragCurrent = pos;
-        document.getElementById('drag-hint').style.opacity = '0';
-      }
-    }
-
-    function moveAim(pos) {
-      if (!isAiming) return;
-      dragCurrent = pos;
-    }
-
-    function shoot() {
-      if (!isAiming) return;
-      isAiming = false;
-
-      const cueBall = balls[0];
-      const pullDx = dragStart.x - dragCurrent.x;
-      const pullDy = dragStart.y - dragCurrent.y;
-      const pullDist = Math.hypot(pullDx, pullDy);
-
-      if (pullDist > 12) {
-        // Shoot Cue Ball
-        const angle = Math.atan2(pullDy, pullDx);
-        const power = Math.min(pullDist, 130) * 0.145;
-
-        cueBall.vx = Math.cos(angle) * power;
-        cueBall.vy = Math.sin(angle) * power;
-
-        isMoving = true;
-        pendingResult = true;
-        coins -= 1;
-        updateCoinUI();
-        resetTurnStatus();
-        AudioEngine.playCueShot();
-      }
-    }
-
-    // Touch & Mouse Events
-    canvas.addEventListener('mousedown', e => startAim(getPointerPos(e)));
-    window.addEventListener('mousemove', e => moveAim(getPointerPos(e)));
-    window.addEventListener('mouseup', shoot);
-
-    canvas.addEventListener('touchstart', e => {
-      e.preventDefault();
-      startAim(getPointerPos(e));
-    }, { passive: false });
-
-    window.addEventListener('touchmove', e => {
-      if (isAiming) {
-        moveAim(getPointerPos(e));
-      }
-    }, { passive: false });
-
-    window.addEventListener('touchend', shoot);
-
-    /* Modal & UI Controls */
-    function toggleModal(modalId, show) {
-      const modal = document.getElementById(modalId);
-      if (show) {
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-      } else {
-        modal.classList.add('hidden');
-        modal.classList.remove('flex');
-      }
-    }
-
-    function showToast(message) {
-      const existing = document.getElementById('active-toast');
-      if (existing) existing.remove();
-
-      const toast = document.createElement('div');
-      toast.id = 'active-toast';
-      toast.className = 'fixed bottom-16 z-50 bg-stone-900/90 text-white px-4 py-2.5 rounded-2xl shadow-xl text-xs sm:text-sm font-bold text-center';
-      toast.innerText = message;
-      document.body.appendChild(toast);
-      setTimeout(() => {
-        if (toast) toast.remove();
-      }, 2100);
-    }
-
-    function renderHistory() {
-      const container = document.getElementById('history-list');
-      container.innerHTML = '';
-
-      if (history.length === 0) {
-        container.innerHTML = `
-          <div class="text-center py-10 text-stone-400 text-xs sm:text-sm font-medium">
-            아직 샷 기록이 없습니다.<br>하얀제니를 당겨 4구 샷을 날려보세요!
-          </div>
-        `;
-        return;
-      }
-
-      history.forEach(item => {
-        const isSuccess = item.type === '성공';
-        const row = document.createElement('div');
-        row.className = `flex items-center justify-between p-2.5 rounded-xl border ${isSuccess ? 'bg-amber-50/80 border-amber-200' : 'bg-stone-50 border-stone-200'}`;
-        row.innerHTML = `
-          <div class="flex items-center gap-2.5">
-            <span class="text-xl">${item.icon}</span>
-            <div>
-              <div class="text-xs sm:text-sm font-black ${isSuccess ? 'text-amber-950' : 'text-stone-600'}">${item.prize}</div>
-              <div class="text-[11px] text-stone-500">${item.type}</div>
-            </div>
-          </div>
-          <span class="text-[10px] text-stone-400 font-semibold">${item.date}</span>
-        `;
-        container.appendChild(row);
-      });
-    }
-
-    function clearHistory() {
-      history = [];
-      localStorage.removeItem('jennie_billiards_history_v1');
-      renderHistory();
-      showToast('내역이 초기화되었습니다.');
-    }
-
-    function renderSettings() {
-      const table = document.getElementById('prizes-table');
-      table.innerHTML = '';
-
-      prizes.forEach((p, idx) => {
-        const row = document.createElement('div');
-        row.className = 'flex items-center gap-2 p-2 bg-amber-50/70 rounded-xl border border-amber-200/60';
-        row.innerHTML = `
-          <span class="text-lg w-7 text-center">${p.icon}</span>
-          <input type="text" class="prize-name-input flex-1 bg-white border border-stone-200 rounded-lg px-2 py-1 text-xs text-stone-800 font-bold focus:outline-none" value="${p.name}" data-idx="${idx}" />
-          <div class="flex items-center gap-1">
-            <span class="text-[11px] text-stone-500 font-medium">가중치</span>
-            <input type="number" step="0.1" min="0.1" max="1000" class="prize-weight-input w-14 bg-white border border-stone-200 rounded-lg px-1 py-1 text-xs text-center font-bold focus:outline-none" value="${p.weight}" data-idx="${idx}" />
-          </div>
-        `;
-        table.appendChild(row);
-      });
-    }
-
-    function saveCustomPrizes() {
-      const nameInputs = document.querySelectorAll('.prize-name-input');
-      const weightInputs = document.querySelectorAll('.prize-weight-input');
-
-      nameInputs.forEach((input, i) => {
-        prizes[i].name = input.value.trim() || prizes[i].name;
-      });
-      weightInputs.forEach((input, i) => {
-        prizes[i].weight = Math.max(0.1, parseFloat(input.value) || 1);
-      });
-
-      localStorage.setItem('jennie_billiards_prizes_v1', JSON.stringify(prizes));
-      toggleModal('modal-settings', false);
-      showToast('✨ 경품 설정이 저장되었습니다!');
-    }
-
-    function resetDefaultPrizes() {
-      prizes = JSON.parse(JSON.stringify(DEFAULT_PRIZES));
-      localStorage.setItem('jennie_billiards_prizes_v1', JSON.stringify(prizes));
-      renderSettings();
-      showToast('기본 경품 및 가중치로 복원되었습니다.');
+    function onJustCloseResultModal() {
+      toggleModal('modal-result', false);
+      resetTurnStatus();
     }
 
     function startNewGame() {
@@ -1185,63 +2250,438 @@
       updateCoinUI();
       randomizeBallPositions(false);
       AudioEngine.playShuffle();
-      showToast('🔄 새로운 당구 게임이 시작되었습니다! (코인 3개 충전)');
+      showToast('🔄 새 게임이 시작되었습니다! (기회 3개 충전)');
     }
 
-    /* Initialize Game */
-    document.addEventListener('DOMContentLoaded', () => {
-      createFallingLeaves();
-      resizeCanvas();
-      window.addEventListener('resize', resizeCanvas);
+    function onClickShuffle() {
+      if (!isMoving) randomizeBallPositions(true);
+    }
 
+    function setClothTheme(themeKey) {
+      const cfg = CLOTH_THEMES[themeKey];
+      if (!cfg) return;
+      currentCloth = themeKey;
+      document.querySelectorAll('.cloth-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.cloth === themeKey);
+      });
+      if (feltMat && cushionMat) {
+        const { mapTex, bumpTex } = createClothTextures(cfg.hex);
+        if (feltMat.map) feltMat.map.dispose();
+        if (feltMat.bumpMap) feltMat.bumpMap.dispose();
+        feltMat.map = mapTex;
+        feltMat.bumpMap = bumpTex;
+        feltMat.needsUpdate = true;
+        cushionMat.color.setHex(cfg.cushion);
+      }
+      showToast(`🎱 ${cfg.name} 천으로 변경되었습니다.`);
+    }
+
+    function setCameraPreset(num, instant = false) {
+      cameraPreset = num;
+      [1, 2, 3].forEach(n => $(`cam-${n}`)?.classList.toggle('active', n === num));
+
+      if (num === 1) {
+        // 1 탑뷰 (High slightly-angled broadcast view)
+        camOrbit.targetTheta = 0;
+        camOrbit.targetPhi = 0.34;
+        camOrbit.targetRadius = 8.4;
+        camOrbit.targetLookAt.set(0, TABLE_TOP_Y, 0);
+      } else if (num === 2) {
+        // 2 쿼터뷰 (Dynamic 3/4 tournament view)
+        camOrbit.targetTheta = -0.58;
+        camOrbit.targetPhi = 0.88;
+        camOrbit.targetRadius = 8.2;
+        camOrbit.targetLookAt.set(0, TABLE_TOP_Y, 0);
+      } else {
+        // 3 플레이어 (Low angle behind cue ball)
+        const cueBall = balls[0];
+        const angToCenter = Math.atan2(-cueBall.x, -cueBall.z);
+        camOrbit.targetTheta = angToCenter + Math.PI;
+        camOrbit.targetPhi = 1.24;
+        camOrbit.targetRadius = 4.6;
+        camOrbit.targetLookAt.set(cueBall.x * 0.5, BALL_Y, cueBall.z * 0.5);
+      }
+
+      if (instant) {
+        camOrbit.theta = camOrbit.targetTheta;
+        camOrbit.phi = camOrbit.targetPhi;
+        camOrbit.radius = camOrbit.targetRadius;
+        camOrbit.lookAt.copy(camOrbit.targetLookAt);
+      }
+    }
+
+    function toggleHud() {
+      hudHidden = !hudHidden;
+      $('hud-layer')?.classList.toggle('ui-hidden', hudHidden);
+      $('btn-toggle-ui').textContent = hudHidden ? 'H: UI 보이기' : 'H: UI 숨기기';
+    }
+
+    function toggleSound() {
+      AudioEngine.enabled = !AudioEngine.enabled;
+      $('btn-sound').textContent = AudioEngine.enabled ? '🔊' : '🔇';
+      AudioEngine.setGain();
+      if (AudioEngine.enabled) AudioEngine.playCueStrike(0.35);
+    }
+
+    function onVolumeChange(val) {
+      const pct = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+      AudioEngine.volume = pct / 100;
+      $('vol-pct').textContent = `${pct}%`;
+      if (pct === 0) {
+        AudioEngine.enabled = false;
+        $('btn-sound').textContent = '🔇';
+      } else if (!AudioEngine.enabled) {
+        AudioEngine.enabled = true;
+        $('btn-sound').textContent = '🔊';
+      }
+      AudioEngine.setGain();
+    }
+
+    /* =========================================================================
+     * 8. CUE SPIN (당점) WIDGET & MODALS
+     * ========================================================================= */
+    function updateSpinUI() {
+      const dot = $('spin-dot');
+      if (dot) {
+        dot.style.left = `${50 + tipSpinX * 38}%`;
+        dot.style.top = `${50 - tipSpinY * 38}%`;
+      }
+      let vTxt = '중단';
+      if (tipSpinY > 0.25) vTxt = '상단(밀어)';
+      else if (tipSpinY < -0.25) vTxt = '하단(끌어)';
+
+      let hTxt = '중앙';
+      if (tipSpinX < -0.25) hTxt = '좌회전';
+      else if (tipSpinX > 0.25) hTxt = '우회전';
+
+      const sub = (Math.abs(tipSpinX) <= 0.25 && Math.abs(tipSpinY) <= 0.25) ? '(무회전)' : `(${hTxt})`;
+      $('spin-readout').innerHTML = `${vTxt}<br>${sub}`;
+    }
+
+    function resetSpin() {
+      tipSpinX = 0;
+      tipSpinY = 0;
+      updateSpinUI();
+    }
+
+    function setupSpinWidget() {
+      const pad = $('spin-ball');
+      if (!pad) return;
+      let dragging = false;
+
+      const applyFromEvent = (e) => {
+        const rect = pad.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const rad = rect.width * 0.44;
+        let nx = (e.clientX - cx) / rad;
+        let ny = -(e.clientY - cy) / rad;
+        const len = Math.hypot(nx, ny);
+        if (len > 1) { nx /= len; ny /= len; }
+        tipSpinX = nx;
+        tipSpinY = ny;
+        updateSpinUI();
+      };
+
+      pad.addEventListener('pointerdown', e => {
+        e.stopPropagation();
+        dragging = true;
+        applyFromEvent(e);
+      });
+      window.addEventListener('pointermove', e => { if (dragging) applyFromEvent(e); });
+      window.addEventListener('pointerup', () => { dragging = false; });
+    }
+
+    function toggleModal(id, open) {
+      $(id).classList.toggle('open', open);
+    }
+
+    function openHistoryModal() {
+      const list = $('history-list');
+      if (history.length === 0) {
+        list.innerHTML = '<div style="text-align:center; padding:32px; color:var(--text-muted); font-size:13px;">아직 경기 기록이 없습니다.</div>';
+      } else {
+        list.innerHTML = history.map(h => `
+          <div class="hist-row ${h.type === '성공' ? 'win' : 'fail'}">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span style="font-size:20px;">${h.icon}</span>
+              <div>
+                <div style="font-size:14px; font-weight:800; color:${h.type === '성공' ? 'var(--gold)' : 'var(--text-sub)'};">${h.prize}</div>
+                <div style="font-size:11px; color:var(--text-muted);">${h.type}</div>
+              </div>
+            </div>
+            <span class="tabular" style="font-size:11px; color:var(--text-muted);">${h.date}</span>
+          </div>
+        `).join('');
+      }
+      toggleModal('modal-history', true);
+    }
+
+    function clearHistory() {
+      history = [];
+      try { localStorage.removeItem(STORAGE_HISTORY_KEY); } catch (e) {}
+      openHistoryModal();
+      showToast('내역이 초기화되었습니다.');
+    }
+
+    function updateSettingsProbabilities() {
+      const weightInputs = document.querySelectorAll('.prize-weight-input');
+      const pctLabels = document.querySelectorAll('.prob-pct');
+      let sum = 0;
+      weightInputs.forEach(inp => { sum += Math.max(0.1, parseFloat(inp.value) || 0.1); });
+      weightInputs.forEach((inp, i) => {
+        const w = Math.max(0.1, parseFloat(inp.value) || 0.1);
+        const pct = sum > 0 ? (w / sum) * 100 : 0;
+        if (pctLabels[i]) pctLabels[i].textContent = `${pct.toFixed(1)}%`;
+      });
+    }
+
+    function openSettingsModal() {
+      const table = $('prizes-table');
+      table.innerHTML = prizes.map((p, idx) => `
+        <div class="prize-ed-row">
+          <span style="font-size:18px; text-align:center;">${p.icon}</span>
+          <input type="text" class="ed-input prize-name-input" value="${p.name.replace(/"/g, '&quot;')}" data-idx="${idx}" maxlength="16">
+          <input type="number" step="0.1" min="0.1" max="1000" class="ed-input prize-weight-input tabular" style="text-align:center;" value="${p.weight}" oninput="updateSettingsProbabilities()">
+          <span class="prob-pct tabular">0.0%</span>
+        </div>
+      `).join('');
+      updateSettingsProbabilities();
+      toggleModal('modal-settings', true);
+    }
+
+    function saveCustomPrizes() {
+      const names = document.querySelectorAll('.prize-name-input');
+      const weights = document.querySelectorAll('.prize-weight-input');
+      names.forEach((inp, i) => { prizes[i].name = inp.value.trim() || prizes[i].name; });
+      weights.forEach((inp, i) => { prizes[i].weight = Math.max(0.1, parseFloat(inp.value) || 1); });
+      try { localStorage.setItem(STORAGE_PRIZES_KEY, JSON.stringify(prizes)); } catch (e) {}
+      toggleModal('modal-settings', false);
+      showToast('✨ 경품 및 확률 설정이 저장되었습니다!');
+    }
+
+    function resetDefaultPrizes() {
+      prizes = JSON.parse(JSON.stringify(DEFAULT_PRIZES));
+      try { localStorage.setItem(STORAGE_PRIZES_KEY, JSON.stringify(prizes)); } catch (e) {}
+      openSettingsModal();
+      showToast('기본 경품 및 가중치로 복원되었습니다.');
+    }
+
+    function showToast(msg) {
+      const prev = $('active-toast');
+      if (prev) prev.remove();
+      const el = document.createElement('div');
+      el.id = 'active-toast';
+      el.className = 'toast-pill';
+      el.textContent = msg;
+      document.body.appendChild(el);
+      setTimeout(() => { if (el.parentNode) el.remove(); }, 2000);
+    }
+
+    /* =========================================================================
+     * 9. 3D RAYCAST SLINGSHOT INPUTS, ORBIT CAMERA & MAIN LOOP
+     * ========================================================================= */
+    function raycastTablePlane(clientX, clientY, outVec) {
+      pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+      return raycaster.ray.intersectPlane(tablePlane, outVec);
+    }
+
+    function updatePowerHud(ratio) {
+      const hud = $('power-hud');
+      const fill = $('power-fill');
+      const pctEl = $('power-pct');
+      if (!isAiming || ratio <= 0.04) {
+        hud.classList.remove('visible');
+        return;
+      }
+      const pct = Math.round(ratio * 100);
+      hud.classList.add('visible');
+      fill.style.width = `${pct}%`;
+      pctEl.textContent = `${pct}%`;
+      pctEl.classList.toggle('overdrive', pct >= 80);
+    }
+
+    function cancelAim() {
+      if (!isAiming) return;
+      isAiming = false;
+      aimPullDist = 0;
+      $('power-hud').classList.remove('visible');
+    }
+
+    function setupInputs() {
+      const dom = renderer.domElement;
+
+      dom.addEventListener('contextmenu', e => e.preventDefault());
+
+      dom.addEventListener('pointerdown', e => {
+        if (e.button === 2) {
+          if (isAiming) { cancelAim(); return; }
+          isOrbiting = true;
+          orbitLastX = e.clientX;
+          orbitLastY = e.clientY;
+          return;
+        }
+        if (e.button !== 0) return;
+        if (isMoving) return;
+        if (coins <= 0) {
+          showToast('남은 기회가 없습니다. [새 게임]을 눌러주세요!');
+          return;
+        }
+        AudioEngine.init();
+        if (raycastTablePlane(e.clientX, e.clientY, aimPointWorld)) {
+          isAiming = true;
+          const cueBall = balls[0];
+          const dx = cueBall.x - aimPointWorld.x;
+          const dz = cueBall.z - aimPointWorld.z;
+          aimPullDist = Math.hypot(dx, dz);
+          aimAngle = Math.atan2(dz, dx);
+          updatePowerHud(Math.min(1, aimPullDist / MAX_PULL_WORLD));
+        }
+      });
+
+      window.addEventListener('pointermove', e => {
+        if (isOrbiting) {
+          const dx = e.clientX - orbitLastX;
+          const dy = e.clientY - orbitLastY;
+          orbitLastX = e.clientX;
+          orbitLastY = e.clientY;
+          camOrbit.targetTheta -= dx * 0.0065;
+          camOrbit.targetPhi = THREE.MathUtils.clamp(camOrbit.targetPhi - dy * 0.0055, 0.14, 1.38);
+          return;
+        }
+        if (isAiming) {
+          if (raycastTablePlane(e.clientX, e.clientY, aimPointWorld)) {
+            const cueBall = balls[0];
+            const dx = cueBall.x - aimPointWorld.x;
+            const dz = cueBall.z - aimPointWorld.z;
+            aimPullDist = Math.hypot(dx, dz);
+            aimAngle = Math.atan2(dz, dx);
+            updatePowerHud(Math.min(1, aimPullDist / MAX_PULL_WORLD));
+          }
+        }
+      });
+
+      window.addEventListener('pointerup', e => {
+        if (e.button === 2) { isOrbiting = false; return; }
+        if (!isAiming) return;
+
+        const pull = aimPullDist;
+        const angle = aimAngle;
+        cancelAim();
+
+        if (pull > 0.16) {
+          const cueBall = balls[0];
+          const ratio = Math.min(1, pull / MAX_PULL_WORLD);
+          const speed = Math.pow(ratio, 1.18) * MAX_SPEED;
+          const dirX = Math.cos(angle);
+          const dirZ = Math.sin(angle);
+
+          cueBall.vx = dirX * speed;
+          cueBall.vz = dirZ * speed;
+          cueBall.spinX = tipSpinX;
+          cueBall.spinY = tipSpinY;
+          cueBall.firstHitDone = false;
+
+          // Cue stick forward thrust animation + blue chalk dust
+          strikeAnim = {
+            active: true, t: 0, dur: 0.12,
+            angle,
+            startOffset: BALL_R + 0.08 + Math.min(pull, MAX_PULL_WORLD) * 0.42,
+            cueX: cueBall.x, cueZ: cueBall.z
+          };
+          spawnChalkDust(new THREE.Vector3(cueBall.x - dirX * BALL_R, BALL_Y, cueBall.z - dirZ * BALL_R), dirX, dirZ);
+
+          isMoving = true;
+          pendingResult = true;
+          coins = Math.max(0, coins - 1);
+          updateCoinUI();
+          resetTurnStatus();
+          AudioEngine.playCueStrike(ratio);
+        }
+      });
+
+      dom.addEventListener('wheel', e => {
+        e.preventDefault();
+        camOrbit.targetRadius = THREE.MathUtils.clamp(camOrbit.targetRadius + e.deltaY * 0.0045, 3.8, 13.5);
+      }, { passive: false });
+
+      window.addEventListener('keydown', e => {
+        const tag = e.target?.tagName?.toLowerCase() || '';
+        if (tag === 'input' || tag === 'select') return;
+        const k = e.key.toLowerCase();
+        if (e.key === 'Escape') cancelAim();
+        if (k === 'h') toggleHud();
+        if (e.key === '1') setCameraPreset(1);
+        if (e.key === '2') setCameraPreset(2);
+        if (e.key === '3') setCameraPreset(3);
+      });
+    }
+
+    function onResize() {
+      if (!camera || !renderer) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const tNow = typeof now === 'number' ? now : performance.now();
+      const dt = Math.min(Math.max((tNow - lastTime) / 1000, 0.001), 0.05);
+      lastTime = tNow;
+
+      stepPhysics(dt);
+      updateCueAndGuides(dt);
+
+      // Update Chalk Dust Particles
+      for (let i = chalkParticles.length - 1; i >= 0; i--) {
+        const p = chalkParticles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          p.mesh.geometry.dispose();
+          p.mesh.material.dispose();
+          chalkParticles.splice(i, 1);
+        } else {
+          p.vy -= 2.4 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.material.opacity = Math.max(0, p.life * 2.0);
+        }
+      }
+
+      // Smooth Camera Orbit Interpolation
+      const ck = Math.min(1, dt * 8.5);
+      camOrbit.theta += (camOrbit.targetTheta - camOrbit.theta) * ck;
+      camOrbit.phi += (camOrbit.targetPhi - camOrbit.phi) * ck;
+      camOrbit.radius += (camOrbit.targetRadius - camOrbit.radius) * ck;
+      camOrbit.lookAt.lerp(camOrbit.targetLookAt, ck);
+
+      const sinP = Math.sin(camOrbit.phi);
+      camera.position.set(
+        camOrbit.lookAt.x + camOrbit.radius * sinP * Math.sin(camOrbit.theta),
+        camOrbit.lookAt.y + camOrbit.radius * Math.cos(camOrbit.phi),
+        camOrbit.lookAt.z + camOrbit.radius * sinP * Math.cos(camOrbit.theta)
+      );
+      camera.lookAt(camOrbit.lookAt);
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      init3DScene();
+      setupInputs();
+      setupSpinWidget();
+      updateSpinUI();
       updateCoinUI();
       randomizeBallPositions(false);
-      requestAnimationFrame(gameLoop);
-
-      // Buttons
-      document.getElementById('btn-shuffle').addEventListener('click', () => {
-        if (!isMoving) randomizeBallPositions(true);
-      });
-      document.getElementById('btn-canvas-shuffle').addEventListener('click', () => {
-        if (!isMoving) randomizeBallPositions(true);
-      });
-
-      document.getElementById('btn-reset').addEventListener('click', startNewGame);
-
-      document.getElementById('btn-history').addEventListener('click', () => {
-        renderHistory();
-        toggleModal('modal-history', true);
-      });
-
-      document.getElementById('btn-settings').addEventListener('click', () => {
-        renderSettings();
-        toggleModal('modal-settings', true);
-      });
-
-      // 샷 결과 모달 닫을 때 다음 샷을 위한 무작위 공 배치 자동 셔플!
-      document.getElementById('btn-close-result').addEventListener('click', () => {
-        toggleModal('modal-result', false);
-        if (coins > 0) {
-          setTimeout(() => {
-            randomizeBallPositions(true);
-          }, 150);
-        }
-      });
-
-      document.getElementById('btn-sound').addEventListener('click', () => {
-        AudioEngine.enabled = !AudioEngine.enabled;
-        const icon = document.getElementById('sound-icon');
-        const text = document.getElementById('sound-text');
-        if (AudioEngine.enabled) {
-          icon.innerText = '🔊';
-          text.innerText = '효과음 켜짐';
-          AudioEngine.playCueShot();
-        } else {
-          icon.innerText = '🔇';
-          text.innerText = '음소거';
-        }
-      });
-    });
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
   </script>
 </body>
 </html>
