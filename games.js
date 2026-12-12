@@ -133,6 +133,18 @@ window.JENNYLAND_DATA = {
       tags: ['액션', '레트로', '네온', '횡스크롤', '격투'],
       isNew: true
     },
+    {
+      id: 'gunshot',
+      category: 'game',
+      title: '제니랜드 3D 사격장',
+      url: 'https://sksnrl.github.io/jenny/gunshot.html',
+      accent: '#f59e0b',
+      badge: '3D 사격',
+      image: './thumbs/gunshot.webp',
+      desc: '코르크탄으로 일어서는 인형을 맞혀 상품을 뽑는 3D 오락실 사격장',
+      tags: ['사격', '인형뽑기', '코르크총', '슈팅', '오락실', '3D'],
+      isNew: true
+    },
 
     // =========================================
     // 퀴즈 · 운세 · 테스트
