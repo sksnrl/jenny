@@ -1252,6 +1252,7 @@
       <button class="mp-btn" id="guest-mute-btn" onclick="toggleMute()">🔊 사운드</button>
       <button class="mp-btn danger" onclick="leaveGuestRoom()">나가기</button>
     </div>
+    <button class="mp-btn" id="guest-glb-btn" style="width:100%;" onclick="toggleGuestGlb()">✨ GLB 아바타: OFF</button>
   </div>
 
   <!-- Guest Mobile/PC Hybrid Controls Overlay -->
@@ -1396,15 +1397,23 @@
         <button class="glb-micro-btn" onclick="flipGlbFacing()" title="180도 회전">↻ 180°</button>
       </div>
 
-      <span class="dock-label">도전자 선택</span>
+      <span class="dock-label">도전자 아바타 (GLB)</span>
       <select class="opp-select" id="opp-select" onchange="onSelectOpponentMode(this.value)">
         <option value="cycle" selected>🔄 순환 (1~10R)</option>
-        <option value="bull">🥊 아이언 불</option>
-        <option value="viper">⚡ 바이퍼 섀도우</option>
-        <option value="crusher">👑 골든 크러셔</option>
-        <option value="titan">🤖 사이버 타이탄 MK-IV</option>
-        <option value="crimson">🔥 크림슨 킹</option>
+        <option value="bull">🤓 너드남 (helper)</option>
+        <option value="viper">🕶️ 제비남 (helper2)</option>
+        <option value="crusher">🍔 비만남 (helper3)</option>
+        <option value="titan">💪 헬창남 (helper4)</option>
+        <option value="crimson">👔 꼰대남 (helper5)</option>
       </select>
+
+      <div class="avatar-badge" id="opp-avatar-status-badge">⚪ 도전자 기본 아바타</div>
+      <div class="glb-micro-row" id="opp-glb-micro-row">
+        <button class="glb-micro-btn" onclick="adjustOppGlbScale(-0.1)" title="도전자 축소">-</button>
+        <span class="glb-scale-readout" id="opp-glb-scale-readout">1.00x</span>
+        <button class="glb-micro-btn" onclick="adjustOppGlbScale(0.1)" title="도전자 확대">+</button>
+        <button class="glb-micro-btn" onclick="flipOppGlbFacing()" title="도전자 180도 회전">↻ 180°</button>
+      </div>
 
       <span class="dock-label">카메라 앵글</span>
       <div class="cam-row">
@@ -1567,13 +1576,13 @@
           </div>
 
           <div>
-            <div class="dock-label" style="margin-bottom:5px;">도전자 캐릭터 외형</div>
+            <div class="dock-label" style="margin-bottom:5px;">도전자 캐릭터 외형 (GLB)</div>
             <select class="opp-select" id="join-challenger-select" style="height:38px; font-size:13.5px;">
-              <option value="bull">🥊 아이언 불</option>
-              <option value="viper">⚡ 바이퍼 섀도우</option>
-              <option value="crusher">👑 골든 크러셔</option>
-              <option value="titan">🤖 사이버 타이탄 MK-IV</option>
-              <option value="crimson">🔥 크림슨 킹</option>
+              <option value="bull">🤓 너드남 (helper)</option>
+              <option value="viper">🕶️ 제비남 (helper2)</option>
+              <option value="crusher">🍔 비만남 (helper3)</option>
+              <option value="titan">💪 헬창남 (helper4)</option>
+              <option value="crimson">👔 꼰대남 (helper5)</option>
             </select>
           </div>
 
@@ -1687,13 +1696,21 @@
     ];
 
     const CHALLENGERS = {
-      bull:    { key: 'bull',    label: '🥊 아이언 불',          color: 0xb91c1c, accent: 0xf59e0b, style: 'brawler' },
-      viper:   { key: 'viper',   label: '⚡ 바이퍼 섀도우',      color: 0x1e293b, accent: 0x38bdf8, style: 'counter' },
-      crusher: { key: 'crusher', label: '👑 골든 크러셔',        color: 0xd97706, accent: 0xfef08a, style: 'heavy' },
-      titan:   { key: 'titan',   label: '🤖 사이버 타이탄 MK-IV',color: 0x334155, accent: 0x22d3ee, style: 'cyborg' },
-      crimson: { key: 'crimson', label: '🔥 크림슨 킹',          color: 0x7f1d1d, accent: 0xfb7185, style: 'champion' }
+      bull:    { key: 'bull',    label: '🤓 너드남', glb: './roadfighter/helper.glb',  targetHeight: 1.88, color: 0xb91c1c, accent: 0xf59e0b, style: 'brawler' },
+      viper:   { key: 'viper',   label: '🕶️ 제비남', glb: './roadfighter/helper2.glb', targetHeight: 1.90, color: 0x1e293b, accent: 0x38bdf8, style: 'counter' },
+      crusher: { key: 'crusher', label: '🍔 비만남', glb: './roadfighter/helper3.glb', targetHeight: 1.88, color: 0xd97706, accent: 0xfef08a, style: 'heavy' },
+      titan:   { key: 'titan',   label: '💪 헬창남', glb: './roadfighter/helper4.glb', targetHeight: 1.94, color: 0x334155, accent: 0x22d3ee, style: 'cyborg' },
+      crimson: { key: 'crimson', label: '👔 꼰대남', glb: './roadfighter/helper5.glb', targetHeight: 1.88, color: 0x7f1d1d, accent: 0xfb7185, style: 'champion' }
     };
     const CHALLENGER_CYCLE = ['bull', 'viper', 'crusher', 'titan', 'crimson'];
+
+    let oppGlbUserScaleMult = 1.0;
+    let oppGlbBaseScale = 1.0;
+    let oppGlbWrapperRef = null;
+    let oppGlbFlipAdded = 0;
+    let oppGlbLoadToken = 0;
+    let oppLoadedGlbFile = '';
+    let guestGlbEnabled = false;
 
     const $ = (id) => document.getElementById(id);
     const setText = (id, t) => { const el = $(id); if (el) el.textContent = t; };
@@ -2090,9 +2107,24 @@
       }
       arenaStandMeshes.forEach(m => { m.visible = false; });
       arenaFlashLights.forEach(f => { f.light.intensity = 0; f.timer = 0; });
-      // Release heavy GLB if it was loaded before switching to guest mode
-      if (jennieRig && jennieRig.glbActive) {
+      // Release heavy GLB if it was loaded before switching to guest mode (unless guest enabled GLB)
+      if (!guestGlbEnabled) {
+        if (jennieRig && jennieRig.glbActive) clearCurrentGlbAvatar();
+        if (oppRig && oppRig.glbActive) clearCurrentOppGlbAvatar();
+      }
+    }
+
+    function toggleGuestGlb() {
+      guestGlbEnabled = !guestGlbEnabled;
+      setText('guest-glb-btn', `✨ GLB 아바타: ${guestGlbEnabled ? 'ON' : 'OFF'}`);
+      if (guestGlbEnabled) {
+        showToast('⏳ 제니 & 도전자 GLB 아바타를 불러오는 중...');
+        loadJennyGLB(JENNY_GLB_CONFIG.file);
+        loadOpponentGLB(activeChallengerKey);
+      } else {
         clearCurrentGlbAvatar();
+        clearCurrentOppGlbAvatar();
+        showToast('⚡ 초경량 3D 아바타로 전환했습니다.');
       }
     }
 
@@ -2630,16 +2662,18 @@
       return bones;
     }
 
-    function createAttachedGloveMesh() {
+    function createAttachedGloveMesh(colorHex = 0xe11d48) {
       const g = new THREE.Group();
-      const gloveMat = new THREE.MeshPhysicalMaterial({ color: 0xe11d48, roughness: 0.22, metalness: 0.14, clearcoat: 0.85 });
+      const gloveMat = isGuestMode
+        ? new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.28, metalness: 0.14 })
+        : new THREE.MeshPhysicalMaterial({ color: colorHex, roughness: 0.22, metalness: 0.14, clearcoat: 0.85 });
       const tapeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42 });
       const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.092, 0.13, 14), tapeMat);
       cuff.position.y = 0.04;
       const fist = new THREE.Mesh(new THREE.SphereGeometry(0.165, 16, 14), gloveMat);
       fist.scale.set(1.0, 1.15, 0.92);
       fist.position.y = 0.18;
-      fist.castShadow = true;
+      fist.castShadow = !isGuestMode;
       const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), gloveMat);
       thumb.position.set(0.11, 0.16, 0.07);
       g.add(cuff, fist, thumb);
@@ -2748,9 +2782,9 @@
     /**
      * Two-pass normalization and exact ring-floor seating for rigged GLB avatars.
      */
-    function normalizeAndSeatGLB(gltfScene, glbMount) {
+    function normalizeAndSeatGLB(gltfScene, glbMount, targetHeight = JENNY_GLB_CONFIG.targetHeight, rotY = JENNY_GLB_CONFIG.rotationY, tag = 'JENNY GLB') {
       const glbWrapper = new THREE.Group();
-      glbWrapper.rotation.y = JENNY_GLB_CONFIG.rotationY + glbFlipAdded;
+      glbWrapper.rotation.y = rotY;
       glbWrapper.add(gltfScene);
       glbMount.add(glbWrapper);
 
@@ -2759,7 +2793,7 @@
       const rawH = Math.max(0.0001, box1.max.y - box1.min.y);
       const rawW = Math.max(box1.max.x - box1.min.x, box1.max.z - box1.min.z);
 
-      let scale1 = JENNY_GLB_CONFIG.targetHeight / rawH;
+      let scale1 = targetHeight / rawH;
       // Only safety-cap horizontal footprint if wider than 2.8 units so T-pose wingspan stays natural
       if (rawW * scale1 > 2.8) {
         scale1 = 2.8 / Math.max(0.0001, rawW);
@@ -2769,8 +2803,8 @@
       // Pass 2: Verification & Correction (handles detached bindMode or nested armature scales)
       let box2 = computeExactSkinnedBoundsInSpace(glbWrapper, glbMount);
       let h2 = Math.max(0.0001, box2.max.y - box2.min.y);
-      if (Math.abs(h2 - JENNY_GLB_CONFIG.targetHeight) / JENNY_GLB_CONFIG.targetHeight > 0.02) {
-        const corr = JENNY_GLB_CONFIG.targetHeight / h2;
+      if (Math.abs(h2 - targetHeight) / targetHeight > 0.02) {
+        const corr = targetHeight / h2;
         glbWrapper.scale.multiplyScalar(corr);
         box2 = computeExactSkinnedBoundsInSpace(glbWrapper, glbMount);
         h2 = Math.max(0.0001, box2.max.y - box2.min.y);
@@ -2783,13 +2817,11 @@
       glbWrapper.position.y -= box2.min.y;
       glbMount.updateMatrixWorld(true);
 
-      glbBaseScale = glbWrapper.scale.x;
-      glbWrapperRef = glbWrapper;
-
+      const baseScale = glbWrapper.scale.x;
       console.log(
-        `[JENNY GLB] Raw height: ${rawH.toFixed(4)} | Applied scale: ${glbBaseScale.toFixed(5)} | Final verified height: ${h2.toFixed(3)}`
+        `[${tag}] Raw height: ${rawH.toFixed(4)} | Applied scale: ${baseScale.toFixed(5)} | Final verified height: ${h2.toFixed(3)}`
       );
-      return glbWrapper;
+      return { wrapper: glbWrapper, baseScale };
     }
 
     function reapplyGlbMicroAdjust() {
@@ -2824,7 +2856,41 @@
       reapplyGlbMicroAdjust();
     }
 
-    function createCharacterSpacePoseSolver(charRoot, glbMount, bones) {
+    function reapplyOppGlbMicroAdjust() {
+      if (!oppGlbWrapperRef || !oppRig || !oppRig.glbMount) return;
+      const glbMount = oppRig.glbMount;
+      oppGlbWrapperRef.scale.setScalar(oppGlbBaseScale * oppGlbUserScaleMult);
+      oppGlbWrapperRef.rotation.y = JENNY_GLB_CONFIG.rotationY + oppGlbFlipAdded;
+      oppGlbWrapperRef.position.set(0, 0, 0);
+
+      const box = computeExactSkinnedBoundsInSpace(oppGlbWrapperRef, glbMount);
+      if (!box.isEmpty()) {
+        const center = box.getCenter(new THREE.Vector3());
+        oppGlbWrapperRef.position.x -= center.x;
+        oppGlbWrapperRef.position.z -= center.z;
+        oppGlbWrapperRef.position.y -= box.min.y;
+      }
+      glbMount.updateMatrixWorld(true);
+
+      if (oppRig.glbSolver && typeof oppRig.glbSolver.refreshGloveScales === 'function') {
+        oppRig.glbSolver.refreshGloveScales();
+      }
+      setText('opp-glb-scale-readout', `${oppGlbUserScaleMult.toFixed(2)}x`);
+    }
+
+    function adjustOppGlbScale(delta) {
+      oppGlbUserScaleMult = THREE.MathUtils.clamp(Math.round((oppGlbUserScaleMult + delta) * 100) / 100, 0.5, 1.8);
+      reapplyOppGlbMicroAdjust();
+    }
+
+    function flipOppGlbFacing() {
+      oppGlbFlipAdded = (oppGlbFlipAdded === 0) ? Math.PI : 0;
+      reapplyOppGlbMicroAdjust();
+    }
+
+    function createCharacterSpacePoseSolver(charRoot, glbMount, bones, opts = {}) {
+      const gloveColor = opts.gloveColor || 0xe11d48;
+      const gloveScaleMult = opts.gloveScale || JENNY_GLB_CONFIG.gloveScale;
       charRoot.updateMatrixWorld(true);
       const rest = {};
       const childPairs = [
@@ -2875,7 +2941,7 @@
         handBone.updateMatrixWorld(true);
         handBone.getWorldScale(tmpScale);
         const avgBoneScale = (Math.abs(tmpScale.x) + Math.abs(tmpScale.y) + Math.abs(tmpScale.z)) / 3;
-        const s = (1 / Math.max(avgBoneScale, 0.0001)) * JENNY_GLB_CONFIG.gloveScale;
+        const s = (1 / Math.max(avgBoneScale, 0.0001)) * gloveScaleMult;
         gloveMesh.scale.set(isLeft ? s : -s, s, s);
       }
 
@@ -2883,7 +2949,7 @@
         const attachSide = (foreKey, handKey, isLeft) => {
           const bHand = bones[handKey];
           if (!bHand) return null;
-          const glove = createAttachedGloveMesh();
+          const glove = createAttachedGloveMesh(gloveColor);
           applyWorldCompensatedGloveScale(glove, bHand, isLeft);
           if (bones[foreKey]) {
             bones[foreKey].getWorldPosition(pA);
@@ -3090,10 +3156,21 @@
               spineRx = 0.22; spineRy = 0.55;
               rArm = [-0.02, 0.08, 0.99]; rFore = [0.0, 0.06, 1.0];
             }
+          } else if (state.mode === 'ULT_BOSS') {
+            if (state.u < 0.40) {
+              hipDrop = -0.24; spineRx = 0.20; spineRy = -0.58;
+              lArm = [0.42, -0.30, 0.35]; lFore = [-0.15, 0.45, 0.85];
+              rArm = [-0.52, -0.40, 0.20]; rFore = [0.22, 0.35, 0.88];
+            } else {
+              const fl = Math.sin(elapsed * 20);
+              spineRx = 0.16; spineRy = 0.48 + fl * 0.18;
+              lArm = [0.10, 0.08, 0.99]; lFore = fl > 0 ? [0.02, 0.10, 0.99] : [-0.25, 0.52, 0.80];
+              rArm = [-0.08, 0.12, 0.98]; rFore = [0.0, 0.15, 0.98];
+            }
           }
 
-          // Apply vertical hip drop directly in ring space on glbMount.position (never on bone local .position)
-          glbMount.position.y = Math.max(-0.34, bob + hipDrop + victoryHop);
+          // Apply vertical hip drop + uppercut air launch directly in ring space on glbMount.position
+          glbMount.position.y = Math.max(-0.34, bob + hipDrop + victoryHop) + (state.airY || 0);
         }
 
         const k = (state.mode === 'STRIKE' || state.mode.startsWith('ULT_')) ? kFast : kSmooth;
@@ -3196,8 +3273,8 @@
 
               model.traverse(node => {
                 if (node.isMesh) {
-                  node.castShadow = true;
-                  node.receiveShadow = true;
+                  node.castShadow = !isGuestMode;
+                  node.receiveShadow = !isGuestMode;
                   node.frustumCulled = false;
                   const mats = Array.isArray(node.material) ? node.material : [node.material];
                   mats.forEach(m => {
@@ -3211,10 +3288,21 @@
               });
 
               // Exact two-pass SkinnedMesh normalization & ring-floor seating
-              normalizeAndSeatGLB(model, jennieRig.glbMount);
+              const norm = normalizeAndSeatGLB(
+                model,
+                jennieRig.glbMount,
+                JENNY_GLB_CONFIG.targetHeight,
+                JENNY_GLB_CONFIG.rotationY + glbFlipAdded,
+                'JENNY GLB'
+              );
+              glbWrapperRef = norm.wrapper;
+              glbBaseScale = norm.baseScale;
 
               const bones = autoMapHumanoidBones(model);
-              const solver = createCharacterSpacePoseSolver(jennieRig.root, jennieRig.glbMount, bones);
+              const solver = createCharacterSpacePoseSolver(jennieRig.root, jennieRig.glbMount, bones, {
+                gloveColor: 0xe11d48,
+                gloveScale: JENNY_GLB_CONFIG.gloveScale
+              });
 
               jennieRig.bodyPivot.visible = false;
               jennieRig.glbActive = true;
@@ -3247,8 +3335,168 @@
       }
     }
 
-    function buildOpponentRig(typeKey) {
+    function clearCurrentOppGlbAvatar() {
+      oppLoadedGlbFile = '';
+      if (!oppRig || !oppRig.glbMount) return;
+      while (oppRig.glbMount.children.length > 0) {
+        const child = oppRig.glbMount.children[0];
+        oppRig.glbMount.remove(child);
+        child.traverse(n => {
+          if (n.isMesh) {
+            if (n.geometry) n.geometry.dispose();
+            if (n.material) {
+              if (Array.isArray(n.material)) n.material.forEach(m => m && m.dispose());
+              else n.material.dispose();
+            }
+          }
+        });
+      }
+      oppRig.glbMount.position.set(0, 0, 0);
+      oppRig.glbMount.rotation.set(0, 0, 0);
+      oppGlbWrapperRef = null;
+      oppGlbBaseScale = 1.0;
+      oppGlbUserScaleMult = 1.0;
+      oppGlbFlipAdded = 0;
+      setText('opp-glb-scale-readout', '1.00x');
+      oppRig.glbActive = false;
+      oppRig.glbSolver = null;
+      oppRig.bodyPivot.visible = true;
+      oppRig.leftGloveObj = oppRig.leftArm;
+      oppRig.rightGloveObj = oppRig.rightArm;
+      const microRow = $('opp-glb-micro-row');
+      if (microRow) microRow.classList.remove('visible');
+    }
+
+    function loadOpponentGLB(typeKey) {
+      try {
+        const cfg = CHALLENGERS[typeKey] || CHALLENGERS.bull;
+        const filePath = cfg.glb;
+        if (!filePath || !oppRig) return;
+
+        const loadToken = ++oppGlbLoadToken;
+        const label = cfg.label || filePath;
+        clearCurrentOppGlbAvatar();
+        oppLoadedGlbFile = filePath;
+
+        const badge = $('opp-avatar-status-badge');
+        const microRow = $('opp-glb-micro-row');
+        if (microRow) microRow.classList.remove('visible');
+
+        if (typeof THREE.GLTFLoader !== 'function') return;
+        const proto = (window.location && window.location.protocol) || '';
+        if (proto !== 'http:' && proto !== 'https:') {
+          if (badge) {
+            badge.textContent = '⚪ 도전자 기본 아바타 (로컬서버 필요)';
+            badge.classList.remove('glb-loaded');
+          }
+          return;
+        }
+
+        if (badge) {
+          badge.textContent = `⏳ ${label} 로딩 중...`;
+          badge.classList.remove('glb-loaded');
+        }
+
+        const loader = new THREE.GLTFLoader();
+        if (typeof THREE.DRACOLoader === 'function') {
+          try {
+            const draco = new THREE.DRACOLoader();
+            draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.4.3/');
+            loader.setDRACOLoader(draco);
+          } catch (e) {}
+        }
+
+        loader.load(
+          filePath,
+          (gltf) => {
+            if (loadToken !== oppGlbLoadToken) return;
+            try {
+              if (!gltf || !gltf.scene || !oppRig) return;
+              const model = gltf.scene;
+
+              model.traverse(node => {
+                if (node.isMesh) {
+                  node.castShadow = !isGuestMode;
+                  node.receiveShadow = !isGuestMode;
+                  node.frustumCulled = false;
+                  const mats = Array.isArray(node.material) ? node.material : [node.material];
+                  mats.forEach(m => {
+                    if (!m) return;
+                    if (m.map) m.map.encoding = THREE.sRGBEncoding;
+                    if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) {
+                      m.envMapIntensity = 0.65;
+                    }
+                  });
+                }
+              });
+
+              const norm = normalizeAndSeatGLB(
+                model,
+                oppRig.glbMount,
+                cfg.targetHeight || 1.90,
+                JENNY_GLB_CONFIG.rotationY + oppGlbFlipAdded,
+                `OPP GLB:${typeKey}`
+              );
+              oppGlbWrapperRef = norm.wrapper;
+              oppGlbBaseScale = norm.baseScale;
+
+              const bones = autoMapHumanoidBones(model);
+              const solver = createCharacterSpacePoseSolver(oppRig.root, oppRig.glbMount, bones, {
+                gloveColor: 0x0284c7,
+                gloveScale: 1.06
+              });
+
+              oppRig.bodyPivot.visible = false;
+              oppRig.glbActive = true;
+              oppRig.glbSolver = solver;
+              if (solver.leftGlove) oppRig.leftGloveObj = solver.leftGlove;
+              if (solver.rightGlove) oppRig.rightGloveObj = solver.rightGlove;
+
+              if (badge) {
+                badge.textContent = `✅ ${label} GLB 적용됨`;
+                badge.classList.add('glb-loaded');
+              }
+              if (microRow) microRow.classList.add('visible');
+            } catch (err) {
+              console.warn('[OPP GLB] 적용 중 오류가 발생해 기본 아바타를 유지합니다:', err);
+              clearCurrentOppGlbAvatar();
+            }
+          },
+          undefined,
+          () => {
+            if (loadToken !== oppGlbLoadToken) return;
+            clearCurrentOppGlbAvatar();
+            if (badge) {
+              badge.textContent = `⚪ ${label} 파일 없음 (기본 아바타)`;
+              badge.classList.remove('glb-loaded');
+            }
+          }
+        );
+      } catch (err) {
+        console.warn('[OPP GLB] 로더 초기화 건너뜀 (기본 아바타 사용):', err);
+      }
+    }
+
+    function buildOpponentRig(typeKey, forceRebuild = false) {
       if (!oppMount) return;
+      const cfg = CHALLENGERS[typeKey] || CHALLENGERS.bull;
+      const shouldLoadGlb = (!isGuestMode || guestGlbEnabled);
+
+      // Reuse already-built challenger rig & GLB when the challenger key hasn't changed
+      if (!forceRebuild && oppRig && oppRig.typeKey === cfg.key) {
+        if (shouldLoadGlb && oppLoadedGlbFile !== cfg.glb) {
+          loadOpponentGLB(cfg.key);
+        }
+        return;
+      }
+
+      oppGlbLoadToken++;
+      oppLoadedGlbFile = '';
+      oppGlbWrapperRef = null;
+      oppGlbBaseScale = 1.0;
+      oppGlbUserScaleMult = 1.0;
+      oppGlbFlipAdded = 0;
+
       while (oppMount.children.length > 0) {
         const c = oppMount.children[0];
         oppMount.remove(c);
@@ -3263,7 +3511,6 @@
         });
       }
 
-      const cfg = CHALLENGERS[typeKey] || CHALLENGERS.bull;
       const root = new THREE.Group();
       const bodyPivot = new THREE.Group();
       root.add(bodyPivot);
@@ -3337,7 +3584,7 @@
         const glove = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 14), gloveMat);
         glove.scale.set(0.95, 0.92, 1.24);
         glove.position.set(0, -0.20, 0.46);
-        glove.castShadow = true;
+        glove.castShadow = !isGuestMode;
         ag.add(arm, glove);
         bodyPivot.add(ag);
         return ag;
@@ -3351,10 +3598,37 @@
         new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0, side: THREE.DoubleSide })
       );
       shieldMesh.position.set(0, 1.48, 0.84);
-      bodyPivot.add(shieldMesh);
+      root.add(shieldMesh);
+
+      const glbMount = new THREE.Group();
+      root.add(glbMount);
 
       oppMount.add(root);
-      oppRig = { root, bodyPivot, headGroup, leftArm, rightArm, shieldMesh };
+      oppRig = {
+        typeKey: cfg.key,
+        root, bodyPivot, glbMount, headGroup, leftArm, rightArm, shieldMesh,
+        glbActive: false,
+        glbSolver: null,
+        leftGloveObj: leftArm,
+        rightGloveObj: rightArm,
+        getGloveWorldPos(side = 'right') {
+          const v = new THREE.Vector3();
+          const targetObj = side === 'left' ? this.leftGloveObj : this.rightGloveObj;
+          if (targetObj) {
+            targetObj.getWorldPosition(v);
+            if (!this.glbActive) {
+              const fwd = new THREE.Vector3(0, 0, 0.52).applyQuaternion(root.quaternion);
+              v.add(fwd);
+            }
+            return v;
+          }
+          return new THREE.Vector3(opp.x, 1.52, opp.z);
+        }
+      };
+
+      if (shouldLoadGlb) {
+        loadOpponentGLB(cfg.key);
+      }
     }
 
     /* =========================================================================
@@ -3622,7 +3896,9 @@
 
       const hitPos = isJennie
         ? jennieRig.getGloveWorldPos(move.id === 'jab' ? 'left' : 'right')
-        : new THREE.Vector3((attacker.x + defender.x) * 0.5, 1.48, (attacker.z + defender.z) * 0.5);
+        : (oppRig && typeof oppRig.getGloveWorldPos === 'function'
+          ? oppRig.getGloveWorldPos(move.id === 'jab' ? 'left' : 'right')
+          : new THREE.Vector3((attacker.x + defender.x) * 0.5, 1.48, (attacker.z + defender.z) * 0.5));
       SFX.playPunchHit(dmg / 14);
       const sparkColor = isJennie ? 0xfbbf24 : 0xfb7185;
       const arcColor = isJennie ? 0xfbbf24 : 0x38bdf8;
@@ -3870,6 +4146,16 @@
         const dirV = new THREE.Vector3(jennie.x - opp.x, 0, jennie.z - opp.z);
         if (dirV.lengthSq() > 1e-6) dirV.normalize();
         else dirV.set(-1, 0, 0);
+
+        if (oppRig && oppRig.glbActive && oppRig.glbSolver) {
+          oppRig.glbSolver.updatePose({
+            mode: 'ULT_BOSS',
+            u,
+            moveSpeed: 0,
+            walkPhase: 0,
+            airY: opp.launchY || 0
+          }, dt, performance.now() * 0.001);
+        }
         if (!isGuestMode) {
           opp.x = THREE.MathUtils.lerp(opp.x, jennie.x - dirV.x * 1.45, dt * 8);
           opp.z = THREE.MathUtils.lerp(opp.z, jennie.z - dirV.z * 1.45, dt * 8);
@@ -4236,6 +4522,8 @@
         renderer.setSize(window.innerWidth, window.innerHeight);
       }
       arenaStandMeshes.forEach(m => { m.visible = true; });
+      if (jennieRig && !jennieRig.glbActive) loadJennyGLB(JENNY_GLB_CONFIG.file);
+      if (oppRig && !oppRig.glbActive) loadOpponentGLB(activeChallengerKey);
     }
 
     function startMatchFromSetup() {
@@ -4639,26 +4927,31 @@
       rig.root.rotation.y = f.yaw;
       if (rig.shieldMesh) rig.shieldMesh.material.opacity *= Math.pow(0.82, dt * 60);
 
-      if (isJennie && rig.glbActive && rig.glbSolver) {
-        if (matchState === 'ULTIMATE' && ultState.isJennie) return;
+      if (rig.glbActive && rig.glbSolver) {
+        if (matchState === 'ULTIMATE' && ((isJennie && ultState.isJennie) || (!isJennie && !ultState.isJennie))) return;
+        const airY = !isJennie ? (opp.launchY || 0) : 0;
         if (f.action === 'KO') {
           f.actTime += dt;
           rig.glbSolver.updatePose({
             mode: 'KO',
             u: Math.min(1, f.actTime / 0.65),
             moveSpeed: 0,
-            walkPhase: 0
+            walkPhase: 0,
+            airY: 0
           }, dt, elapsed);
           return;
         }
         if (f.action === 'IDLE') {
           let mode = (f.guardHeld || f.guardTapTimer > 0) ? 'GUARD' : 'IDLE';
-          if (koWinner === 'jennie' && matchState === 'KO_ANIM') mode = 'VICTORY';
+          if (((isJennie && koWinner === 'jennie') || (!isJennie && koWinner === 'opp')) && matchState === 'KO_ANIM') {
+            mode = 'VICTORY';
+          }
           rig.glbSolver.updatePose({
             mode,
             u: 0,
             moveSpeed: f.moveSpeed,
-            walkPhase: f.walkPhase
+            walkPhase: f.walkPhase,
+            airY
           }, dt, elapsed);
           return;
         }
@@ -4682,7 +4975,7 @@
             f.action = 'STRIKE';
             f.actTime = 0;
             f.actDur = f.move.strike;
-            resolveBasicStrike(f, other, true);
+            resolveBasicStrike(f, other, isJennie);
           } else if (f.action === 'STRIKE' && u >= 1) {
             f.action = 'RECOVER';
             f.actTime = 0;
@@ -4697,7 +4990,8 @@
           moveId: f.move ? f.move.id : 'jab',
           defType: f.defType,
           moveSpeed: f.moveSpeed,
-          walkPhase: f.walkPhase
+          walkPhase: f.walkPhase,
+          airY
         }, dt, elapsed);
         return;
       }
