@@ -399,6 +399,8 @@ html, body {
 
 .hud-controls {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
   pointer-events: auto;
 }
@@ -411,6 +413,7 @@ html, body {
   padding: 6px 10px;
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   transition: all 0.15s;
 }

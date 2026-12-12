@@ -107,7 +107,7 @@ export class GameEngine {
     this.guestRoundNum = 0;
     this.guestHeroId = '';
     this.guestHelperId = '';
-    this.guestLoadingStage = false;
+    this.guestSceneBuildToken = 0;
     this.guestEnemyMap = new Map();
     this.guestEnemySpawning = new Set();
     this.guestPickupMeshes = [];
@@ -117,6 +117,11 @@ export class GameEngine {
     this.guestLocalActionUntil = 0;
     this.guestLocalJumpVy = 0;
     this.guestLinkBadge = '🎮 내 캐릭터 (2P)';
+
+    // 모바일 WebGL 컨텍스트 손실 대비
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+    });
 
     this._bindEvents();
     this._lastTime = performance.now();
@@ -1872,6 +1877,7 @@ export class GameEngine {
     this.guestRoundNum = 0;
     this.guestHeroId = '';
     this.guestHelperId = '';
+    this.guestSceneBuildToken++;
     this.guestLatestSnap = null;
     this.guestSnapReceivedAt = 0;
     this.guestLocalInput = { ix: 0, iz: 0, dash: false, guard: false };
@@ -1882,6 +1888,8 @@ export class GameEngine {
     const targetDpr = Math.min(window.devicePixelRatio || 1, this.isMobileDevice ? 1.05 : 1.35);
     this.renderer.setPixelRatio(targetDpr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    this.camera.updateProjectionMatrix();
     if (this.isMobileDevice) {
       this.renderer.shadowMap.enabled = false;
       if (this.sunLight) this.sunLight.castShadow = false;
@@ -1892,100 +1900,236 @@ export class GameEngine {
 
   stopGuestMirror() {
     this.guestMirrorMode = false;
+    this.guestSceneBuildToken++;
     this.guestLatestSnap = null;
     this._clearSceneEntities();
   }
 
-  async _ensureGuestScene(snap) {
-    if (this.guestLoadingStage) return;
+  /**
+   * 2P 3D 스테이지 즉시 구축:
+   * - 27MB GLB 다운로드 완료까지 화면을 검게 막지 않고, 0.05초 내에 3D 스테이지 + 임시 리깅 캐릭터를 즉시 렌더링!
+   * - 이후 백그라운드에서 주인공/도우미 GLB를 병렬 로드해 완료 즉시 자연스럽게 모델만 교체(Hot-swap)합니다.
+   */
+  _ensureGuestScene(snap) {
     const roundNum = snap.r || snap.round || 1;
     const heroId = snap.hi || snap.heroId || HERO_ROSTER[0].id;
     const helperId = snap.pi || snap.helperId || HELPER_ROSTER[0].id;
     const needRebuild =
+      !this.stageGroup ||
       this.guestRoundNum !== roundNum ||
       this.guestHeroId !== heroId ||
       this.guestHelperId !== helperId;
     if (!needRebuild) return;
 
-    this.guestLoadingStage = true;
-    try {
-      this._clearSceneEntities();
-      const roundObj = ROUNDS.find((r) => r.round === roundNum) || ROUNDS[0];
-      this.roundData = roundObj;
-      this.guestRoundNum = roundObj.round;
-      this.guestHeroId = heroId;
-      this.guestHelperId = helperId;
+    const token = ++this.guestSceneBuildToken;
+    this._clearSceneEntities();
 
-      const stage = buildStageForRound(this.scene, roundObj);
-      this.stageGroup = stage.stageGroup;
-      this.destructibles = stage.destructibles;
-      this.obstacles = stage.obstacles || [];
-      this.hazards = stage.hazards || [];
+    const roundObj = ROUNDS.find((r) => r.round === roundNum) || ROUNDS[0];
+    this.roundData = roundObj;
+    this.guestRoundNum = roundObj.round;
+    this.guestHeroId = heroId;
+    this.guestHelperId = helperId;
 
-      if (stage.themeEnv) {
-        this.scene.background = new THREE.Color(stage.themeEnv.sky);
-        this.scene.fog = new THREE.Fog(stage.themeEnv.fog, 18, 48);
-        if (this.hemiLight) {
-          this.hemiLight.color.setHex(stage.themeEnv.hemiSky);
-          this.hemiLight.groundColor.setHex(stage.themeEnv.hemiGround);
-        }
-        if (this.sunLight) {
-          this.sunLight.color.setHex(stage.themeEnv.sunColor);
-          this.sunLight.intensity = stage.themeEnv.sunIntensity;
-        }
-        if (this.rimLight) this.rimLight.color.setHex(stage.themeEnv.rimColor);
+    // 1) 3D 스테이지 즉시 동기 생성 (0ms!)
+    const stage = buildStageForRound(this.scene, roundObj);
+    this.stageGroup = stage.stageGroup;
+    this.destructibles = stage.destructibles;
+    this.obstacles = stage.obstacles || [];
+    this.hazards = stage.hazards || [];
+
+    if (stage.themeEnv) {
+      this.scene.background = new THREE.Color(stage.themeEnv.sky);
+      this.scene.fog = new THREE.Fog(stage.themeEnv.fog, 18, 48);
+      if (this.hemiLight) {
+        this.hemiLight.color.setHex(stage.themeEnv.hemiSky);
+        this.hemiLight.groundColor.setHex(stage.themeEnv.hemiGround);
       }
+      if (this.sunLight) {
+        this.sunLight.color.setHex(stage.themeEnv.sunColor);
+        this.sunLight.intensity = stage.themeEnv.sunIntensity;
+      }
+      if (this.rimLight) this.rimLight.color.setHex(stage.themeEnv.rimColor);
+    }
 
-      const hp = HERO_ROSTER.find((h) => h.id === heroId) || HERO_ROSTER[0];
-      const heroRig = await CharacterRig.create({
+    // 카메라 즉시 정렬
+    this.cameraX = snap.cx ?? 3.5;
+    this.camera.position.set(this.cameraX, 5.25, 11.4);
+    this.camera.lookAt(this.cameraX, 1.28, -0.35);
+
+    const hp = HERO_ROSTER.find((h) => h.id === heroId) || HERO_ROSTER[0];
+    const helperProf = HELPER_ROSTER.find((h) => h.id === helperId) || HELPER_ROSTER[0];
+
+    const swapFighterRig = (fighter, newRig) => {
+      if (!fighter || !newRig) return;
+      if (fighter.rig?.container) {
+        fighter.modelPivot.remove(fighter.rig.container);
+      }
+      fighter.rig = newRig;
+      fighter.modelPivot.add(newRig.container);
+    };
+
+    // 2) 임시 3D 리깅 캐릭터 즉시 생성 (다운로드 0바이트 -> 즉시 화면 표시!)
+    CharacterRig.create({
+      candidates: [],
+      palette: hp.palette,
+      scale: 1.0,
+      style: hp.style,
+      motionStyle: hp.motionStyle,
+    }).then((fastHeroRig) => {
+      if (!this.guestMirrorMode || this.guestSceneBuildToken !== token) return;
+      if (!this.hero) {
+        this.hero = new Fighter({
+          id: 'hero',
+          name: `허제니 (${hp.name})`,
+          team: 'ally',
+          role: 'hero',
+          rig: fastHeroRig,
+          x: snap.h?.x ?? 1.6,
+          z: snap.h?.z ?? 0.4,
+          maxHp: hp.stats.maxHp,
+          speed: hp.stats.speed,
+          ringColor: hp.palette.accent || 0x38bdf8,
+        });
+        this.scene.add(this.hero.group);
+      }
+    });
+
+    CharacterRig.create({
+      candidates: [],
+      palette: helperProf.palette,
+      scale: helperProf.scale || 1.0,
+      style: helperProf.style,
+      motionStyle: helperProf.motionStyle,
+    }).then((fastHelperRig) => {
+      if (!this.guestMirrorMode || this.guestSceneBuildToken !== token) return;
+      if (!this.helper) {
+        this.helper = new Fighter({
+          id: 'helper',
+          name: snap.pn || helperProf.name,
+          team: 'ally',
+          role: 'helper',
+          rig: fastHelperRig,
+          x: snap.p?.x ?? 0.2,
+          z: snap.p?.z ?? -0.5,
+          maxHp: helperProf.stats.maxHp,
+          speed: helperProf.stats.speed,
+          ringColor: 0x4ade80,
+        });
+        this.scene.add(this.helper.group);
+      }
+    });
+
+    // 3) 실제 GLB 모델은 백그라운드에서 병렬 다운로드 후 준비되면 자연스럽게 교체!
+    Promise.allSettled([
+      CharacterRig.create({
         candidates: hp.modelCandidates,
         palette: hp.palette,
         scale: 1.0,
         style: hp.style,
         motionStyle: hp.motionStyle,
-      });
-      this.hero = new Fighter({
-        id: 'hero',
-        name: `허제니 (${hp.name})`,
-        team: 'ally',
-        role: 'hero',
-        rig: heroRig,
-        x: snap.h?.x ?? 1.6,
-        z: snap.h?.z ?? 0.4,
-        maxHp: hp.stats.maxHp,
-        speed: hp.stats.speed,
-        ringColor: hp.palette.accent || 0x38bdf8,
-      });
-      this.scene.add(this.hero.group);
-
-      const helperProf = HELPER_ROSTER.find((h) => h.id === helperId) || HELPER_ROSTER[0];
-      const helperRig = await CharacterRig.create({
+      }),
+      CharacterRig.create({
         candidates: helperProf.modelCandidates,
         palette: helperProf.palette,
         scale: helperProf.scale || 1.0,
         style: helperProf.style,
         motionStyle: helperProf.motionStyle,
-      });
-      this.helper = new Fighter({
-        id: 'helper',
-        name: snap.pn || helperProf.name,
-        team: 'ally',
-        role: 'helper',
-        rig: helperRig,
-        x: snap.p?.x ?? 0.2,
-        z: snap.p?.z ?? -0.5,
-        maxHp: helperProf.stats.maxHp,
-        speed: helperProf.stats.speed,
-        ringColor: 0x4ade80,
-      });
-      this.scene.add(this.helper.group);
-    } finally {
-      this.guestLoadingStage = false;
-    }
+      }),
+    ]).then(([heroRes, helperRes]) => {
+      if (!this.guestMirrorMode || this.guestSceneBuildToken !== token) return;
+      if (heroRes.status === 'fulfilled' && heroRes.value && !heroRes.value.isProcedural) {
+        if (this.hero) {
+          swapFighterRig(this.hero, heroRes.value);
+        } else {
+          this.hero = new Fighter({
+            id: 'hero',
+            name: `허제니 (${hp.name})`,
+            team: 'ally',
+            role: 'hero',
+            rig: heroRes.value,
+            x: snap.h?.x ?? 1.6,
+            z: snap.h?.z ?? 0.4,
+            maxHp: hp.stats.maxHp,
+            speed: hp.stats.speed,
+            ringColor: hp.palette.accent || 0x38bdf8,
+          });
+          this.scene.add(this.hero.group);
+        }
+      }
+      if (helperRes.status === 'fulfilled' && helperRes.value && !helperRes.value.isProcedural) {
+        if (this.helper) {
+          swapFighterRig(this.helper, helperRes.value);
+        } else {
+          this.helper = new Fighter({
+            id: 'helper',
+            name: snap.pn || helperProf.name,
+            team: 'ally',
+            role: 'helper',
+            rig: helperRes.value,
+            x: snap.p?.x ?? 0.2,
+            z: snap.p?.z ?? -0.5,
+            maxHp: helperProf.stats.maxHp,
+            speed: helperProf.stats.speed,
+            ringColor: 0x4ade80,
+          });
+          this.scene.add(this.helper.group);
+        }
+      }
+    });
   }
 
-  applySyncSnapshot(snap) {
-    if (!this.guestMirrorMode || !snap) return;
+  /**
+   * 구버전 스냅샷(type:'state')과 신규 경량 스냅샷(t:'s')을 모두 지원하도록 자동 정규화
+   * (브라우저 캐시 차이로 1P/2P 버전이 일시적으로 달라도 화면이 정상 표시되도록 보장!)
+   */
+  _normalizeSnapshot(raw) {
+    if (!raw) return null;
+    if (raw.t === 's') return raw;
+    // 레거시 포맷 변환
+    const convFighter = (f) => {
+      if (!f) return null;
+      return {
+        x: f.x ?? 0, y: f.y ?? 0, z: f.z ?? 0,
+        vx: f.vx ?? 0, vz: f.vz ?? 0,
+        f: f.facing ?? 1, a: f.anim || f.state || 'idle', p: f.progress || 0,
+        hp: f.hp ?? 100, mh: f.maxHp ?? 100,
+        sp: f.sp ?? 0, sh: f.shieldHp ?? 0,
+        lv: f.lives ?? 3, ml: f.maxLives ?? 3,
+        wr: f.waitingNextWaveRevive ? 1 : 0,
+        al: f.alive === false ? 0 : 1,
+        bf: f.buffs || null,
+      };
+    };
+    return {
+      t: 's',
+      r: raw.round || 1,
+      z: [raw.zoneIndex || 1, raw.totalZones || 3],
+      hi: raw.heroId || HERO_ROSTER[0].id,
+      pi: raw.helperId || HELPER_ROSTER[0].id,
+      pn: raw.helperName || raw.helper?.name || '도우미',
+      cx: raw.cameraX ?? 3.5,
+      sc: raw.score || 0,
+      cb: raw.combo || 0,
+      ga: raw.goArrow ? 1 : 0,
+      h: convFighter(raw.hero),
+      p: convFighter(raw.helper),
+      b: raw.boss ? { n: raw.boss.name, tg: raw.boss.tag, hp: raw.boss.hp, mh: raw.boss.maxHp } : null,
+      e: (raw.enemies || []).map((e) => [
+        e.id, e.type || 'punk',
+        e.x ?? 0, e.y ?? 0, e.z ?? 0,
+        e.vx ?? 0, e.vz ?? 0,
+        e.facing ?? -1, e.anim || e.state || 'idle', e.progress || 0,
+        e.hp ?? 50, e.maxHp ?? 50, e.alive === false ? 0 : 1, e.isBoss ? 1 : 0,
+      ]),
+      bp: raw.brokenProps || [],
+      pk: (raw.pickups || []).map((p) => (Array.isArray(p) ? p : [p.type, p.x, p.z])),
+    };
+  }
+
+  applySyncSnapshot(rawSnap) {
+    if (!this.guestMirrorMode || !rawSnap) return;
+    const snap = this._normalizeSnapshot(rawSnap);
+    if (!snap) return;
     this.guestLatestSnap = snap;
     this.guestSnapReceivedAt = performance.now();
 
@@ -2073,7 +2217,7 @@ export class GameEngine {
   _updateGuestMirrorFrame(dt) {
     if (this.guestPadOnlyMode) return;
     const snap = this.guestLatestSnap;
-    if (!snap || this.guestLoadingStage) {
+    if (!snap) {
       this.renderer.render(this.scene, this.camera);
       return;
     }

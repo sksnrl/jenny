@@ -126,8 +126,17 @@ const helperNameInput = document.getElementById('input-helper-name');
 const joinModal = document.getElementById('join-modal');
 const guestWaitBanner = document.getElementById('guest-wait-banner');
 
-const heroPreview = new RigPreviewer(document.getElementById('hero-preview-canvas'));
-const helperPreview = new RigPreviewer(document.getElementById('helper-preview-canvas'));
+let heroPreview = null;
+let helperPreview = null;
+
+function ensurePreviewers() {
+  if (!heroPreview) {
+    heroPreview = new RigPreviewer(document.getElementById('hero-preview-canvas'));
+  }
+  if (!helperPreview) {
+    helperPreview = new RigPreviewer(document.getElementById('helper-preview-canvas'));
+  }
+}
 
 let selectedRoundNum = 1;
 let currentRoundNum = 1;
@@ -421,7 +430,9 @@ const coopNet = new CoopNetwork({
       }
     } else {
       document.getElementById('join-status-msg').textContent = '✅ 호스트 연결 성공!';
-      enterGuest2PPlayScreen();
+      if (!engine.guestMirrorMode) {
+        enterGuest2PPlayScreen();
+      }
     }
   },
   onPeerDisconnected: () => {
@@ -597,19 +608,21 @@ function enterGuest2PPlayScreen() {
   resultModal.classList.add('hidden');
   pauseModal.classList.add('hidden');
   hudEl.classList.remove('hidden');
-  heroPreview.active = false;
-  helperPreview.active = false;
+  if (heroPreview) heroPreview.active = false;
+  if (helperPreview) helperPreview.active = false;
 
   document.getElementById('btn-pause').classList.add('hidden');
   document.getElementById('btn-guest-pad-mode').classList.remove('hidden');
   document.getElementById('btn-guest-leave').classList.remove('hidden');
 
-  guestWaitBanner.classList.remove('hidden');
-  document.querySelector('#guest-wait-banner .guest-wait-title').textContent = '🎮 2P 도우미로 접속 완료!';
-  document.getElementById('guest-wait-sub').textContent =
-    '1P(허제니) 호스트가 라운드를 시작하면 자동으로 전투에 합류합니다.';
-
-  engine.startGuestMirror();
+  // 이미 미러 모드가 실행 중이면 3D 씬을 중복 초기화하지 않음 (이중 진입 레이스 방지!)
+  if (!engine.guestMirrorMode) {
+    guestWaitBanner.classList.remove('hidden');
+    document.querySelector('#guest-wait-banner .guest-wait-title').textContent = '🎮 2P 도우미로 접속 완료!';
+    document.getElementById('guest-wait-sub').textContent =
+      '1P(허제니) 호스트가 라운드를 시작하면 자동으로 전투에 합류합니다.';
+    engine.startGuestMirror();
+  }
   syncTouchPadVisibility(true);
 }
 
@@ -751,6 +764,7 @@ function updateHelperDetail(profile) {
 }
 
 async function refreshHeroPreview() {
+  ensurePreviewers();
   const profile = HERO_ROSTER.find((h) => h.id === selectedHeroId) || HERO_ROSTER[0];
   updateHeroDetail(profile);
 
@@ -776,6 +790,7 @@ async function refreshHeroPreview() {
 }
 
 async function refreshHelperPreview() {
+  ensurePreviewers();
   const profile = HELPER_ROSTER.find((h) => h.id === selectedHelperId) || HELPER_ROSTER[0];
   updateHelperDetail(profile);
 
@@ -815,8 +830,8 @@ async function launchRound(roundNum = selectedRoundNum, carryScore = 0) {
   document.getElementById('btn-pause').classList.remove('hidden');
   document.getElementById('btn-guest-pad-mode').classList.add('hidden');
   document.getElementById('btn-guest-leave').classList.add('hidden');
-  heroPreview.active = false;
-  helperPreview.active = false;
+  if (heroPreview) heroPreview.active = false;
+  if (helperPreview) helperPreview.active = false;
 
   engine.setRemoteHelperMode(helperDirectMode && coopNet.connected);
   await engine.startRound({
@@ -848,6 +863,7 @@ function returnToSetup() {
   hudEl.classList.add('hidden');
   syncTouchPadVisibility(false);
   setupScreen.classList.remove('hidden');
+  ensurePreviewers();
   heroPreview.active = true;
   helperPreview.active = true;
   if (!heroPreview.rig) refreshHeroPreview();
@@ -870,7 +886,7 @@ document.querySelectorAll('[data-preview]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const target = btn.dataset.preview;
     let anim = btn.dataset.anim;
-    if (target === 'hero') {
+    if (target === 'hero' && heroPreview) {
       if (anim === 'punch2') {
         const steps = ['punch1', 'punch2', 'punch3'];
         anim = steps[heroPreviewPunchStep % 3];
@@ -878,7 +894,7 @@ document.querySelectorAll('[data-preview]').forEach((btn) => {
       }
       heroPreview.playAnim(anim);
     }
-    if (target === 'helper') helperPreview.playAnim(anim);
+    if (target === 'helper' && helperPreview) helperPreview.playAnim(anim);
   });
 });
 
@@ -969,7 +985,9 @@ async function startJoinAs2P(code) {
   statusEl.textContent = `🌐 인터넷 방 [${cleanCode}] 에 연결하는 중...`;
   try {
     await coopNet.joinRoom(cleanCode);
-    enterGuest2PPlayScreen();
+    if (!engine.guestMirrorMode) {
+      enterGuest2PPlayScreen();
+    }
   } catch (err) {
     isGuest2P = false;
     statusEl.textContent = `⚠️ 연결 실패: ${err.message || err}`;
@@ -1009,15 +1027,15 @@ updateSelectedRoundUI();
 renderHeroCards();
 renderHelperCards();
 
-// URL에 ?join=방코드 파라미터가 있으면 로비 3D 프리뷰 GLB 로딩을 생략하고 즉시 2P 접속 (모바일 메모리/속도 최적화!)
+// URL에 ?join=방코드 파라미터가 있으면 로비 3D WebGL 프리뷰 컨텍스트 자체를 생성하지 않고 즉시 2P 접속!
+// (모바일에서 WebGL 컨텍스트 3개 동시 생성으로 인한 화면 블랙아웃/컨텍스트 손실 원천 차단)
 const urlJoinCode = new URLSearchParams(window.location.search).get('join');
 if (urlJoinCode) {
-  heroPreview.active = false;
-  helperPreview.active = false;
   document.getElementById('input-join-code').value = urlJoinCode.toUpperCase();
   joinModal.classList.remove('hidden');
   startJoinAs2P(urlJoinCode);
 } else {
+  ensurePreviewers();
   refreshHeroPreview();
   refreshHelperPreview();
 }
