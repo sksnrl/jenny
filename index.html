@@ -1,342 +1,2242 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>JENNIE LAND SLOT - 심볼 강조형</title>
-    <style>
-        @font-face { font-family: 'Pretendard'; src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
-        @font-face { font-family: 'Pretendard'; src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Black.woff2') format('woff2'); font-weight: 900; font-display: swap; }
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>JENNIE LAND SLOT — 3D 3x3 MATRIX EDITION</title>
 
-        :root {
-            --gold: #ffd700;
-            --neon-purple: #bc13fe;
-            --font-main: 'Pretendard', sans-serif;
-        }
+  <!-- Pretendard & Orbitron Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
 
-        body {
-            background: #00ff00; /* 크로마키 녹색 */
-            color: #fff;
-            font-family: var(--font-main);
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            margin: 0;
-            overflow: hidden;
-        }
+  <!-- Three.js r128 (Direct Native MSAA, Zero Post-Processing Blur) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
-        .slot-machine {
-            background: linear-gradient(-150deg, #222, #000);
-            border: 2px solid #333;
-            border-radius: 40px;
-            padding: 30px 50px; /* 상하 여백 줄임 */
-            position: relative;
-            box-shadow: 0 20px 20px rgba(0,0,0,0.8);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            perspective: 1500px;
-        }
+  <style>
+    :root {
+      --bg-dark: #090b11;
+      --surface: rgba(14, 17, 26, 0.92);
+      --surface-solid: #111521;
+      --surface-elev: #1a2030;
+      --surface-hover: #242c42;
+      --border: rgba(212, 175, 55, 0.24);
+      --border-subtle: rgba(148, 163, 184, 0.18);
+      --border-gold: rgba(244, 201, 93, 0.62);
 
-        .title-panel {
-            font-size: 56px; /* 타이틀 가독성 */
-            font-weight: 500;
-            color: var(--gold);
-            text-shadow: 0 0 15px var(--gold), 0 0 40px #ff8c00;
-            margin-bottom: 10px;
-            letter-spacing: 0px;
-            font-style: italic;
-        }
+      --gold: #f4c95d;
+      --gold-deep: #c9972e;
+      --crimson: #e11d48;
+      --crimson-bright: #fb7185;
+      --emerald: #34d399;
+      --sky: #38bdf8;
 
-        .reels-container {
-            background: #000;
-            border: 2px solid var(--neon-purple); /* 테두리 더 두껍게 */
-            border-radius: 23px;
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 1px; /* 심볼 간격 확보 */
-            padding: 5px;
-            box-shadow: 0 0 40px var(--neon-purple), inset 0 0 30px #000;
-            margin-bottom: 5px;
-        }
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #8b9bb4;
 
-        /* 🌟 셀 크기를 대폭 키워 심볼이 시원하게 보이게 함 */
-        .reel-cell {
-            width: 180px; 
-            height: 180px;
-            background: radial-gradient(circle, #252525 0%, #0a0a0a 100%);
-            border-radius: 25px;
-            display: flex; 
-            justify-content: center; 
-            align-items: center;
-            border: 2px solid #333;
-            box-shadow: inset 0 0 20px #000;
-        }
+      --font-ko: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-num: 'Orbitron', 'Pretendard', sans-serif;
+    }
 
-        /* 🌟 심볼 이미지를 가장 잘 보이는 크기로 조정 */
-        .symbol-image {
-            width: 190px; 
-            height: 190px;
-            object-fit: contain; 
-            filter: drop-shadow(0 10px 15px rgba(0,0,0,0.7));
-            transition: transform 0.2s ease;
-        }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
 
-        .win-effect {
-            animation: win-pulse 0.4s infinite alternate;
-            filter: drop-shadow(0 0 30px var(--gold)) brightness(1.2) !important;
-            z-index: 20;
-        }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      color: var(--text-main);
+      font-family: var(--font-ko);
+      -webkit-font-smoothing: antialiased;
+    }
 
-        @keyframes win-pulse {
-            from { transform: scale(1.05); }
-            to { transform: scale(1.25); }
-        }
+    .tabular {
+      font-family: var(--font-num);
+      font-variant-numeric: tabular-nums;
+    }
 
-        .controls { width: 100%; display: flex; flex-direction: column; gap: 15px; }
+    /* Fullscreen 3D Viewport */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      touch-action: none;
+    }
 
-/* 결과 디스플레이 스크린 수정 */
-.display-screen {
-    background: #000; 
-    border: 2px solid #444; 
-    padding: 18px;
-    border-radius: 15px; 
-    text-align: center;
-    font-size: 28px; 
-    font-weight: 800; 
-    color: #fff; /* 글씨 색상을 흰색으로 변경 */
-    text-shadow: 0 0 10px rgba(255, 255, 255, 0.5); /* 은은한 흰색 광채 */
-    box-shadow: inset 0 0 15px rgba(255, 255, 255, 0.1); /* 내부 그림자도 흰색 톤으로 */
-    margin-bottom: 10px;
-}
-        .win-text { color: var(--gold) !important; text-shadow: 0 0 20px var(--gold) !important; }
+    /* ================= HUD LAYER ================= */
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .hud-layer.ui-hidden .hideable-ui {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
 
-        .stop-btns { display: flex; justify-content: space-between; gap: 15px; }
+    .flat-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
+    }
 
-        .btn {
-            background: #252525; 
-            color: #fff; 
-            border: 2px solid #555;
-            padding: 18px; 
-            border-radius: 20px; 
-            cursor: pointer;
-            font-weight: 700; 
-            font-size: 20px; 
-            flex: 1; 
-            font-family: var(--font-main);
-        }
+    /* ================= TOP-CENTER WIN CALLOUT PILL ================= */
+    .win-banner {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-14px);
+      z-index: 25;
+      pointer-events: none;
+      background: rgba(16, 12, 4, 0.94);
+      border: 1.5px solid var(--gold);
+      border-radius: 999px;
+      padding: 10px 26px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      opacity: 0;
+      transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+    }
+    .win-banner.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    .win-banner-tag {
+      font-family: var(--font-num);
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: #1a1102;
+    }
+    .win-banner-text {
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--gold);
+      white-space: nowrap;
+    }
 
-        .btn:active:not(:disabled) { background: #555; transform: translateY(2px); }
-        .btn:disabled { opacity: 0.1; }
+    /* ================= RIGHT COMPACT CONTROL DOCK ================= */
+    .right-dock {
+      position: fixed;
+      right: 14px;
+      top: 14px;
+      width: 232px;
+      padding: 12px;
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: calc(100vh - 28px);
+      overflow-y: auto;
+      transition: opacity 0.2s ease;
+    }
 
-        .btn-stop { border-color: #ff3333; color: #ff3333; }
-        .btn-auto { border-color: var(--gold); color: var(--gold); font-size: 24px; font-weight: 900; }
+    .dock-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .dock-brand {
+      font-family: var(--font-num);
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      color: var(--gold);
+    }
+    .dock-sub {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
 
-        /* 레버 비율 조정 */
-        .lever-base {
-            position: absolute; right: -40px; top: 50%; transform: translateY(-50%);
-            width: 30px; height: 100px;
-            background: #1a1a1a; border-radius: 0 10px 10px 0;
-        }
-        .lever-arm {
-            position: absolute; top: 10px; left: 8px; width: 14px; height: 160px;
-            background: linear-gradient(to bottom, #666, #ccc, #666);
-            border-radius: 10px; transform-origin: top center;
-            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            cursor: pointer;
-        }
-        .lever-ball {
-            position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%);
-            width: 55px; height: 55px;
-            background: radial-gradient(circle at 35% 35%, #ff4444, #800);
-            border-radius: 50%; box-shadow: 0 10px 20px rgba(0,0,0,0.8);
-        }
-        .lever-arm.pulling { transform: rotateX(-75deg) translateY(10px); }
-    </style>
+    .btn-spin {
+      width: 100%;
+      height: 46px;
+      border-radius: 9px;
+      border: 1px solid #fde68a;
+      background: linear-gradient(180deg, #f7d577 0%, #c9911f 100%);
+      color: #1a1102;
+      font-family: var(--font-ko);
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.08s ease, filter 0.12s ease;
+    }
+    .btn-spin:hover:not(:disabled) { filter: brightness(1.06); }
+    .btn-spin:active:not(:disabled) { transform: translateY(2px); }
+    .btn-spin:disabled { opacity: 0.42; cursor: not-allowed; }
+
+    .btn-auto {
+      width: 100%;
+      height: 38px;
+      border-radius: 8px;
+      border: 1px solid var(--border-gold);
+      background: rgba(244, 201, 93, 0.12);
+      color: var(--gold);
+      font-family: var(--font-ko);
+      font-size: 13.5px;
+      font-weight: 900;
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+    .btn-auto:hover:not(:disabled) { background: rgba(244, 201, 93, 0.22); }
+    .btn-auto:disabled { opacity: 0.38; cursor: not-allowed; }
+
+    .stop-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+    .btn-stop {
+      height: 38px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: var(--surface-elev);
+      color: var(--text-muted);
+      font-family: var(--font-ko);
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .btn-stop:not(:disabled) {
+      background: var(--crimson);
+      border-color: var(--crimson-bright);
+      color: #ffffff;
+    }
+    .btn-stop:not(:disabled):hover { background: #be123c; }
+    .btn-stop:not(:disabled):active { transform: translateY(2px); }
+    .btn-stop:disabled { opacity: 0.38; cursor: not-allowed; }
+
+    .dock-divider { height: 1px; background: var(--border-subtle); margin: 1px 0; }
+    .dock-label { font-size: 11px; font-weight: 800; color: var(--text-muted); }
+
+    .seg-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+    }
+    .seg-btn {
+      height: 30px;
+      border-radius: 7px;
+      border: 1px solid var(--border-subtle);
+      background: var(--surface-elev);
+      color: var(--text-sub);
+      font-family: var(--font-ko);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .seg-btn:hover { background: var(--surface-hover); color: #fff; }
+    .seg-btn.active {
+      background: var(--gold);
+      border-color: #fde68a;
+      color: #1a1102;
+    }
+
+    .vol-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: #0c1019;
+      border: 1px solid var(--border-subtle);
+    }
+    .vol-btn { background: none; border: none; color: var(--text-main); font-size: 14px; cursor: pointer; }
+    .vol-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.35);
+      outline: none;
+      cursor: pointer;
+    }
+    .vol-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--gold);
+      cursor: pointer;
+    }
+    .vol-pct { font-size: 11px; font-weight: 700; color: var(--text-sub); min-width: 30px; text-align: right; }
+
+    .util-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .util-btn {
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: var(--surface-elev);
+      color: var(--text-main);
+      font-family: var(--font-ko);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .util-btn:hover { background: var(--surface-hover); border-color: var(--border-gold); }
+
+    .controls-hint {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-align: center;
+      line-height: 1.4;
+    }
+
+    /* ================= BOTTOM-LEFT UI TOGGLE PILL ================= */
+    .ui-toggle-pill {
+      position: fixed;
+      left: 14px;
+      bottom: 14px;
+      z-index: 25;
+      pointer-events: auto;
+      background: rgba(14, 17, 26, 0.85);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-family: var(--font-ko);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ui-toggle-pill:hover { color: #fff; background: var(--surface-elev); }
+
+    /* ================= MODALS ================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(6, 8, 14, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 500px;
+      background: var(--surface-solid);
+      border: 1px solid var(--border-gold);
+      border-radius: 16px;
+      padding: 22px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 88vh;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .modal-title { font-size: 18px; font-weight: 900; }
+    .modal-close {
+      background: var(--surface-elev);
+      color: var(--text-main);
+      border: 1px solid var(--border-subtle);
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .scroll-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding-right: 4px;
+    }
+    .scroll-list::-webkit-scrollbar { width: 5px; }
+    .scroll-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 999px; }
+
+    .ed-row {
+      display: grid;
+      grid-template-columns: 44px 1fr 62px 54px 52px;
+      gap: 7px;
+      align-items: center;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: #0c1019;
+      border: 1px solid var(--border-subtle);
+    }
+    .ed-id {
+      font-family: var(--font-num);
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--gold);
+      text-align: center;
+    }
+    .ed-input {
+      background: var(--surface-elev);
+      color: var(--text-main);
+      border: 1px solid var(--border-subtle);
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-family: var(--font-ko);
+      font-size: 13px;
+      font-weight: 700;
+      outline: none;
+      width: 100%;
+    }
+    .ed-input:focus { border-color: var(--gold); }
+    .ed-rare-btn {
+      height: 30px;
+      border-radius: 7px;
+      border: 1px solid var(--border-subtle);
+      background: var(--surface-elev);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .ed-rare-btn.on {
+      background: rgba(244, 201, 93, 0.20);
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+    .ed-pct {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--emerald);
+      text-align: right;
+    }
+
+    .hist-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #0c1019;
+      border: 1px solid var(--border-subtle);
+      border-left: 3px solid var(--gold);
+    }
+
+    .modal-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-subtle);
+      gap: 10px;
+    }
+    .m-btn {
+      height: 38px;
+      padding: 0 16px;
+      border-radius: 9px;
+      border: 1px solid var(--border-subtle);
+      background: var(--surface-elev);
+      color: var(--text-main);
+      font-family: var(--font-ko);
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .m-btn:hover { background: var(--surface-hover); }
+    .m-btn.gold {
+      background: linear-gradient(180deg, #f7d577 0%, #c9911f 100%);
+      color: #1a1102;
+      border-color: #fde68a;
+    }
+
+    @media (max-width: 820px) {
+      .right-dock { width: 196px; top: 10px; right: 10px; padding: 10px; }
+      .win-banner-text { font-size: 16px; }
+    }
+  </style>
 </head>
 <body>
 
-<audio id="sound-lever" src="lever.mp3" preload="auto"></audio>
-<audio id="sound-spin" src="spin.mp3" preload="auto" loop></audio>
-<audio id="sound-stop" src="stop.mp3" preload="auto"></audio>
-<audio id="sound-win" src="win.mp3" preload="auto"></audio>
+  <!-- Fullscreen 3D Viewport -->
+  <div id="canvas-container"></div>
 
-<div class="slot-machine">
-    <div class="title-panel">JENNIE LAND</div>
+  <!-- Top-Center Subtle Win Result Banner -->
+  <div class="win-banner" id="win-banner">
+    <span class="win-banner-tag">JACKPOT</span>
+    <span class="win-banner-text" id="win-banner-text">★ 배민 당첨! ★</span>
+  </div>
 
-    <div class="reels-container">
-        <div class="reel-cell" id="reel0_0"></div>
-        <div class="reel-cell" id="reel0_1"></div>
-        <div class="reel-cell" id="reel0_2"></div>
-        <div class="reel-cell" id="reel1_0"></div>
-        <div class="reel-cell" id="reel1_1"></div>
-        <div class="reel-cell" id="reel1_2"></div>
-        <div class="reel-cell" id="reel2_0"></div>
-        <div class="reel-cell" id="reel2_1"></div>
-        <div class="reel-cell" id="reel2_2"></div>
-    </div>
+  <!-- Bottom-Left Broadcast UI Toggle -->
+  <button class="ui-toggle-pill" id="btn-toggle-ui" onclick="toggleHud()">H: UI 숨기기</button>
 
-    <div class="lever-base">
-        <div class="lever-arm" id="leverArm">
-            <div class="lever-ball"></div>
+  <!-- Main HUD Layer -->
+  <div class="hud-layer" id="hud-layer">
+    <aside class="flat-panel right-dock hideable-ui">
+      <div class="dock-header">
+        <div>
+          <div class="dock-brand">JENNIE LAND</div>
+          <div class="dock-sub">3D 3×3 FLAT MATRIX · 8 LINES</div>
         </div>
+        <span style="font-size:18px;">🎰</span>
+      </div>
+
+      <button class="btn-spin" id="btn-spin" onclick="startSpin()">
+        <span>🎰</span><span>스핀 (SPACE)</span>
+      </button>
+
+      <button class="btn-auto" id="btn-auto" onclick="triggerAutoStop()">⚡ 자동 정지 (A)</button>
+
+      <div class="stop-row">
+        <button class="btn-stop" id="stop0" disabled onclick="stopColumn(0)">정지 1</button>
+        <button class="btn-stop" id="stop1" disabled onclick="stopColumn(1)">정지 2</button>
+        <button class="btn-stop" id="stop2" disabled onclick="stopColumn(2)">정지 3</button>
+      </div>
+
+      <div class="dock-divider"></div>
+
+      <span class="dock-label">방송 배경 모드</span>
+      <div class="seg-3">
+        <button class="seg-btn active" id="bg-casino" onclick="setBgMode('casino')">VIP 카지노</button>
+        <button class="seg-btn" id="bg-chroma" onclick="setBgMode('chroma')">크로마키</button>
+        <button class="seg-btn" id="bg-transparent" onclick="setBgMode('transparent')">투명 배경</button>
+      </div>
+
+      <span class="dock-label">카메라 앵글</span>
+      <div class="seg-3">
+        <button class="seg-btn active" id="cam-1" onclick="setCameraPreset(1)">1 정면 3x3</button>
+        <button class="seg-btn" id="cam-2" onclick="setCameraPreset(2)">2 입체 사선</button>
+        <button class="seg-btn" id="cam-3" onclick="setCameraPreset(3)">3 클로즈업</button>
+      </div>
+
+      <div class="vol-row">
+        <button class="vol-btn" id="btn-mute" onclick="toggleMute()">🔊</button>
+        <input class="vol-slider" id="vol-slider" type="range" min="0" max="100" value="40" oninput="onVolumeChange(this.value)">
+        <span class="vol-pct tabular" id="vol-pct">40%</span>
+      </div>
+
+      <div class="util-grid">
+        <button class="util-btn" onclick="openEditorModal()">⚙️ 경품·확률</button>
+        <button class="util-btn" onclick="openHistoryModal()">📜 당첨 기록</button>
+      </div>
+
+      <div class="controls-hint">
+        3D 레버/버튼 클릭 또는 SPACE 스핀<br>
+        1·2·3 개별 정지 · A 자동 · 드래그 회전
+      </div>
+    </aside>
+  </div>
+
+  <!-- ==================== MODAL: PRIZE & WEIGHT EDITOR ==================== -->
+  <div class="modal-backdrop" id="editor-modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="modal-title">⚙️ 경품 &amp; 확률 가중치 편집</div>
+        <button class="modal-close" onclick="closeModal('editor-modal')">✕</button>
+      </div>
+      <div style="font-size:12px; color:var(--text-muted);">
+        심볼 이름, 등장 가중치, 레어 여부를 수정하면 3D 3×3 타일에 즉시 반영됩니다.
+      </div>
+      <div class="scroll-list" id="editor-list"></div>
+      <div class="modal-foot">
+        <button class="m-btn" onclick="resetDefaultConfig()">기본값 복원</button>
+        <button class="m-btn gold" onclick="saveEditorConfig()">저장 및 적용</button>
+      </div>
     </div>
+  </div>
 
-    <div class="controls">
-        <div class="display-screen" id="result-display">슬롯 대기중</div>
-        <div class="stop-btns">
-            <button class="btn btn-stop" id="stop0" disabled>정지</button>
-            <button class="btn btn-stop" id="stop1" disabled>정지</button>
-            <button class="btn btn-stop" id="stop2" disabled>정지</button>
-        </div>
-        <button class="btn btn-auto" id="autoBtn">자동 정지</button>
+  <!-- ==================== MODAL: WIN HISTORY ==================== -->
+  <div class="modal-backdrop" id="history-modal">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="modal-head">
+        <div class="modal-title">📜 당첨 기록</div>
+        <button class="modal-close" onclick="closeModal('history-modal')">✕</button>
+      </div>
+      <div class="scroll-list" id="history-list"></div>
+      <div class="modal-foot">
+        <button class="m-btn" style="color:#fb7185;" onclick="clearWinHistory()">🗑️ 기록 초기화</button>
+        <button class="m-btn" onclick="closeModal('history-modal')">닫기</button>
+      </div>
     </div>
-</div>
+  </div>
 
-<script>
-    const sLever = document.getElementById('sound-lever');
-    const sSpin = document.getElementById('sound-spin');
-    const sStop = document.getElementById('sound-stop');
-    const sWin = document.getElementById('sound-win');
+  <script>
+    /* =========================================================================
+     * 1. PRESERVED 8 SYMBOLS, WEIGHTS & LOCALSTORAGE PERSISTENCE
+     * ========================================================================= */
+    const STORAGE_CONFIG_KEY = 'jennie_slot_3d_config_v1';
+    const STORAGE_HISTORY_KEY = 'jennie_slot_3d_history_v1';
 
-    function playSound(audio) {
-        if (!audio) return;
-        audio.currentTime = 0;
-        audio.play().catch(() => {});
+    const DEFAULT_SYMBOLS = [
+      { id: '001', label: '댄스',       weight: 3, rare: false, bg1: '#520c3b', bg2: '#1d0516', accent: '#f472b6', frame: '#ec4899' },
+      { id: '002', label: '노래',       weight: 3, rare: false, bg1: '#0a3357', bg2: '#041426', accent: '#38bdf8', frame: '#0ea5e9' },
+      { id: '003', label: '방셀',       weight: 1, rare: true,  bg1: '#5e2336', bg2: '#240b14', accent: '#fda4af', frame: '#f4c95d' },
+      { id: '005', label: '구독',       weight: 3, rare: false, bg1: '#0b4432', bg2: '#041c14', accent: '#34d399', frame: '#10b981' },
+      { id: '006', label: '역팬',       weight: 3, rare: false, bg1: '#5c1026', bg2: '#24050e', accent: '#fb7185', frame: '#e11d48' },
+      { id: '007', label: '스쿼트 100', weight: 1, rare: true,  bg1: '#5c1c0b', bg2: '#240904', accent: '#fb923c', frame: '#f4c95d' },
+      { id: '008', label: '배민',       weight: 1, rare: true,  bg1: '#0c4a46', bg2: '#041f1d', accent: '#2dd4bf', frame: '#f4c95d' },
+      { id: '009', label: '뽑기',       weight: 1, rare: true,  bg1: '#3b1566', bg2: '#160729', accent: '#c084fc', frame: '#f4c95d' }
+    ];
+
+    let symbolConfigs = JSON.parse(JSON.stringify(DEFAULT_SYMBOLS));
+    let winHistory = [];
+
+    try {
+      const sc = JSON.parse(localStorage.getItem(STORAGE_CONFIG_KEY) || 'null');
+      if (Array.isArray(sc) && sc.length === 8) {
+        symbolConfigs = DEFAULT_SYMBOLS.map((def, i) => ({
+          ...def,
+          label: String(sc[i]?.label || def.label).trim() || def.label,
+          weight: Math.max(1, parseInt(sc[i]?.weight, 10) || def.weight),
+          rare: typeof sc[i]?.rare === 'boolean' ? sc[i].rare : def.rare
+        }));
+      }
+      const sh = JSON.parse(localStorage.getItem(STORAGE_HISTORY_KEY) || 'null');
+      if (Array.isArray(sh)) winHistory = sh;
+    } catch (e) {}
+
+    let weightedPool = [];
+    function rebuildWeightedPool() {
+      weightedPool = [];
+      symbolConfigs.forEach(sym => {
+        const w = Math.max(1, Math.round(sym.weight));
+        for (let i = 0; i < w; i++) weightedPool.push(sym);
+      });
+    }
+    rebuildWeightedPool();
+
+    function pickWeightedSymbol() {
+      return weightedPool[Math.floor(Math.random() * weightedPool.length)] || symbolConfigs[0];
     }
 
-    const winTable = {
-        "001": "댄스", "002": "노래", "003": "방셀", "005": "구독", 
-        "006": "역팬", "007": "스쿼트 100", "008": "배민", "009": "뽑기"
+    const $ = (id) => document.getElementById(id);
+
+    /* =========================================================================
+     * 2. WEB AUDIO API PROCEDURAL CASINO SOUND ENGINE
+     * ========================================================================= */
+    let audioCtx = null;
+    let masterGain = null;
+    let masterVol = 0.40;
+    let isMuted = false;
+
+    function initAudio() {
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          audioCtx = new AC();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = isMuted ? 0 : masterVol;
+          masterGain.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        return audioCtx;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function applyVolume() {
+      if (masterGain && audioCtx) {
+        masterGain.gain.setTargetAtTime(isMuted ? 0 : masterVol, audioCtx.currentTime, 0.025);
+      }
+    }
+
+    function onVolumeChange(val) {
+      const pct = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+      masterVol = pct / 100;
+      $('vol-pct').textContent = `${pct}%`;
+      if (pct === 0) { isMuted = true; $('btn-mute').textContent = '🔇'; }
+      else if (isMuted) { isMuted = false; $('btn-mute').textContent = '🔊'; }
+      applyVolume();
+    }
+
+    function toggleMute() {
+      isMuted = !isMuted;
+      $('btn-mute').textContent = isMuted ? '🔇' : '🔊';
+      applyVolume();
+      if (!isMuted) { initAudio(); SFX.playTick(0.6); }
+    }
+
+    const SFX = {
+      playTone(f0, f1, dur, type = 'sine', peak = 0.22, delay = 0) {
+        const ctx = initAudio();
+        if (!ctx || !masterGain || isMuted || masterVol <= 0.001) return;
+        try {
+          const t0 = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(f0, t0);
+          if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(Math.max(24, f1), t0 + dur);
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(peak, t0 + 0.006);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          osc.connect(g); g.connect(masterGain);
+          osc.start(t0); osc.stop(t0 + dur + 0.02);
+        } catch (e) {}
+      },
+
+      playNoise(dur = 0.04, freq = 1400, peak = 0.2, delay = 0) {
+        const ctx = initAudio();
+        if (!ctx || !masterGain || isMuted || masterVol <= 0.001) return;
+        try {
+          const t0 = ctx.currentTime + delay;
+          const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+          const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const d = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.28));
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          const flt = ctx.createBiquadFilter();
+          flt.type = 'bandpass'; flt.frequency.value = freq; flt.Q.value = 1.8;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(peak, t0);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          src.connect(flt); flt.connect(g); g.connect(masterGain);
+          src.start(t0);
+        } catch (e) {}
+      },
+
+      playLeverPull() {
+        for (let i = 0; i < 4; i++) {
+          this.playNoise(0.025, 2200 + i * 220, 0.16, i * 0.035);
+        }
+        this.playTone(185, 72, 0.14, 'triangle', 0.28, 0.12);
+        this.playTone(340, 140, 0.10, 'sine', 0.16, 0.22);
+      },
+
+      playTick(vol = 1.0) {
+        this.playNoise(0.014, 2900, 0.12 * vol, 0);
+        this.playTone(620, 260, 0.018, 'triangle', 0.06 * vol, 0);
+      },
+
+      playReelStop(colIndex = 0) {
+        const base = 155 + colIndex * 22;
+        this.playTone(base, 48, 0.13, 'triangle', 0.34, 0);
+        this.playNoise(0.045, 950, 0.28, 0);
+        this.playTone(880 + colIndex * 110, 440, 0.04, 'sine', 0.14, 0.01);
+      },
+
+      playReachPulse() {
+        this.playTone(92, 46, 0.18, 'sine', 0.34, 0);
+        this.playTone(98, 48, 0.14, 'sine', 0.24, 0.16);
+        this.playTone(587.33, 622.25, 0.26, 'triangle', 0.12, 0.02);
+      },
+
+      playJackpotFanfare() {
+        const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5];
+        const times = [0, 0.09, 0.18, 0.28, 0.42, 0.52, 0.64];
+        notes.forEach((f, idx) => {
+          this.playTone(f, f, 0.36, 'triangle', 0.24, times[idx]);
+          this.playTone(f * 2, f * 2, 0.22, 'sine', 0.10, times[idx]);
+        });
+        for (let i = 0; i < 16; i++) {
+          const delay = 0.25 + i * 0.075 + Math.random() * 0.03;
+          const freq = 3200 + Math.random() * 1400;
+          this.playTone(freq, freq * 0.96, 0.09, 'sine', 0.12, delay);
+          this.playTone(freq * 1.48, freq * 1.44, 0.06, 'sine', 0.07, delay + 0.01);
+        }
+      }
     };
 
-    const symbols = [
-        '<img src="001.png" class="symbol-image" data-id="001">',
-        '<img src="002.png" class="symbol-image" data-id="002">',
-        '<img src="003.png" class="symbol-image" data-id="003">',
-        '<img src="005.png" class="symbol-image" data-id="005">',
-        '<img src="006.png" class="symbol-image" data-id="006">',
-        '<img src="007.png" class="symbol-image" data-id="007">',
-        '<img src="008.png" class="symbol-image" data-id="008">',
-        '<img src="009.png" class="symbol-image" data-id="009">'
+    /* =========================================================================
+     * 3. 512x512 HIGH-CONTRAST CASINO TILE TEXTURES (CACHED PER SYMBOL)
+     * ========================================================================= */
+    const symbolTextures = {};
 
-    ];
-
-    const highProbIds = ["001", "002", "005", "006"];
-    let weightedSymbols = [];
-    symbols.forEach(s => {
-        const id = s.match(/data-id="(\d+)"/)[1];
-        const weight = highProbIds.includes(id) ? 3 : 1;
-        for(let i=0; i<weight; i++) weightedSymbols.push(s);
-    });
-
-    let intervals = [null, null, null];
-    let isSpinning = [false, false, false];
-
-    const leverArm = document.getElementById('leverArm');
-    const autoBtn = document.getElementById('autoBtn');
-    const resultDisplay = document.getElementById('result-display');
-    const stopBtns = [document.getElementById('stop0'), document.getElementById('stop1'), document.getElementById('stop2')];
-    const cells = [
-        [document.getElementById('reel0_0'), document.getElementById('reel0_1'), document.getElementById('reel0_2')],
-        [document.getElementById('reel1_0'), document.getElementById('reel1_1'), document.getElementById('reel1_2')],
-        [document.getElementById('reel2_0'), document.getElementById('reel2_1'), document.getElementById('reel2_2')]
-    ];
-
-    function setInitialSymbols() {
-        cells.forEach(row => row.forEach(cell => {
-            cell.innerHTML = weightedSymbols[Math.floor(Math.random() * weightedSymbols.length)];
-        }));
-    }
-    setInitialSymbols();
-
-    function checkWinCondition() {
-        let winningCells = [];
-        let winNames = new Set();
-        function checkLine(c1, c2, c3) {
-            const id1 = c1.querySelector('img').dataset.id;
-            const id2 = c2.querySelector('img').dataset.id;
-            const id3 = c3.querySelector('img').dataset.id;
-            if (id1 === id2 && id2 === id3) {
-                winningCells.push(c1, c2, c3);
-                winNames.add(winTable[id1] || "JACKPOT");
-            }
-        }
-        for (let i = 0; i < 3; i++) {
-            checkLine(cells[i][0], cells[i][1], cells[i][2]);
-            checkLine(cells[0][i], cells[1][i], cells[2][i]);
-        }
-        checkLine(cells[0][0], cells[1][1], cells[2][2]);
-        checkLine(cells[0][2], cells[1][1], cells[2][0]);
-        return { winningCells, winNames: Array.from(winNames) };
+    function drawRoundRect(ctx, x, y, w, h, r) {
+      const rr = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.lineTo(x + w - rr, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+      ctx.lineTo(x + w, y + h - rr);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+      ctx.lineTo(x + rr, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+      ctx.lineTo(x, y + rr);
+      ctx.quadraticCurveTo(x, y, x + rr, y);
+      ctx.closePath();
     }
 
-    function spinColumn(colIndex) {
-        if (isSpinning[colIndex]) return;
-        isSpinning[colIndex] = true;
-        stopBtns[colIndex].disabled = false;
-        resultDisplay.classList.remove('win-text');
-        document.querySelectorAll('.symbol-image').forEach(img => img.classList.remove('win-effect'));
-        
-        let i = 0;
-        intervals[colIndex] = setInterval(() => {
-            for (let r = 0; r < 3; r++) {
-                cells[r][colIndex].innerHTML = symbols[(i + r) % symbols.length];
-            }
-            i++;
-        }, 50);
+    function drawStar(ctx, cx, cy, spikes, outerR, innerR) {
+      let rot = -Math.PI / 2;
+      const step = Math.PI / spikes;
+      ctx.beginPath();
+      for (let i = 0; i < spikes; i++) {
+        ctx.lineTo(cx + Math.cos(rot) * outerR, cy + Math.sin(rot) * outerR);
+        rot += step;
+        ctx.lineTo(cx + Math.cos(rot) * innerR, cy + Math.sin(rot) * innerR);
+        rot += step;
+      }
+      ctx.closePath();
     }
 
-    function stopColumn(colIndex) {
-        if (!isSpinning[colIndex]) return;
-        clearInterval(intervals[colIndex]);
-        playSound(sStop);
+    function drawSymbolVectorEmblem(ctx, id, cx, cy) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1.22, 1.22);
 
-        for (let r = 0; r < 3; r++) {
-            cells[r][colIndex].innerHTML = weightedSymbols[Math.floor(Math.random() * weightedSymbols.length)];
-        }
-        isSpinning[colIndex] = false;
-        stopBtns[colIndex].disabled = true;
+      if (id === '001') {
+        // 댄스: Neon Pink/Violet Disco Mirror Ball
+        const glow = ctx.createRadialGradient(0, 0, 12, 0, 0, 88);
+        glow.addColorStop(0, 'rgba(244, 114, 182, 0.5)');
+        glow.addColorStop(1, 'rgba(244, 114, 182, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(0, 0, 88, 0, Math.PI * 2); ctx.fill();
 
-        if (!isSpinning.some(s => s)) {
-            sSpin.pause();
-            sSpin.currentTime = 0;
-            leverArm.style.pointerEvents = 'auto';
-            autoBtn.disabled = false;
-            const { winningCells, winNames } = checkWinCondition();
-            if (winningCells.length > 0) {
-                playSound(sWin);
-                resultDisplay.innerHTML = `★ ${winNames.join(', ')} 당첨! ★`;
-                resultDisplay.classList.add('win-text');
-                winningCells.forEach(cell => cell.querySelector('img').classList.add('win-effect'));
-            } else {
-                resultDisplay.innerHTML = "다시 도전하세요!";
-            }
+        const ballGrad = ctx.createRadialGradient(-20, -20, 8, 0, 0, 60);
+        ballGrad.addColorStop(0, '#ffffff');
+        ballGrad.addColorStop(0.35, '#f9a8d4');
+        ballGrad.addColorStop(0.75, '#db2777');
+        ballGrad.addColorStop(1, '#500724');
+        ctx.fillStyle = ballGrad;
+        ctx.beginPath(); ctx.arc(0, 2, 58, 0, Math.PI * 2); ctx.fill();
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.48)';
+        ctx.lineWidth = 2.4;
+        [-32, 0, 32].forEach(y => { ctx.beginPath(); ctx.moveTo(-54, y); ctx.lineTo(54, y); ctx.stroke(); });
+        [-26, 0, 26].forEach(x => { ctx.beginPath(); ctx.ellipse(0, 2, Math.abs(x) + 8, 56, 0, 0, Math.PI * 2); ctx.stroke(); });
+        ctx.fillStyle = '#fef08a';
+        drawStar(ctx, -56, -40, 4, 16, 4); ctx.fill();
+        drawStar(ctx, 56, -28, 4, 13, 3.5); ctx.fill();
+
+      } else if (id === '002') {
+        // 노래: Sky Blue / Gold Studio Microphone
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+        ctx.lineWidth = 6; ctx.lineCap = 'round';
+        [-1, 1].forEach(s => {
+          ctx.beginPath(); ctx.arc(0, -10, 62, s > 0 ? -0.55 : Math.PI - 0.55, s > 0 ? 0.55 : Math.PI + 0.55); ctx.stroke();
+          ctx.beginPath(); ctx.arc(0, -10, 78, s > 0 ? -0.4 : Math.PI - 0.4, s > 0 ? 0.4 : Math.PI + 0.4); ctx.stroke();
+        });
+        const micGrad = ctx.createLinearGradient(-28, -62, 28, 22);
+        micGrad.addColorStop(0, '#e0f2fe');
+        micGrad.addColorStop(0.5, '#38bdf8');
+        micGrad.addColorStop(1, '#0369a1');
+        ctx.fillStyle = micGrad;
+        drawRoundRect(ctx, -28, -62, 56, 76, 28); ctx.fill();
+        ctx.strokeStyle = '#f4c95d'; ctx.lineWidth = 3.5; ctx.stroke();
+        ctx.strokeStyle = 'rgba(12, 74, 110, 0.78)'; ctx.lineWidth = 3.5;
+        for (let y = -44; y <= -4; y += 13) { ctx.beginPath(); ctx.moveTo(-21, y); ctx.lineTo(21, y); ctx.stroke(); }
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.arc(0, -8, 40, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, 32); ctx.lineTo(0, 56); ctx.moveTo(-28, 56); ctx.lineTo(28, 56); ctx.stroke();
+
+      } else if (id === '003') {
+        // 방셀 (RARE): Gold & Rose-Gold Camera
+        const bodyGrad = ctx.createLinearGradient(-64, -38, 64, 50);
+        bodyGrad.addColorStop(0, '#fecdd3');
+        bodyGrad.addColorStop(0.45, '#f43f5e');
+        bodyGrad.addColorStop(1, '#881337');
+        ctx.fillStyle = bodyGrad;
+        drawRoundRect(ctx, -64, -32, 128, 82, 18); ctx.fill();
+        ctx.strokeStyle = '#f4c95d'; ctx.lineWidth = 5; ctx.stroke();
+        drawRoundRect(ctx, -28, -50, 56, 22, 9); ctx.fill(); ctx.stroke();
+        const lensGrad = ctx.createRadialGradient(-8, 2, 5, 0, 10, 32);
+        lensGrad.addColorStop(0, '#e0f2fe');
+        lensGrad.addColorStop(0.45, '#0284c7');
+        lensGrad.addColorStop(1, '#0f172a');
+        ctx.fillStyle = lensGrad;
+        ctx.beginPath(); ctx.arc(0, 10, 30, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#f4c95d'; ctx.lineWidth = 5.5; ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        drawStar(ctx, 48, -42, 4, 20, 5.5); ctx.fill();
+
+      } else if (id === '005') {
+        // 구독: Emerald & Gold VIP Star Crest
+        const starGrad = ctx.createLinearGradient(0, -66, 0, 64);
+        starGrad.addColorStop(0, '#fef08a');
+        starGrad.addColorStop(0.45, '#34d399');
+        starGrad.addColorStop(1, '#047857');
+        ctx.fillStyle = starGrad;
+        drawStar(ctx, 0, 2, 5, 66, 30); ctx.fill();
+        ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 5.5; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        drawStar(ctx, 0, -2, 5, 28, 12); ctx.fill();
+
+      } else if (id === '006') {
+        // 역팬: Coral Heart-Crown
+        const hGrad = ctx.createRadialGradient(-18, -24, 6, 0, 0, 72);
+        hGrad.addColorStop(0, '#ffe4e6');
+        hGrad.addColorStop(0.35, '#fb7185');
+        hGrad.addColorStop(0.75, '#e11d48');
+        hGrad.addColorStop(1, '#881337');
+        ctx.fillStyle = hGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, 56);
+        ctx.bezierCurveTo(-76, 10, -72, -56, -28, -56);
+        ctx.bezierCurveTo(-6, -56, 0, -34, 0, -28);
+        ctx.bezierCurveTo(0, -34, 6, -56, 28, -56);
+        ctx.bezierCurveTo(72, -56, 76, 10, 0, 56);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#fecdd3'; ctx.lineWidth = 4.5; ctx.stroke();
+
+      } else if (id === '007') {
+        // 스쿼트 100 (RARE): Crimson Flame + Golden Dumbbell
+        const flGrad = ctx.createLinearGradient(0, -64, 0, 56);
+        flGrad.addColorStop(0, '#fef08a');
+        flGrad.addColorStop(0.5, '#f97316');
+        flGrad.addColorStop(1, '#dc2626');
+        ctx.fillStyle = flGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, -64);
+        ctx.quadraticCurveTo(52, -14, 38, 38);
+        ctx.quadraticCurveTo(0, 64, -38, 38);
+        ctx.quadraticCurveTo(-52, -14, 0, -64);
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 3.5;
+        drawRoundRect(ctx, -50, -2, 100, 14, 6); ctx.fill(); ctx.stroke();
+        drawRoundRect(ctx, -64, -24, 20, 56, 7); ctx.fill(); ctx.stroke();
+        drawRoundRect(ctx, 44, -24, 20, 56, 7); ctx.fill(); ctx.stroke();
+
+      } else if (id === '008') {
+        // 배민 (RARE): Mint-Gold Royal Crown Jackpot
+        const cGrad = ctx.createLinearGradient(0, -56, 0, 50);
+        cGrad.addColorStop(0, '#fef08a');
+        cGrad.addColorStop(0.5, '#f4c95d');
+        cGrad.addColorStop(1, '#b45309');
+        ctx.fillStyle = cGrad;
+        ctx.beginPath();
+        ctx.moveTo(-62, 38);
+        ctx.lineTo(-70, -30);
+        ctx.lineTo(-30, 2);
+        ctx.lineTo(0, -56);
+        ctx.lineTo(30, 2);
+        ctx.lineTo(70, -30);
+        ctx.lineTo(62, 38);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#fffbeb'; ctx.lineWidth = 4.5; ctx.stroke();
+        ctx.fillStyle = '#2dd4bf';
+        [-34, 0, 34].forEach(jx => {
+          ctx.beginPath(); ctx.arc(jx, 20, 10, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
+        });
+
+      } else {
+        // 009 뽑기 (RARE): Purple & Gold Gacha Capsule
+        const capTop = ctx.createRadialGradient(-16, -24, 6, 0, -4, 58);
+        capTop.addColorStop(0, '#f3e8ff');
+        capTop.addColorStop(0.45, '#a855f7');
+        capTop.addColorStop(1, '#581c87');
+        ctx.fillStyle = capTop;
+        ctx.beginPath(); ctx.arc(0, 0, 56, Math.PI, 0); ctx.closePath(); ctx.fill();
+
+        const capBot = ctx.createRadialGradient(-12, 24, 6, 0, 10, 58);
+        capBot.addColorStop(0, '#fef9c3');
+        capBot.addColorStop(0.55, '#f4c95d');
+        capBot.addColorStop(1, '#b45309');
+        ctx.fillStyle = capBot;
+        ctx.beginPath(); ctx.arc(0, 0, 56, 0, Math.PI); ctx.closePath(); ctx.fill();
+
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(0, 0, 56, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#1e1b2e';
+        ctx.fillRect(-56, -6, 112, 12);
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#1e1b2e'; ctx.lineWidth = 4; ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function createSymbolTileTexture(sym) {
+      const W = 512, H = 512;
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const ctx = c.getContext('2d');
+
+      // Rich radial obsidian-jewel backdrop
+      const bg = ctx.createRadialGradient(W / 2, H * 0.40, 24, W / 2, H * 0.5, W * 0.56);
+      bg.addColorStop(0, sym.bg1);
+      bg.addColorStop(1, sym.bg2);
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle glossy top bevel highlight
+      const gloss = ctx.createLinearGradient(0, 0, 0, H * 0.42);
+      gloss.addColorStop(0, 'rgba(255,255,255,0.16)');
+      gloss.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gloss;
+      ctx.fillRect(14, 14, W - 28, H * 0.40);
+
+      // Metallic bevel border
+      ctx.lineWidth = sym.rare ? 12 : 8;
+      ctx.strokeStyle = sym.rare ? '#f4c95d' : sym.frame;
+      drawRoundRect(ctx, 14, 14, W - 28, H - 28, 28);
+      ctx.stroke();
+
+      // Vector Casino Emblem
+      drawSymbolVectorEmblem(ctx, sym.id, W / 2, 195);
+
+      // RARE Gold Ribbon Badge
+      if (sym.rare) {
+        ctx.fillStyle = '#f4c95d';
+        drawRoundRect(ctx, W - 140, 28, 108, 38, 10);
+        ctx.fill();
+        ctx.fillStyle = '#1c1102';
+        ctx.font = '900 22px Orbitron, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('RARE', W - 86, 48);
+      }
+
+      // Bold Legible Korean Label Plate at Bottom
+      ctx.fillStyle = 'rgba(7, 9, 15, 0.84)';
+      drawRoundRect(ctx, 36, 366, W - 72, 104, 20);
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = sym.rare ? 'rgba(244, 201, 93, 0.85)' : 'rgba(255,255,255,0.28)';
+      ctx.stroke();
+
+      ctx.fillStyle = sym.rare ? '#fef08a' : '#ffffff';
+      const fontSize = sym.label.length >= 5 ? 54 : 68;
+      ctx.font = `900 ${fontSize}px Pretendard, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(sym.label, W / 2, 419);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    function rebuildAllSymbolTextures() {
+      symbolConfigs.forEach(sym => {
+        if (symbolTextures[sym.id]) symbolTextures[sym.id].dispose();
+        symbolTextures[sym.id] = createSymbolTileTexture(sym);
+      });
+    }
+
+    /* =========================================================================
+     * 4. THREE.JS SCENE, 3D CABINET & FLAT-PLANE 3x3 BEVELED TILE MATRIX
+     * ========================================================================= */
+    let scene, camera, renderer;
+    let casinoBackdropGroup = null;
+    let slotMachineGroup = null;
+    let leverPivot = null;
+    let leverHitMeshes = [];
+    let marqueeBulbs = [];
+    let ledCanvas = null, ledCtx = null, ledTexture = null;
+    let physStopButtons = [];
+    let physAutoButton = null;
+    let winCellFrames = []; // [row][col]
+    let paylineBeams = [];
+    let reachSpotLight = null;
+    let coinParticles = [];
+
+    // Exact 3x3 Flat-Plane Matrix Geometry Constants
+    const REEL_Y = 2.95;
+    const CELL_W = 1.22;
+    const CELL_H = 0.88;
+    const CELL_GAP_X = 0.14;
+    const CELL_GAP_Y = 0.08;
+    const STEP_X = CELL_W + CELL_GAP_X; // 1.36
+    const STEP_Y = CELL_H + CELL_GAP_Y; // 0.96
+    const COL_X = [-STEP_X, 0, STEP_X];
+    const ROW_Y = [REEL_Y + STEP_Y, REEL_Y, REEL_Y - STEP_Y];
+    const WIN_H = 3 * STEP_Y;           // 2.88
+    const WIN_TOP = REEL_Y + WIN_H / 2; // 4.39
+    const WIN_BOTTOM = REEL_Y - WIN_H / 2; // 1.51
+    const TILE_Z = 0.86;
+
+    let clipPlanes = [];
+
+    // 3 Columns, each with 5 physical 3D beveled tiles (0=top buffer, 1=row0, 2=row1, 3=row2, 4=bottom buffer)
+    const columns = [0, 1, 2].map(col => ({
+      col,
+      tiles: [],
+      offset: 0,           // 0..1 continuous downward scroll fraction
+      speed: 0,            // cells per second
+      state: 'IDLE',       // 'IDLE' | 'SPINNING' | 'STOPPING' | 'BOUNCING'
+      stopQueue: [],
+      bounceTime: 0,
+      bounceDur: 0.28,
+      resultTriple: [null, null, null] // [row0, row1, row2]
+    }));
+
+    // Lever spring state
+    let leverAngle = 0;
+    let leverVel = 0;
+    let leverPulling = false;
+    let leverHoldTimer = 0;
+
+    // Game & visual state
+    let autoTimeouts = [];
+    let reachActive = false;
+    let reachPulseTimer = 0;
+    let winCelebrateTimer = 0;
+    let bgMode = 'casino';
+    let hudHidden = false;
+
+    // Camera orbit state
+    const camOrbit = {
+      theta: 0.0,
+      phi: 1.52,
+      radius: 9.2,
+      targetTheta: 0.0,
+      targetPhi: 1.52,
+      targetRadius: 9.2,
+      lookAt: new THREE.Vector3(0.45, 2.88, 0),
+      targetLookAt: new THREE.Vector3(0.45, 2.88, 0)
+    };
+    let isOrbitDragging = false;
+    let lastOrbitX = 0, lastOrbitY = 0;
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+
+    function createStudioEnv(r) {
+      const pmrem = new THREE.PMREMGenerator(r);
+      pmrem.compileEquirectangularShader();
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x0b0e17);
+      const addPanel = (w, h, col, pos) => {
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(w, h),
+          new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })
+        );
+        m.position.set(pos[0], pos[1], pos[2]);
+        m.lookAt(0, 0, 0);
+        envScene.add(m);
+      };
+      // Keep +Z (front) completely dark so flat 3x3 tiles never catch center glare
+      addPanel(12, 4, 0xfff8e7, [0, 14, -2]);
+      addPanel(8, 10, 0xfde68a, [-14, 4, -2]);
+      addPanel(8, 10, 0x93c5fd, [14, 4, -2]);
+      const rt = pmrem.fromScene(envScene, 0.05);
+      pmrem.dispose();
+      return rt.texture;
+    }
+
+    function createMarqueeTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 256;
+      const g = c.getContext('2d');
+
+      const bg = g.createLinearGradient(0, 0, 1024, 256);
+      bg.addColorStop(0, '#1e0b2e');
+      bg.addColorStop(0.5, '#3b114d');
+      bg.addColorStop(1, '#1e0b2e');
+      g.fillStyle = bg;
+      g.fillRect(0, 0, 1024, 256);
+
+      g.strokeStyle = '#f4c95d';
+      g.lineWidth = 10;
+      drawRoundRect(g, 14, 14, 996, 228, 28);
+      g.stroke();
+
+      const txtGrad = g.createLinearGradient(0, 50, 0, 175);
+      txtGrad.addColorStop(0, '#fffbeb');
+      txtGrad.addColorStop(0.45, '#f4c95d');
+      txtGrad.addColorStop(1, '#b45309');
+      g.fillStyle = txtGrad;
+      g.font = 'italic 900 96px Orbitron, Pretendard, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('JENNIE LAND', 512, 112);
+
+      g.fillStyle = '#f9a8d4';
+      g.font = '800 30px Pretendard, sans-serif';
+      g.fillText('★ VIP 3×3 FLAT MATRIX · 8-LINE JACKPOT ★', 512, 198);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    function updateLedScreen(text, mode = 'normal') {
+      if (!ledCtx || !ledTexture) return;
+      const g = ledCtx;
+      g.fillStyle = '#07090f';
+      g.fillRect(0, 0, 1024, 160);
+
+      g.strokeStyle = mode === 'win' ? '#f4c95d' : (mode === 'reach' ? '#fb7185' : '#334155');
+      g.lineWidth = 8;
+      g.strokeRect(6, 6, 1012, 148);
+
+      g.fillStyle = mode === 'win' ? '#f4c95d' : (mode === 'reach' ? '#fb7185' : '#f8fafc');
+      g.font = '900 56px Pretendard, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(text, 512, 82);
+
+      ledTexture.needsUpdate = true;
+    }
+
+    function init3DScene() {
+      const container = $('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x090b11);
+
+      camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
+
+      // Direct Native MSAA Renderer with alpha & local clipping enabled
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.localClippingEnabled = true;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.96;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.appendChild(renderer.domElement);
+
+      scene.environment = createStudioEnv(renderer);
+
+      // World-space horizontal clipping planes matching the exact 3x3 aperture
+      clipPlanes = [
+        new THREE.Plane(new THREE.Vector3(0, -1, 0), WIN_TOP),
+        new THREE.Plane(new THREE.Vector3(0, 1, 0), -WIN_BOTTOM)
+      ];
+
+      // Off-Axis Side & High-Angle Studio Lighting (Zero Center-Screen Glare)
+      const hemi = new THREE.HemisphereLight(0xe2e8f0, 0x0f172a, 0.55);
+      scene.add(hemi);
+
+      const leftKey = new THREE.DirectionalLight(0xfff5e0, 0.75);
+      leftKey.position.set(-9, 8, 4);
+      leftKey.castShadow = true;
+      leftKey.shadow.mapSize.width = 2048;
+      leftKey.shadow.mapSize.height = 2048;
+      leftKey.shadow.bias = -0.0004;
+      scene.add(leftKey);
+
+      const rightFill = new THREE.DirectionalLight(0xe0f2fe, 0.65);
+      rightFill.position.set(9, 8, 4);
+      scene.add(rightFill);
+
+      const topBackRim = new THREE.DirectionalLight(0xfde68a, 0.42);
+      topBackRim.position.set(0, 10, -6);
+      scene.add(topBackRim);
+
+      // Dynamic REACH accent spotlight positioned off-axis on Column 2
+      reachSpotLight = new THREE.PointLight(0xe11d48, 0, 6.5);
+      reachSpotLight.position.set(COL_X[2] + 1.4, REEL_Y + 0.8, 1.8);
+      scene.add(reachSpotLight);
+
+      rebuildAllSymbolTextures();
+      buildCasinoBackdrop();
+      buildSlotMachineCabinet();
+      buildFlat3x3TileMatrix();
+      buildWinFramesAndPaylines();
+      buildChromePullLever();
+
+      setCameraPreset(1, true);
+      window.addEventListener('resize', onResize);
+    }
+
+    function buildCasinoBackdrop() {
+      casinoBackdropGroup = new THREE.Group();
+      scene.add(casinoBackdropGroup);
+
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(50, 50),
+        new THREE.MeshStandardMaterial({ color: 0x0c0e16, roughness: 0.55, metalness: 0.22 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      casinoBackdropGroup.add(floor);
+
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x151926, roughness: 0.72 });
+      const stripMat = new THREE.MeshBasicMaterial({ color: 0xf4c95d });
+      [-8.5, -4.5, 4.5, 8.5].forEach((px, idx) => {
+        const pz = -5.5 - (idx % 2) * 2.2;
+        const p = new THREE.Mesh(new THREE.BoxGeometry(1.1, 11, 1.1), pillarMat);
+        p.position.set(px, 5.5, pz);
+        const s = new THREE.Mesh(new THREE.BoxGeometry(0.08, 9.2, 0.08), stripMat);
+        s.position.set(px, 5.5, pz + 0.56);
+        casinoBackdropGroup.add(p, s);
+      });
+    }
+
+    function buildSlotMachineCabinet() {
+      slotMachineGroup = new THREE.Group();
+      scene.add(slotMachineGroup);
+
+      const pianoBlackMat = new THREE.MeshPhysicalMaterial({
+        color: 0x12151e,
+        roughness: 0.18,
+        metalness: 0.25,
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.12,
+        envMapIntensity: 0.85
+      });
+      const mahoganyMat = new THREE.MeshPhysicalMaterial({
+        color: 0x2b1210,
+        roughness: 0.28,
+        metalness: 0.12,
+        clearcoat: 0.65,
+        envMapIntensity: 0.75
+      });
+      const brassGoldMat = new THREE.MeshStandardMaterial({
+        color: 0xe6b84c,
+        metalness: 0.88,
+        roughness: 0.24,
+        envMapIntensity: 0.95
+      });
+      const chromeMat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        metalness: 0.94,
+        roughness: 0.14,
+        envMapIntensity: 1.0
+      });
+      const darkInteriorMat = new THREE.MeshStandardMaterial({ color: 0x050609, roughness: 0.92 });
+
+      // 1. Lower Pedestal & Cabinet Body
+      const baseBox = new THREE.Mesh(new THREE.BoxGeometry(4.85, 1.48, 2.35), mahoganyMat);
+      baseBox.position.set(0, 0.74, 0);
+      baseBox.castShadow = true; baseBox.receiveShadow = true;
+      slotMachineGroup.add(baseBox);
+
+      // Main Back Housing behind the deeply recessed 3x3 bay
+      const backHousing = new THREE.Mesh(new THREE.BoxGeometry(4.85, 3.06, 1.85), pianoBlackMat);
+      backHousing.position.set(0, REEL_Y, -0.25);
+      backHousing.castShadow = true;
+      slotMachineGroup.add(backHousing);
+
+      // Mahogany Side Walls & Brushed Gold Trim
+      [-2.27, 2.27].forEach(sx => {
+        const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.06, 2.35), mahoganyMat);
+        sideWall.position.set(sx, REEL_Y, 0);
+        sideWall.castShadow = true;
+        slotMachineGroup.add(sideWall);
+
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.08, 4.58, 0.10), brassGoldMat);
+        trim.position.set(sx + (sx < 0 ? -0.15 : 0.15), 2.28, 1.18);
+        slotMachineGroup.add(trim);
+      });
+
+      // Dark Recessed 3x3 Matrix Bay Backplane
+      const bayBack = new THREE.Mesh(new THREE.PlaneGeometry(4.24, WIN_H + 0.08), darkInteriorMat);
+      bayBack.position.set(0, REEL_Y, 0.70);
+      slotMachineGroup.add(bayBack);
+
+      // Subtle Metallic 3x3 Cell Divider Bars inside the recessed bay
+      [-STEP_X / 2, STEP_X / 2].forEach(dx => {
+        const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, WIN_H, 0.10), chromeMat);
+        vBar.position.set(dx, REEL_Y, 0.96);
+        slotMachineGroup.add(vBar);
+      });
+      [-STEP_Y / 2, STEP_Y / 2].forEach(dy => {
+        const hBar = new THREE.Mesh(new THREE.BoxGeometry(4.14, 0.032, 0.06), brassGoldMat);
+        hBar.position.set(0, REEL_Y + dy, 0.94);
+        slotMachineGroup.add(hBar);
+      });
+
+      // Thick Brushed Gold/Chrome Outer Bezel Framing the 3x3 Aperture
+      const bezelTop = new THREE.Mesh(new THREE.BoxGeometry(4.42, 0.14, 0.24), brassGoldMat);
+      bezelTop.position.set(0, WIN_TOP + 0.07, 1.10);
+      const bezelBot = bezelTop.clone();
+      bezelBot.position.y = WIN_BOTTOM - 0.07;
+      const bezelLeft = new THREE.Mesh(new THREE.BoxGeometry(0.14, WIN_H + 0.28, 0.24), brassGoldMat);
+      bezelLeft.position.set(-2.14, REEL_Y, 1.10);
+      const bezelRight = bezelLeft.clone();
+      bezelRight.position.x = 2.14;
+      slotMachineGroup.add(bezelTop, bezelBot, bezelLeft, bezelRight);
+
+      // Recessed 3x3 aperture intentionally left unobstructed (no specular center glass) for maximum readability
+
+      // 2. Arched Top JENNIE LAND Header Crown + 22 Chasing Warm-Gold LED Bulbs
+      const headerBox = new THREE.Mesh(new THREE.BoxGeometry(4.85, 1.16, 2.15), pianoBlackMat);
+      headerBox.position.set(0, 5.06, -0.04);
+      headerBox.castShadow = true;
+      slotMachineGroup.add(headerBox);
+
+      const crownArch = new THREE.Mesh(new THREE.CylinderGeometry(2.42, 2.42, 2.15, 28, 1, false, 0, Math.PI), brassGoldMat);
+      crownArch.rotation.z = Math.PI / 2;
+      crownArch.rotation.y = Math.PI / 2;
+      crownArch.scale.set(1, 0.18, 1);
+      crownArch.position.set(0, 5.64, -0.04);
+      slotMachineGroup.add(crownArch);
+
+      const marqueePlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.42, 0.98),
+        new THREE.MeshBasicMaterial({ map: createMarqueeTexture() })
+      );
+      marqueePlane.position.set(0, 5.06, 1.06);
+      slotMachineGroup.add(marqueePlane);
+
+      const bulbGeo = new THREE.SphereGeometry(0.058, 10, 8);
+      marqueeBulbs = [];
+      for (let i = 0; i < 11; i++) {
+        const bx = -2.14 + (i / 10) * 4.28;
+        [5.60, 4.52].forEach((by, rIdx) => {
+          const bMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+          const bulb = new THREE.Mesh(bulbGeo, bMat);
+          bulb.position.set(bx, by, 1.09);
+          slotMachineGroup.add(bulb);
+          marqueeBulbs.push({ mat: bMat, phase: i + rIdx * 5 });
+        });
+      }
+
+      // 3. Integrated 3D LED Display Bar directly beneath 3x3 Matrix
+      ledCanvas = document.createElement('canvas');
+      ledCanvas.width = 1024; ledCanvas.height = 160;
+      ledCtx = ledCanvas.getContext('2d');
+      ledTexture = new THREE.CanvasTexture(ledCanvas);
+      ledTexture.encoding = THREE.sRGBEncoding;
+      updateLedScreen('슬롯 대기중', 'normal');
+
+      const ledScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.12, 0.42),
+        new THREE.MeshBasicMaterial({ map: ledTexture })
+      );
+      ledScreen.position.set(0, 1.18, 1.20);
+      slotMachineGroup.add(ledScreen);
+
+      // 4. Sloped Physical Button Deck with 3 Clickable Red STOP + 1 Gold AUTO Button
+      const deckBase = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.24, 0.88), pianoBlackMat);
+      deckBase.position.set(0, 0.84, 1.48);
+      deckBase.rotation.x = 0.26;
+      deckBase.castShadow = true;
+      slotMachineGroup.add(deckBase);
+
+      const deckTrim = new THREE.Mesh(new THREE.BoxGeometry(4.68, 0.06, 0.08), brassGoldMat);
+      deckTrim.position.set(0, 0.80, 1.92);
+      slotMachineGroup.add(deckTrim);
+
+      physStopButtons = [];
+      [-1.40, -0.46, 0.48].forEach((bx, idx) => {
+        const mat = new THREE.MeshStandardMaterial({ color: 0x991b1b, emissive: 0x000000, roughness: 0.25 });
+        const btn = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.14, 0.36), mat);
+        btn.position.set(bx, 0.99, 1.46);
+        btn.rotation.x = 0.26;
+        btn.userData = { action: 'stop', col: idx };
+        slotMachineGroup.add(btn);
+        physStopButtons.push({ mesh: btn, mat, baseY: 0.99, press: 0 });
+      });
+
+      const autoMat = new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: 0x3b2000, roughness: 0.25 });
+      const autoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.14, 0.38), autoMat);
+      autoMesh.position.set(1.48, 0.99, 1.46);
+      autoMesh.rotation.x = 0.26;
+      autoMesh.userData = { action: 'auto' };
+      slotMachineGroup.add(autoMesh);
+      physAutoButton = { mesh: autoMesh, mat: autoMat, baseY: 0.99, press: 0 };
+
+      // 5. Lower Chrome Coin Hopper & Tray
+      const trayFloor = new THREE.Mesh(new THREE.BoxGeometry(3.96, 0.08, 0.72), chromeMat);
+      trayFloor.position.set(0, 0.16, 1.44);
+      trayFloor.receiveShadow = true;
+      const trayLip = new THREE.Mesh(new THREE.BoxGeometry(4.02, 0.24, 0.08), chromeMat);
+      trayLip.position.set(0, 0.24, 1.78);
+      const chuteHole = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.26, 0.12), darkInteriorMat);
+      chuteHole.position.set(0, 0.48, 1.18);
+      slotMachineGroup.add(trayFloor, trayLip, chuteHole);
+    }
+
+    function buildFlat3x3TileMatrix() {
+      const tileGeo = new THREE.BoxGeometry(CELL_W, CELL_H, 0.18);
+      const rimMat = new THREE.MeshStandardMaterial({
+        color: 0xd4a438,
+        metalness: 0.85,
+        roughness: 0.25,
+        clippingPlanes: clipPlanes
+      });
+      const backMat = new THREE.MeshStandardMaterial({
+        color: 0x0b0e16,
+        roughness: 0.8,
+        clippingPlanes: clipPlanes
+      });
+
+      columns.forEach((colObj, colIdx) => {
+        colObj.tiles = [];
+        for (let k = 0; k < 5; k++) {
+          const sym = pickWeightedSymbol();
+          const frontMat = new THREE.MeshStandardMaterial({
+            map: symbolTextures[sym.id],
+            emissive: 0xffffff,
+            emissiveMap: symbolTextures[sym.id],
+            emissiveIntensity: 0.28,
+            roughness: 0.92,
+            metalness: 0.0,
+            envMapIntensity: 0.05,
+            clippingPlanes: clipPlanes
+          });
+
+          const mesh = new THREE.Mesh(tileGeo, [rimMat, rimMat, rimMat, rimMat, frontMat, backMat]);
+          const yPos = ROW_Y[0] + (1 - k) * STEP_Y;
+          mesh.position.set(COL_X[colIdx], yPos, TILE_Z);
+          slotMachineGroup.add(mesh);
+
+          colObj.tiles.push({
+            mesh,
+            frontMat,
+            sym,
+            winPop: false
+          });
         }
+        colObj.resultTriple = [colObj.tiles[1].sym, colObj.tiles[2].sym, colObj.tiles[3].sym];
+      });
+    }
+
+    function applyTileSymbol(tile, sym) {
+      tile.sym = sym;
+      tile.frontMat.map = symbolTextures[sym.id];
+      tile.frontMat.emissiveMap = symbolTextures[sym.id];
+      tile.frontMat.needsUpdate = true;
+    }
+
+    function refreshAllTileTexturesAfterEdit() {
+      rebuildAllSymbolTextures();
+      columns.forEach(colObj => {
+        colObj.tiles.forEach(tile => {
+          const updated = symbolConfigs.find(s => s.id === tile.sym?.id) || pickWeightedSymbol();
+          applyTileSymbol(tile, updated);
+        });
+      });
+    }
+
+    function buildWinFramesAndPaylines() {
+      winCellFrames = [[], [], []];
+      const frameZ = TILE_Z + 0.25;
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          const g = new THREE.Group();
+          const fMat = new THREE.MeshBasicMaterial({ color: 0xf4c95d, transparent: true, opacity: 0 });
+          const w = CELL_W + 0.06, h = CELL_H + 0.06, t = 0.048;
+          const top = new THREE.Mesh(new THREE.BoxGeometry(w, t, 0.03), fMat); top.position.y = h / 2;
+          const bot = top.clone(); bot.position.y = -h / 2;
+          const lft = new THREE.Mesh(new THREE.BoxGeometry(t, h, 0.03), fMat); lft.position.x = -w / 2;
+          const rgt = lft.clone(); rgt.position.x = w / 2;
+          g.add(top, bot, lft, rgt);
+          g.position.set(COL_X[c], ROW_Y[r], frameZ);
+          slotMachineGroup.add(g);
+          winCellFrames[r][c] = { group: g, mat: fMat, active: false, isReach: false };
+        }
+      }
+    }
+
+    function clearWinHighlights() {
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          winCellFrames[r][c].active = false;
+          winCellFrames[r][c].isReach = false;
+          winCellFrames[r][c].mat.opacity = 0;
+        }
+      }
+      columns.forEach(colObj => colObj.tiles.forEach(t => { t.winPop = false; }));
+      paylineBeams.forEach(b => {
+        slotMachineGroup.remove(b);
+        b.geometry.dispose();
+        b.material.dispose();
+      });
+      paylineBeams = [];
+      $('win-banner')?.classList.remove('visible');
+    }
+
+    function addPaylineBeam(r1, c1, r2, c2) {
+      const p1 = new THREE.Vector3(COL_X[c1], ROW_Y[r1], TILE_Z + 0.27);
+      const p2 = new THREE.Vector3(COL_X[c2], ROW_Y[r2], TILE_Z + 0.27);
+      const dir = new THREE.Vector3().subVectors(p2, p1);
+      const len = dir.length();
+
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.032, 0.032, len, 10),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.94 })
+      );
+      beam.position.copy(p1).add(p2).multiplyScalar(0.5);
+      beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      slotMachineGroup.add(beam);
+      paylineBeams.push(beam);
+
+      // Glowing endpoint spheres
+      const dotGeo = new THREE.SphereGeometry(0.075, 12, 10);
+      const dotMat = new THREE.MeshBasicMaterial({ color: 0xf4c95d });
+      [p1, p2].forEach(pt => {
+        const s = new THREE.Mesh(dotGeo, dotMat);
+        s.position.copy(pt);
+        slotMachineGroup.add(s);
+        paylineBeams.push(s);
+      });
+    }
+
+    function buildChromePullLever() {
+      const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.95, roughness: 0.12 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.35 });
+      const knobMat = new THREE.MeshPhysicalMaterial({ color: 0xe11d48, roughness: 0.14, metalness: 0.1, clearcoat: 1.0 });
+
+      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.24, 20), darkMat);
+      flange.rotation.z = Math.PI / 2;
+      flange.position.set(2.52, 2.45, 0.22);
+      slotMachineGroup.add(flange);
+
+      leverPivot = new THREE.Group();
+      leverPivot.position.set(2.68, 2.45, 0.22);
+      slotMachineGroup.add(leverPivot);
+
+      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.34, 16), chromeMat);
+      axle.rotation.z = Math.PI / 2;
+      axle.position.x = 0.08;
+
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.085, 1.55, 16), chromeMat);
+      shaft.position.set(0.22, 0.75, 0);
+      shaft.castShadow = true;
+
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.24, 24, 20), knobMat);
+      knob.position.set(0.22, 1.58, 0);
+      knob.castShadow = true;
+
+      leverPivot.add(axle, shaft, knob);
+      leverHitMeshes = [shaft, knob, axle];
+    }
+
+    function spawnCoinCascade(count = 40) {
+      const coinGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.028, 16);
+      const coinMat = new THREE.MeshStandardMaterial({ color: 0xf4c95d, metalness: 0.92, roughness: 0.18 });
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(coinGeo, coinMat);
+        m.position.set((Math.random() - 0.5) * 0.95, 0.46, 1.22);
+        m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+        slotMachineGroup.add(m);
+        coinParticles.push({
+          mesh: m,
+          vx: (Math.random() - 0.5) * 2.2,
+          vy: 1.2 + Math.random() * 2.4,
+          vz: 0.9 + Math.random() * 1.4,
+          rx: (Math.random() - 0.5) * 14,
+          ry: (Math.random() - 0.5) * 14,
+          life: 3.4 + Math.random() * 1.2
+        });
+      }
+    }
+
+    /* =========================================================================
+     * 5. SLOT GAME LOGIC: FLAT-MATRIX SCROLLING, REACH & 8-LINE EVALUATION
+     * ========================================================================= */
+    function isAnyColActive() {
+      return columns.some(c => c.state !== 'IDLE');
+    }
+
+    function updateControlButtons() {
+      const anySpin = isAnyColActive();
+      $('btn-spin').disabled = anySpin;
+      $('btn-auto').disabled = anySpin;
+      for (let i = 0; i < 3; i++) {
+        const active = columns[i].state === 'SPINNING';
+        $(`stop${i}`).disabled = !active;
+        if (physStopButtons[i]) {
+          physStopButtons[i].mat.emissive.setHex(active ? 0x991b1b : 0x000000);
+        }
+      }
+    }
+
+    function clearAutoTimeouts() {
+      autoTimeouts.forEach(t => clearTimeout(t));
+      autoTimeouts = [];
     }
 
     function startSpin() {
-        if (isSpinning.some(s => s)) return;
-        playSound(sLever);
-        setTimeout(() => playSound(sSpin), 200);
+      if (isAnyColActive()) return;
+      initAudio();
+      clearAutoTimeouts();
+      clearWinHighlights();
 
-        leverArm.classList.add('pulling');
-        setTimeout(() => leverArm.classList.remove('pulling'), 300);
-        leverArm.style.pointerEvents = 'none';
-        autoBtn.disabled = true;
-        resultDisplay.innerHTML = "행운을 빕니다!";
-        [0, 1, 2].forEach(spinColumn);
+      reachActive = false;
+      reachSpotLight.intensity = 0;
+      winCelebrateTimer = 0;
+
+      leverPulling = true;
+      leverHoldTimer = 0.24;
+      SFX.playLeverPull();
+      updateLedScreen('행운을 빕니다!', 'normal');
+
+      columns.forEach((colObj, idx) => {
+        colObj.state = 'SPINNING';
+        colObj.speed = 11.5 + idx * 1.1;
+        colObj.stopQueue = [];
+        colObj.resultTriple = [null, null, null];
+      });
+      updateControlButtons();
     }
 
-    leverArm.addEventListener('click', startSpin);
-    stopBtns.forEach((btn, idx) => btn.addEventListener('click', () => stopColumn(idx)));
-    autoBtn.addEventListener('click', () => {
-        startSpin();
-        setTimeout(() => stopColumn(0), 1600);
-        setTimeout(() => stopColumn(1), 3600);
-        setTimeout(() => stopColumn(2), 7200);
-    });
-</script>
+    function checkAndHighlightReach() {
+      if (columns[0].state !== 'IDLE' || columns[1].state !== 'IDLE' || columns[2].state !== 'SPINNING') return false;
+      const g0 = columns[0].resultTriple;
+      const g1 = columns[1].resultTriple;
+      if (!g0[0] || !g1[0]) return false;
+
+      const reachPairs = [
+        [[0,0], [0,1]], [[1,0], [1,1]], [[2,0], [2,1]],
+        [[0,0], [1,1]], [[2,0], [1,1]]
+      ];
+      let found = false;
+      reachPairs.forEach(([a, b]) => {
+        if (g0[a[0]].id === g1[b[0]].id) {
+          found = true;
+          winCellFrames[a[0]][a[1]].isReach = true;
+          winCellFrames[a[0]][a[1]].mat.color.setHex(0xfb7185);
+          winCellFrames[b[0]][b[1]].isReach = true;
+          winCellFrames[b[0]][b[1]].mat.color.setHex(0xfb7185);
+        }
+      });
+      return found;
+    }
+
+    function stopColumn(colIndex) {
+      const colObj = columns[colIndex];
+      if (!colObj || colObj.state !== 'SPINNING') return;
+      initAudio();
+
+      if (physStopButtons[colIndex]) physStopButtons[colIndex].press = 1.0;
+
+      // Roll 3 independent weighted-random target symbols [row0, row1, row2]
+      const topSym = pickWeightedSymbol();
+      const midSym = pickWeightedSymbol();
+      const botSym = pickWeightedSymbol();
+      colObj.resultTriple = [topSym, midSym, botSym];
+
+      // Feed into queue: botSym shifts in first -> after 4 shifts lands at k=3, midSym at k=2, topSym at k=1
+      colObj.stopQueue = [botSym, midSym, topSym, pickWeightedSymbol()];
+      colObj.state = 'STOPPING';
+      updateControlButtons();
+    }
+
+    function onColumnStopped(colIndex) {
+      if (!reachActive && checkAndHighlightReach()) {
+        reachActive = true;
+        reachPulseTimer = 0;
+        SFX.playReachPulse();
+        updateLedScreen('🔥 리치! 마지막 릴!', 'reach');
+      }
+
+      if (!isAnyColActive()) {
+        reachActive = false;
+        reachSpotLight.intensity = 0;
+        // Clear any reach highlights before win check
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 3; c++) {
+            winCellFrames[r][c].isReach = false;
+            winCellFrames[r][c].mat.opacity = 0;
+            winCellFrames[r][c].mat.color.setHex(0xf4c95d);
+          }
+        }
+        evaluate8Paylines();
+        updateControlButtons();
+      }
+    }
+
+    function evaluate8Paylines() {
+      const grid = [
+        [columns[0].resultTriple[0], columns[1].resultTriple[0], columns[2].resultTriple[0]],
+        [columns[0].resultTriple[1], columns[1].resultTriple[1], columns[2].resultTriple[1]],
+        [columns[0].resultTriple[2], columns[1].resultTriple[2], columns[2].resultTriple[2]]
+      ];
+
+      const lines = [
+        // 3 Horizontal
+        [[0,0],[0,1],[0,2]], [[1,0],[1,1],[1,2]], [[2,0],[2,1],[2,2]],
+        // 3 Vertical
+        [[0,0],[1,0],[2,0]], [[0,1],[1,1],[2,1]], [[0,2],[1,2],[2,2]],
+        // 2 Diagonal
+        [[0,0],[1,1],[2,2]], [[0,2],[1,1],[2,0]]
+      ];
+
+      const winNames = new Set();
+      let winCount = 0;
+
+      lines.forEach(line => {
+        const [a, b, c] = line;
+        const s1 = grid[a[0]][a[1]];
+        const s2 = grid[b[0]][b[1]];
+        const s3 = grid[c[0]][c[1]];
+        if (s1 && s2 && s3 && s1.id === s2.id && s2.id === s3.id) {
+          winCount++;
+          winNames.add(s1.label);
+          line.forEach(([r, col]) => {
+            winCellFrames[r][col].active = true;
+            winCellFrames[r][col].mat.color.setHex(0xf4c95d);
+            // Pop physical 3D tile forward (tile index k = r + 1)
+            columns[col].tiles[r + 1].winPop = true;
+          });
+          addPaylineBeam(a[0], a[1], c[0], c[1]);
+        }
+      });
+
+      if (winCount > 0) {
+        const labelStr = Array.from(winNames).join(', ');
+        winCelebrateTimer = 4.5;
+        SFX.playJackpotFanfare();
+        spawnCoinCascade(40);
+        updateLedScreen(`★ ${labelStr} 당첨! ★`, 'win');
+
+        $('win-banner-text').textContent = `★ ${labelStr} 당첨! ★`;
+        $('win-banner')?.classList.add('visible');
+
+        winHistory.unshift({
+          time: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }),
+          prize: labelStr,
+          lines: winCount
+        });
+        try { localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(winHistory.slice(0, 60))); } catch (e) {}
+      } else {
+        updateLedScreen('다시 도전하세요!', 'normal');
+      }
+    }
+
+    function triggerAutoStop() {
+      if (isAnyColActive()) return;
+      if (physAutoButton) physAutoButton.press = 1.0;
+      startSpin();
+      autoTimeouts.push(setTimeout(() => stopColumn(0), 1400));
+      autoTimeouts.push(setTimeout(() => stopColumn(1), 2800));
+      autoTimeouts.push(setTimeout(() => {
+        if (reachActive) {
+          autoTimeouts.push(setTimeout(() => stopColumn(2), 1300));
+        } else {
+          stopColumn(2);
+        }
+      }, 4500));
+    }
+
+    /* =========================================================================
+     * 6. BROADCAST BACKGROUNDS, CAMERA PRESETS & MODALS
+     * ========================================================================= */
+    function setBgMode(mode) {
+      bgMode = mode;
+      ['casino', 'chroma', 'transparent'].forEach(m => $(`bg-${m}`)?.classList.toggle('active', m === mode));
+
+      if (mode === 'casino') {
+        scene.background = new THREE.Color(0x090b11);
+        renderer.setClearAlpha(1);
+        if (casinoBackdropGroup) casinoBackdropGroup.visible = true;
+      } else if (mode === 'chroma') {
+        scene.background = new THREE.Color(0x00ff00);
+        renderer.setClearAlpha(1);
+        if (casinoBackdropGroup) casinoBackdropGroup.visible = false;
+      } else {
+        scene.background = null;
+        renderer.setClearColor(0x000000, 0);
+        if (casinoBackdropGroup) casinoBackdropGroup.visible = false;
+      }
+    }
+
+    function setCameraPreset(num, instant = false) {
+      [1, 2, 3].forEach(n => $(`cam-${n}`)?.classList.toggle('active', n === num));
+      if (num === 1) {
+        // 1 정면 3x3 (Razor-sharp near-frontal 3D view, offset cleanly left of right dock)
+        camOrbit.targetTheta = 0.0;
+        camOrbit.targetPhi = 1.52;
+        camOrbit.targetRadius = 9.2;
+        camOrbit.targetLookAt.set(0.45, 2.88, 0);
+      } else if (num === 2) {
+        // 2 입체 사선
+        camOrbit.targetTheta = 0.28;
+        camOrbit.targetPhi = 1.44;
+        camOrbit.targetRadius = 9.4;
+        camOrbit.targetLookAt.set(0.45, 2.88, 0);
+      } else {
+        // 3 클로즈업 (3x3 Matrix fill)
+        camOrbit.targetTheta = 0.0;
+        camOrbit.targetPhi = 1.56;
+        camOrbit.targetRadius = 5.65;
+        camOrbit.targetLookAt.set(0.28, REEL_Y, 0.5);
+      }
+      if (instant) {
+        camOrbit.theta = camOrbit.targetTheta;
+        camOrbit.phi = camOrbit.targetPhi;
+        camOrbit.radius = camOrbit.targetRadius;
+        camOrbit.lookAt.copy(camOrbit.targetLookAt);
+      }
+    }
+
+    function toggleHud() {
+      hudHidden = !hudHidden;
+      $('hud-layer')?.classList.toggle('ui-hidden', hudHidden);
+      $('btn-toggle-ui').textContent = hudHidden ? 'H: UI 보이기' : 'H: UI 숨기기';
+    }
+
+    function closeModal(id) { $(id)?.classList.remove('open'); }
+
+    function updateEditorPercentages() {
+      const inputs = document.querySelectorAll('#editor-list .ed-weight');
+      const pcts = document.querySelectorAll('#editor-list .ed-pct');
+      let sum = 0;
+      inputs.forEach(inp => { sum += Math.max(1, parseInt(inp.value, 10) || 1); });
+      inputs.forEach((inp, i) => {
+        const w = Math.max(1, parseInt(inp.value, 10) || 1);
+        if (pcts[i]) pcts[i].textContent = `${((w / sum) * 100).toFixed(1)}%`;
+      });
+    }
+
+    function openEditorModal() {
+      const list = $('editor-list');
+      list.innerHTML = symbolConfigs.map((s) => `
+        <div class="ed-row">
+          <span class="ed-id">${s.id}</span>
+          <input type="text" class="ed-input ed-label" value="${s.label.replace(/"/g, '&quot;')}" maxlength="12">
+          <input type="number" min="1" max="50" class="ed-input ed-weight tabular" style="text-align:center;" value="${s.weight}" oninput="updateEditorPercentages()">
+          <button type="button" class="ed-rare-btn ${s.rare ? 'on' : ''}" onclick="this.classList.toggle('on')">RARE</button>
+          <span class="ed-pct tabular">0.0%</span>
+        </div>
+      `).join('');
+      updateEditorPercentages();
+      $('editor-modal')?.classList.add('open');
+    }
+
+    function resetDefaultConfig() {
+      symbolConfigs = JSON.parse(JSON.stringify(DEFAULT_SYMBOLS));
+      try { localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(symbolConfigs)); } catch (e) {}
+      rebuildWeightedPool();
+      refreshAllTileTexturesAfterEdit();
+      openEditorModal();
+    }
+
+    function saveEditorConfig() {
+      const labels = document.querySelectorAll('#editor-list .ed-label');
+      const weights = document.querySelectorAll('#editor-list .ed-weight');
+      const rares = document.querySelectorAll('#editor-list .ed-rare-btn');
+
+      symbolConfigs.forEach((s, i) => {
+        s.label = String(labels[i]?.value || '').trim() || DEFAULT_SYMBOLS[i].label;
+        s.weight = Math.max(1, parseInt(weights[i]?.value, 10) || 1);
+        s.rare = rares[i]?.classList.contains('on') || false;
+      });
+      try { localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(symbolConfigs)); } catch (e) {}
+      rebuildWeightedPool();
+      refreshAllTileTexturesAfterEdit();
+      closeModal('editor-modal');
+    }
+
+    function openHistoryModal() {
+      const list = $('history-list');
+      if (winHistory.length === 0) {
+        list.innerHTML = '<div style="text-align:center; padding:32px; color:var(--text-muted); font-size:13px;">아직 당첨 기록이 없습니다.</div>';
+      } else {
+        list.innerHTML = winHistory.map(h => `
+          <div class="hist-row">
+            <div>
+              <div style="font-size:15px; font-weight:900; color:var(--gold);">★ ${h.prize}</div>
+              <div style="font-size:11px; color:var(--text-muted);">${h.lines}라인 동시 적중</div>
+            </div>
+            <span class="tabular" style="font-size:11px; color:var(--text-muted);">${h.time}</span>
+          </div>
+        `).join('');
+      }
+      $('history-modal')?.classList.add('open');
+    }
+
+    function clearWinHistory() {
+      winHistory = [];
+      try { localStorage.removeItem(STORAGE_HISTORY_KEY); } catch (e) {}
+      openHistoryModal();
+    }
+
+    /* =========================================================================
+     * 7. 3D RAYCASTING (LEVER + PHYSICAL BUTTONS), ORBIT & ANIMATION LOOP
+     * ========================================================================= */
+    function getClickable3DHit(clientX, clientY) {
+      pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+      const targets = [
+        ...leverHitMeshes,
+        ...physStopButtons.map(b => b.mesh),
+        physAutoButton?.mesh
+      ].filter(Boolean);
+      const hits = raycaster.intersectObjects(targets, false);
+      return hits.length > 0 ? hits[0].object : null;
+    }
+
+    function setupInputs() {
+      const dom = renderer.domElement;
+
+      dom.addEventListener('pointerdown', e => {
+        if (e.button !== 0) return;
+        const hitObj = getClickable3DHit(e.clientX, e.clientY);
+        if (hitObj) {
+          if (leverHitMeshes.includes(hitObj)) {
+            startSpin();
+          } else if (hitObj.userData?.action === 'stop') {
+            stopColumn(hitObj.userData.col);
+          } else if (hitObj.userData?.action === 'auto') {
+            triggerAutoStop();
+          }
+          return;
+        }
+        isOrbitDragging = true;
+        lastOrbitX = e.clientX;
+        lastOrbitY = e.clientY;
+      });
+
+      window.addEventListener('pointermove', e => {
+        if (isOrbitDragging) {
+          const dx = e.clientX - lastOrbitX;
+          const dy = e.clientY - lastOrbitY;
+          lastOrbitX = e.clientX;
+          lastOrbitY = e.clientY;
+          camOrbit.targetTheta = THREE.MathUtils.clamp(camOrbit.targetTheta - dx * 0.006, -0.95, 0.95);
+          camOrbit.targetPhi = THREE.MathUtils.clamp(camOrbit.targetPhi - dy * 0.005, 0.85, 1.85);
+          return;
+        }
+        dom.style.cursor = getClickable3DHit(e.clientX, e.clientY) ? 'pointer' : 'grab';
+      });
+
+      window.addEventListener('pointerup', () => { isOrbitDragging = false; });
+
+      dom.addEventListener('wheel', e => {
+        e.preventDefault();
+        camOrbit.targetRadius = THREE.MathUtils.clamp(camOrbit.targetRadius + e.deltaY * 0.005, 4.6, 14.0);
+      }, { passive: false });
+
+      window.addEventListener('keydown', e => {
+        const tag = e.target?.tagName?.toLowerCase() || '';
+        if (tag === 'input' || tag === 'textarea') return;
+        if (e.repeat) return;
+        const k = e.key.toLowerCase();
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (!isAnyColActive()) {
+            startSpin();
+          } else {
+            const nextSpin = columns.findIndex(c => c.state === 'SPINNING');
+            if (nextSpin !== -1) stopColumn(nextSpin);
+          }
+        }
+        if (e.key === '1') {
+          if (columns[0].state === 'SPINNING') stopColumn(0);
+          else setCameraPreset(1);
+        }
+        if (e.key === '2') {
+          if (columns[1].state === 'SPINNING') stopColumn(1);
+          else setCameraPreset(2);
+        }
+        if (e.key === '3') {
+          if (columns[2].state === 'SPINNING') stopColumn(2);
+          else setCameraPreset(3);
+        }
+        if (k === 'a') triggerAutoStop();
+        if (k === 'h') toggleHud();
+      });
+    }
+
+    function onResize() {
+      if (!camera || !renderer) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      try {
+        const tNow = typeof now === 'number' ? now : performance.now();
+        const dt = Math.min(Math.max((tNow - lastTime) / 1000, 0.001), 0.05);
+        lastTime = tNow;
+        const elapsed = tNow * 0.001;
+
+        // 1. Update Flat 3x3 Beveled Tile Matrix Columns
+        columns.forEach((colObj, colIdx) => {
+          if (colObj.state === 'SPINNING' || colObj.state === 'STOPPING') {
+            colObj.offset += colObj.speed * dt;
+            while (colObj.offset >= 1.0) {
+              colObj.offset -= 1.0;
+
+              // Shift 5 tiles downward
+              for (let k = 4; k >= 1; k--) {
+                applyTileSymbol(colObj.tiles[k], colObj.tiles[k - 1].sym);
+              }
+              const nextSym = (colObj.state === 'STOPPING' && colObj.stopQueue.length > 0)
+                ? colObj.stopQueue.shift()
+                : pickWeightedSymbol();
+              applyTileSymbol(colObj.tiles[0], nextSym);
+
+              if (colIdx === 0 || (columns[0].state === 'IDLE' && colIdx === 1) || (columns[1].state === 'IDLE' && colIdx === 2)) {
+                SFX.playTick(0.85);
+              }
+
+              if (colObj.state === 'STOPPING' && colObj.stopQueue.length === 0) {
+                colObj.state = 'BOUNCING';
+                colObj.bounceTime = 0;
+                colObj.offset = 0;
+                SFX.playReelStop(colIdx);
+                break;
+              }
+            }
+          } else if (colObj.state === 'BOUNCING') {
+            colObj.bounceTime += dt;
+            const u = Math.min(1, colObj.bounceTime / colObj.bounceDur);
+            // Crisp mechanical spring overshoot bounce
+            colObj.offset = Math.sin(u * Math.PI) * 0.24 * (1 - u);
+            if (u >= 1) {
+              colObj.offset = 0;
+              colObj.state = 'IDLE';
+              onColumnStopped(colIdx);
+            }
+          }
+
+          // Position all 5 physical 3D tiles on the flat front plane
+          const popPulse = Math.sin(elapsed * 12) * 0.03;
+          for (let k = 0; k < 5; k++) {
+            const tile = colObj.tiles[k];
+            const yPos = ROW_Y[0] + (1 - k - colObj.offset) * STEP_Y;
+            const targetZ = tile.winPop ? (TILE_Z + 0.14 + popPulse) : TILE_Z;
+            tile.mesh.position.y = yPos;
+            tile.mesh.position.z += (targetZ - tile.mesh.position.z) * Math.min(1, dt * 14);
+          }
+        });
+
+        // 2. 3D Chrome Lever Spring Physics
+        if (leverPulling) {
+          leverAngle += (1.18 - leverAngle) * Math.min(1, dt * 18);
+          leverHoldTimer -= dt;
+          if (leverHoldTimer <= 0) leverPulling = false;
+        } else {
+          const springF = -95 * leverAngle - 11 * leverVel;
+          leverVel += springF * dt;
+          leverAngle += leverVel * dt;
+        }
+        if (leverPivot) leverPivot.rotation.x = leverAngle;
+
+        // 3. Physical 3D Buttons Depression Animation
+        physStopButtons.forEach(b => {
+          if (b.press > 0.01) b.press *= Math.pow(0.82, dt * 60);
+          else b.press = 0;
+          b.mesh.position.y = b.baseY - b.press * 0.055;
+        });
+        if (physAutoButton) {
+          if (physAutoButton.press > 0.01) physAutoButton.press *= Math.pow(0.82, dt * 60);
+          else physAutoButton.press = 0;
+          physAutoButton.mesh.position.y = physAutoButton.baseY - physAutoButton.press * 0.055;
+        }
+
+        // 4. Chasing Marquee Bulbs, REACH Pulse & Win Highlights
+        marqueeBulbs.forEach(b => {
+          if (winCelebrateTimer > 0) {
+            b.mat.color.setHSL((elapsed * 2.4 + b.phase * 0.09) % 1, 0.95, 0.65);
+          } else if (reachActive) {
+            const fl = Math.sin(elapsed * 14 + b.phase) > 0;
+            b.mat.color.setHex(fl ? 0xfb7185 : 0xf4c95d);
+          } else {
+            const wave = Math.sin(elapsed * 5.0 - b.phase * 0.65) > 0.2;
+            b.mat.color.setHex(wave ? 0xfffbeb : 0xb45309);
+          }
+        });
+
+        if (reachActive) {
+          reachPulseTimer += dt;
+          reachSpotLight.intensity = 1.4 + Math.sin(elapsed * 14) * 1.1;
+          const rp = 0.45 + Math.sin(elapsed * 14) * 0.45;
+          for (let r = 0; r < 3; r++) {
+            for (let c = 0; c < 3; c++) {
+              if (winCellFrames[r][c].isReach) winCellFrames[r][c].mat.opacity = rp;
+            }
+          }
+          if (reachPulseTimer >= 0.65) {
+            reachPulseTimer = 0;
+            SFX.playReachPulse();
+          }
+        }
+
+        if (winCelebrateTimer > 0) {
+          winCelebrateTimer = Math.max(0, winCelebrateTimer - dt);
+          const pulse = 0.55 + Math.sin(elapsed * 16) * 0.45;
+          for (let r = 0; r < 3; r++) {
+            for (let c = 0; c < 3; c++) {
+              if (winCellFrames[r][c].active) winCellFrames[r][c].mat.opacity = pulse;
+            }
+          }
+        }
+
+        // 5. 3D Gold Coin Cascade Physics inside Chrome Hopper Tray
+        for (let i = coinParticles.length - 1; i >= 0; i--) {
+          const cp = coinParticles[i];
+          cp.life -= dt;
+          if (cp.life <= 0) {
+            slotMachineGroup.remove(cp.mesh);
+            coinParticles.splice(i, 1);
+          } else {
+            cp.vy -= 11.5 * dt;
+            cp.mesh.position.x += cp.vx * dt;
+            cp.mesh.position.y += cp.vy * dt;
+            cp.mesh.position.z += cp.vz * dt;
+            cp.mesh.rotation.x += cp.rx * dt;
+            cp.mesh.rotation.y += cp.ry * dt;
+
+            if (cp.mesh.position.y < 0.24) {
+              cp.mesh.position.y = 0.24;
+              cp.vy = Math.abs(cp.vy) * 0.42;
+              cp.vx *= 0.72;
+              cp.vz *= 0.72;
+            }
+            if (cp.mesh.position.z > 1.68) {
+              cp.mesh.position.z = 1.68;
+              cp.vz = -Math.abs(cp.vz) * 0.45;
+            }
+            if (Math.abs(cp.mesh.position.x) > 1.85) {
+              cp.mesh.position.x = Math.sign(cp.mesh.position.x) * 1.85;
+              cp.vx *= -0.5;
+            }
+          }
+        }
+
+        // 6. Smooth Camera Orbit Interpolation
+        const ck = Math.min(1, dt * 8.0);
+        camOrbit.theta += (camOrbit.targetTheta - camOrbit.theta) * ck;
+        camOrbit.phi += (camOrbit.targetPhi - camOrbit.phi) * ck;
+        camOrbit.radius += (camOrbit.targetRadius - camOrbit.radius) * ck;
+        camOrbit.lookAt.lerp(camOrbit.targetLookAt, ck);
+
+        const sinP = Math.sin(camOrbit.phi);
+        camera.position.set(
+          camOrbit.lookAt.x + camOrbit.radius * sinP * Math.sin(camOrbit.theta),
+          camOrbit.lookAt.y + camOrbit.radius * Math.cos(camOrbit.phi),
+          camOrbit.lookAt.z + camOrbit.radius * sinP * Math.cos(camOrbit.theta)
+        );
+        camera.lookAt(camOrbit.lookAt);
+
+        renderer.render(scene, camera);
+      } catch (err) {
+        console.error('[JENNIE SLOT 3D] Frame error:', err);
+      }
+    }
+
+    window.onload = function () {
+      init3DScene();
+      setupInputs();
+      updateControlButtons();
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
 </body>
 </html>
