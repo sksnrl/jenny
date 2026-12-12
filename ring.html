@@ -967,18 +967,28 @@
       transform: translate(-50%, -50%);
       z-index: 40;
       pointer-events: none;
-      min-width: min(360px, 86vw);
-      padding: 18px 22px;
+      min-width: min(360px, 88vw);
+      max-width: min(440px, 92vw);
+      padding: 18px 20px;
       text-align: center;
       flex-direction: column;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       opacity: 0;
       transition: opacity 0.2s ease;
     }
     .guest-status-banner.visible { opacity: 1; }
+    .guest-status-banner.visible.interactive { pointer-events: auto; }
     .guest-banner-title { font-size: 20px; font-weight: 900; color: var(--gold-bright); }
-    .guest-banner-sub { font-size: 13px; font-weight: 700; color: var(--text-secondary); }
+    .guest-banner-sub { font-size: 13px; font-weight: 700; color: var(--text-secondary); line-height: 1.45; }
+    .guest-gostop-area {
+      width: 100%;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 4px;
+    }
+    .guest-gostop-area.open { display: flex; }
 
     /* Guest Mobile/PC Hybrid Controls Overlay */
     .guest-controls-overlay {
@@ -1203,10 +1213,27 @@
   <!-- Toast Notification -->
   <div class="toast-notice" id="toast-notice">클립보드에 복사되었습니다!</div>
 
-  <!-- Guest Status Banner (Host Waiting / Round Modal Sync) -->
+  <!-- Guest Status Banner (Host Waiting / Round Modal & Challenger GO/STOP Sync) -->
   <div class="flat-panel guest-status-banner guest-only" id="guest-status-banner">
     <div class="guest-banner-title" id="guest-banner-title">⏳ 호스트 준비 대기 중...</div>
     <div class="guest-banner-sub" id="guest-banner-sub">호스트가 경기를 시작하면 바로 대결이 시작됩니다!</div>
+    <div class="guest-gostop-area" id="guest-gostop-area">
+      <div class="reward-compare" style="margin-bottom:0;">
+        <div class="rc-box">
+          <div class="rc-label">현재 확보 보상</div>
+          <div class="rc-val" id="g-gs-cur-reward">-</div>
+        </div>
+        <div class="rc-box next">
+          <div class="rc-label" id="g-gs-next-label">다음 라운드 보상</div>
+          <div class="rc-val" id="g-gs-next-reward">-</div>
+        </div>
+      </div>
+      <div class="hp-carry-note" id="g-gs-hp-note" style="margin-bottom:0; font-size:12px;"></div>
+      <div class="modal-btn-row">
+        <button class="m-btn stop" onclick="guestChooseGoStop('stop')">🎁 여기서 멈추기</button>
+        <button class="m-btn go" onclick="guestChooseGoStop('go')">🔥 다음 라운드 (GO!)</button>
+      </div>
+    </div>
   </div>
 
   <!-- Guest Compact Floating Toolbar -->
@@ -1278,7 +1305,7 @@
       <div class="flat-panel center-round-box">
         <span class="round-num" id="hud-round">ROUND 1 / 10</span>
         <span class="round-prize" id="hud-prize">🎁 역팬 10</span>
-        <span class="record-line">전적 <span class="w" id="rec-wins">0승</span> / <span class="l" id="rec-losses">0패</span></span>
+        <span class="record-line"><span id="rec-label">전적</span> <span class="w" id="rec-wins">0승</span> / <span class="l" id="rec-losses">0패</span></span>
       </div>
 
       <!-- Right: Challenger -->
@@ -1307,7 +1334,7 @@
     <!-- Left 10-Stage Reward Ladder -->
     <aside class="flat-panel left-ladder hideable-ui host-only">
       <div class="ladder-head">
-        <span>🏆 10R 보상 사다리</span>
+        <span id="ladder-title">🏆 10R 보상 사다리</span>
         <span id="ladder-progress" style="color:var(--gold-bright);">0 / 10</span>
       </div>
       <div class="ladder-list" id="ladder-list"></div>
@@ -1406,7 +1433,7 @@
     <div class="modal-card">
       <div class="modal-emoji">🥊🏆</div>
       <div class="modal-title gold" id="gs-title">1라운드 K.O. 승리!</div>
-      <div class="modal-sub">강적을 꺾었습니다! 여기서 안전하게 보상을 확정할까요, 다음 라운드에 도전할까요?</div>
+      <div class="modal-sub" id="gs-sub">강적을 꺾었습니다! 여기서 안전하게 보상을 확정할까요, 다음 라운드에 도전할까요?</div>
 
       <div class="reward-compare">
         <div class="rc-box">
@@ -1719,9 +1746,16 @@
       return !isGuestMode && net.role === 'host' && net.connected && net.conn && net.conn.open;
     }
 
+    function isChallengerStreakMode() {
+      return isGuestMode || isRemoteOppActive() || activeStreakOwner === 'opp';
+    }
+
     let currentRound = 1;
     let totalWins = 0;
     let totalLosses = 0;
+    let challengerWins = 0;
+    let challengerLosses = 0;
+    let activeStreakOwner = 'jennie'; // 'jennie' (AI 봇전) | 'opp' (외부 도전자 연승 도전)
     let matchState = 'FIGHTING'; // 'FIGHTING' | 'ULTIMATE' | 'KO_ANIM' | 'MODAL'
     let koWinner = null;
     let koTimer = 0;
@@ -3905,6 +3939,7 @@
         opp.actTime = 0;
         jennie.action = 'IDLE';
         totalWins++;
+        if (isRemoteOppActive() || activeStreakOwner === 'opp') challengerLosses++;
         slowMoTimer = 0.72;
         slowMoFactor = 0.24;
         screenShake = 0.28;
@@ -3921,10 +3956,12 @@
         jennie.actTime = 0;
         opp.action = 'IDLE';
         totalLosses++;
+        if (isRemoteOppActive() || activeStreakOwner === 'opp') challengerWins++;
         slowMoTimer = 0.72;
         slowMoFactor = 0.24;
         screenShake = 0.28;
         SFX.playRingBell();
+        if (isRemoteOppActive() || activeStreakOwner === 'opp') triggerArenaCameraFlashes();
         updateFightHUD();
         broadcastNetEvent({ ev: 'ko', winner: 'opp' });
       }
@@ -3933,12 +3970,12 @@
     /* =========================================================================
      * 9. 10-ROUND PROGRESSION, GO / STOP & REWARD EDITOR
      * ========================================================================= */
-    let hostModalMeta = { kind: 'start', title: '⏳ 호스트 경기 준비 중...', sub: '호스트가 경기를 시작하면 대결이 시작됩니다.' };
+    let hostModalMeta = { kind: 'start', title: '⏳ 호스트 경기 준비 중...', sub: '호스트가 경기를 시작하면 대결이 시작됩니다.', gostop: null };
 
-    function setHostModalMeta(kind, title, sub) {
-      hostModalMeta = { kind, title, sub };
+    function setHostModalMeta(kind, title, sub, gostop = null) {
+      hostModalMeta = { kind, title, sub, gostop };
       if (!isGuestMode) {
-        broadcastNetEvent({ ev: 'modal', kind, title, sub });
+        broadcastNetEvent({ ev: 'modal', kind, title, sub, gostop });
       }
     }
 
@@ -3957,6 +3994,13 @@
 
     function setupRound(roundNum, carryHp = false) {
       currentRound = Math.max(1, Math.min(10, roundNum));
+      if (!carryHp) {
+        activeStreakOwner = isRemoteOppActive() ? 'opp' : 'jennie';
+      } else if (isRemoteOppActive()) {
+        activeStreakOwner = 'opp';
+      }
+      const challengerStreak = (activeStreakOwner === 'opp');
+
       matchState = 'FIGHTING';
       koWinner = null;
       koTimer = 0;
@@ -3965,7 +4009,8 @@
       $('danger-vignette')?.classList.remove('active');
       setText('opp-warn-label', isRemoteOppActive() ? 'LIVE STAMINA' : 'CHALLENGER');
 
-      if (!carryHp) {
+      // Carry HP for whichever fighter owns the 10-round reward streak
+      if (!carryHp || challengerStreak) {
         jennie.hp = JENNIE_MAX_HP;
       }
       jennie.stamina = 100;
@@ -3981,8 +4026,13 @@
       }
 
       const rIdx = currentRound - 1;
+      const carriedOppHp = opp.hp;
       applyOpponentRoundStats(currentRound);
-      opp.hp = opp.maxHp;
+      if (carryHp && challengerStreak) {
+        opp.hp = Math.max(1, Math.min(opp.maxHp, carriedOppHp));
+      } else {
+        opp.hp = opp.maxHp;
+      }
       opp.stamina = 100;
       opp.x = 1.55; opp.z = 0;
       opp.action = 'IDLE';
@@ -4015,7 +4065,7 @@
       updateFightHUD();
       renderRewardLadder();
       SFX.playRingBell();
-      hostModalMeta = { kind: 'none', title: '', sub: '' };
+      hostModalMeta = { kind: 'none', title: '', sub: '', gostop: null };
       if (!isGuestMode) {
         broadcastNetEvent({
           ev: 'round',
@@ -4030,65 +4080,134 @@
 
     function openRoundVictoryModal() {
       matchState = 'MODAL';
+      const challengerStreak = (activeStreakOwner === 'opp' || isRemoteOppActive());
+      if (challengerStreak) activeStreakOwner = 'opp';
+      const oppLabel = getOpponentDisplayName();
+
       if (currentRound >= 10) {
         SFX.playVictory();
         setText('end-emoji', '👑');
-        setText('end-title', '10라운드 전승 CHAMPION!');
-        $('end-title').className = 'modal-title gold';
-        setText('end-sub', '10명의 강적을 모두 쓰러뜨리고 최종 벨트를 차지했습니다!');
-        setText('end-box-label', '최종 챔피언 보상');
-        setText('end-box-val', roundRewards[9]);
-        $('end-modal')?.classList.add('open');
-        setHostModalMeta('jennie_win', '👑 제니 10라운드 전승!', '호스트가 새 경기를 시작할 때까지 대기 중...');
+        if (challengerStreak) {
+          setText('end-title', `${oppLabel} 10R 전승 CHAMPION!`);
+          $('end-title').className = 'modal-title gold';
+          setText('end-sub', '도전자가 제니를 10연파하고 최종 상품을 차지했습니다!');
+          setText('end-box-label', '도전자 최종 획득 상품');
+          setText('end-box-val', roundRewards[9]);
+          $('end-modal')?.classList.add('open');
+          setHostModalMeta('opp_win', '👑 10라운드 전승 CHAMPION!', `축하합니다! 최종 상품 [${roundRewards[9]}]을 획득했습니다!`);
+        } else {
+          setText('end-title', '10라운드 전승 CHAMPION!');
+          $('end-title').className = 'modal-title gold';
+          setText('end-sub', '10명의 강적을 모두 쓰러뜨리고 최종 벨트를 차지했습니다!');
+          setText('end-box-label', '최종 챔피언 보상');
+          setText('end-box-val', roundRewards[9]);
+          $('end-modal')?.classList.add('open');
+          setHostModalMeta('jennie_win', '👑 제니 10라운드 전승!', '호스트가 새 경기를 시작할 때까지 대기 중...');
+        }
         return;
       }
 
       const curReward = roundRewards[currentRound - 1];
       const nextReward = roundRewards[currentRound];
-      const healAmt = Math.round(JENNIE_MAX_HP * BETWEEN_ROUND_HEAL_PCT);
-      const previewHp = Math.min(JENNIE_MAX_HP, Math.ceil(jennie.hp) + healAmt);
 
-      setText('gs-title', `${currentRound}라운드 K.O. 승리!`);
-      setText('gs-cur-reward', curReward);
-      setText('gs-next-label', `다음 라운드(${currentRound + 1}R) 보상`);
-      setText('gs-next-reward', nextReward);
-      setText('gs-hp-note', `💚 다음 라운드 시작 체력: ${previewHp} / ${JENNIE_MAX_HP} (+${healAmt} 회복)`);
-
-      $('gostop-modal')?.classList.add('open');
-      setHostModalMeta('gostop', `💥 ${currentRound}라운드 제니 K.O. 승리`, '호스트가 GO / STOP을 선택하고 있습니다...');
+      if (challengerStreak) {
+        const healAmt = Math.round(opp.maxHp * BETWEEN_ROUND_HEAL_PCT);
+        const previewHp = Math.min(opp.maxHp, Math.ceil(opp.hp) + healAmt);
+        const hpNote = `💚 도전자 다음 라운드 시작 체력: ${previewHp} / ${opp.maxHp} (+${healAmt} 회복 · 제니 풀회복)`;
+        setText('gs-title', `${oppLabel} ${currentRound}라운드 K.O. 승리!`);
+        setText('gs-sub', '도전자가 승리했습니다! 여기서 상품을 확정할까요, 다음 라운드에 연승 도전할까요?');
+        setText('gs-cur-reward', curReward);
+        setText('gs-next-label', `다음 라운드(${currentRound + 1}R) 상품`);
+        setText('gs-next-reward', nextReward);
+        setText('gs-hp-note', hpNote);
+        $('gostop-modal')?.classList.add('open');
+        setHostModalMeta(
+          'opp_gostop',
+          `🏆 ${currentRound}라운드 K.O. 승리!`,
+          '제니를 꺾었습니다! 여기서 상품을 확정할지, 다음 라운드에 연승 도전할지 선택하세요.',
+          {
+            curReward,
+            nextLabel: `다음 라운드(${currentRound + 1}R) 상품`,
+            nextReward,
+            hpNote
+          }
+        );
+      } else {
+        const healAmt = Math.round(JENNIE_MAX_HP * BETWEEN_ROUND_HEAL_PCT);
+        const previewHp = Math.min(JENNIE_MAX_HP, Math.ceil(jennie.hp) + healAmt);
+        setText('gs-title', `${currentRound}라운드 K.O. 승리!`);
+        setText('gs-sub', '강적을 꺾었습니다! 여기서 안전하게 보상을 확정할까요, 다음 라운드에 도전할까요?');
+        setText('gs-cur-reward', curReward);
+        setText('gs-next-label', `다음 라운드(${currentRound + 1}R) 보상`);
+        setText('gs-next-reward', nextReward);
+        setText('gs-hp-note', `💚 다음 라운드 시작 체력: ${previewHp} / ${JENNIE_MAX_HP} (+${healAmt} 회복)`);
+        $('gostop-modal')?.classList.add('open');
+        setHostModalMeta('gostop', `💥 ${currentRound}라운드 제니 K.O. 승리`, '호스트가 GO / STOP을 선택하고 있습니다...');
+      }
     }
 
     function confirmStopPrize() {
       $('gostop-modal')?.classList.remove('open');
       SFX.playVictory();
+      const challengerStreak = (activeStreakOwner === 'opp' || isRemoteOppActive());
+      const prizeTxt = roundRewards[currentRound - 1];
       setText('end-emoji', '🎁');
-      setText('end-title', `${currentRound}라운드 보상 확정!`);
       $('end-title').className = 'modal-title gold';
-      setText('end-sub', '승리한 시점에서 멋지게 멈춰 보상을 확보했습니다!');
-      setText('end-box-label', '획득한 보상');
-      setText('end-box-val', roundRewards[currentRound - 1]);
-      $('end-modal')?.classList.add('open');
-      setHostModalMeta('stop', `🎁 호스트 ${currentRound}R 보상 확정!`, '호스트가 새 경기를 열면 다시 싸울 수 있습니다.');
+      if (challengerStreak) {
+        setText('end-title', `${getOpponentDisplayName()} ${currentRound}R 상품 확정!`);
+        setText('end-sub', '도전자가 연승 시점에서 안전하게 멈춰 상품을 확정했습니다!');
+        setText('end-box-label', '도전자 획득 상품');
+        setText('end-box-val', prizeTxt);
+        $('end-modal')?.classList.add('open');
+        setHostModalMeta('opp_stop', `🎁 ${currentRound}라운드 상품 확정!`, `획득 상품: [${prizeTxt}] · 호스트가 새 경기를 열면 다시 도전할 수 있습니다.`);
+      } else {
+        setText('end-title', `${currentRound}라운드 보상 확정!`);
+        setText('end-sub', '승리한 시점에서 멋지게 멈춰 보상을 확보했습니다!');
+        setText('end-box-label', '획득한 보상');
+        setText('end-box-val', prizeTxt);
+        $('end-modal')?.classList.add('open');
+        setHostModalMeta('stop', `🎁 호스트 ${currentRound}R 보상 확정!`, '호스트가 새 경기를 열면 다시 싸울 수 있습니다.');
+      }
     }
 
     function proceedNextRound() {
       $('gostop-modal')?.classList.remove('open');
-      const healAmt = Math.round(JENNIE_MAX_HP * BETWEEN_ROUND_HEAL_PCT);
-      jennie.hp = Math.min(JENNIE_MAX_HP, Math.ceil(jennie.hp) + healAmt);
-      setupRound(currentRound + 1, true);
+      const challengerStreak = (activeStreakOwner === 'opp' || isRemoteOppActive());
+      if (challengerStreak) {
+        const healAmt = Math.round(opp.maxHp * BETWEEN_ROUND_HEAL_PCT);
+        opp.hp = Math.min(opp.maxHp, Math.ceil(opp.hp) + healAmt);
+        setupRound(currentRound + 1, true);
+      } else {
+        const healAmt = Math.round(JENNIE_MAX_HP * BETWEEN_ROUND_HEAL_PCT);
+        jennie.hp = Math.min(JENNIE_MAX_HP, Math.ceil(jennie.hp) + healAmt);
+        setupRound(currentRound + 1, true);
+      }
     }
 
     function openDefeatModal() {
       matchState = 'MODAL';
-      SFX.playDefeat();
-      setText('end-emoji', '💥');
-      setText('end-title', `${currentRound}라운드 K.O. 패배!`);
-      $('end-title').className = 'modal-title crimson';
-      setText('end-sub', `${getOpponentDisplayName()}의 맹공에 쓰러졌습니다. 다시 도전해보세요!`);
-      setText('end-box-label', '최종 결과');
-      setText('end-box-val', '보상 미획득 (1R부터 재도전)');
-      $('end-modal')?.classList.add('open');
-      setHostModalMeta('opp_win', `🏆 ${currentRound}라운드 도전자 K.O. 승리!`, '멋진 승리입니다! 호스트가 다음 경기를 시작하면 이어집니다.');
+      const challengerStreak = (activeStreakOwner === 'opp' || isRemoteOppActive());
+      if (challengerStreak) {
+        SFX.playVictory();
+        setText('end-emoji', '🛡️');
+        setText('end-title', `제니 ${currentRound}라운드 방어 성공!`);
+        $('end-title').className = 'modal-title gold';
+        setText('end-sub', `${getOpponentDisplayName()}의 연승 도전을 저지했습니다! (도전자 상품 미획득)`);
+        setText('end-box-label', '도전자 최종 결과');
+        setText('end-box-val', '상품 미획득 (1R부터 재도전)');
+        $('end-modal')?.classList.add('open');
+        setHostModalMeta('opp_lose', `💥 ${currentRound}라운드 K.O. 패배!`, '제니의 방어에 막혔습니다. 상품 미획득 — 호스트가 새 경기를 열면 1R부터 재도전할 수 있습니다.');
+      } else {
+        SFX.playDefeat();
+        setText('end-emoji', '💥');
+        setText('end-title', `${currentRound}라운드 K.O. 패배!`);
+        $('end-title').className = 'modal-title crimson';
+        setText('end-sub', `${getOpponentDisplayName()}의 맹공에 쓰러졌습니다. 다시 도전해보세요!`);
+        setText('end-box-label', '최종 결과');
+        setText('end-box-val', '보상 미획득 (1R부터 재도전)');
+        $('end-modal')?.classList.add('open');
+        setHostModalMeta('opp_win', `🏆 ${currentRound}라운드 도전자 K.O. 승리!`, '멋진 승리입니다! 호스트가 다음 경기를 시작하면 이어집니다.');
+      }
     }
 
     function openStartModal(defaultTab = null) {
@@ -4177,8 +4296,11 @@
       const pinch = $('pinch-flag');
       if (pinch) pinch.classList.toggle('active', jennie.hp > 0 && jennie.hp < jennie.maxHp * 0.35);
 
-      setText('rec-wins', `${totalWins}승`);
-      setText('rec-losses', `${totalLosses}패`);
+      const challengerMode = isChallengerStreakMode();
+      setText('rec-label', challengerMode ? '도전자' : '전적');
+      setText('rec-wins', `${challengerMode ? challengerWins : totalWins}승`);
+      setText('rec-losses', `${challengerMode ? challengerLosses : totalLosses}패`);
+      setText('ladder-title', challengerMode ? '🏆 도전자 10R 상품' : '🏆 10R 보상 사다리');
 
       const punchBtn = $('btn-punch');
       if (punchBtn) punchBtn.disabled = (matchState !== 'FIGHTING' || jennie.action !== 'IDLE');
@@ -4882,7 +5004,9 @@
         } else if (matchState === 'KO_ANIM') {
           koTimer += rawDt;
           if (koTimer >= 1.55) {
-            if (koWinner === 'jennie') openRoundVictoryModal();
+            const challengerStreak = (activeStreakOwner === 'opp' || isRemoteOppActive());
+            const streakWinner = challengerStreak ? 'opp' : 'jennie';
+            if (koWinner === streakWinner) openRoundVictoryModal();
             else openDefeatModal();
           }
         }
@@ -5220,6 +5344,9 @@
       net.roomCode = '';
       net.remoteInput = { mx: 0, mz: 0, guardHeld: false, punchQueued: false, ultQueued: false };
       opp.guardHeld = false;
+      activeStreakOwner = 'jennie';
+      challengerWins = 0;
+      challengerLosses = 0;
       setText('opp-warn-label', 'CHALLENGER');
       updateHostMpUI('⚪ AI 봇 대전 중', '');
       updateFightHUD();
@@ -5244,6 +5371,7 @@
         const chKey = CHALLENGERS[msg.challenger] ? msg.challenger : 'bull';
         net.guestName = cleanName;
         net.guestChallenger = chKey;
+        activeStreakOwner = 'opp';
         customOppName = cleanName;
         if ($('start-opp-name')) $('start-opp-name').value = cleanName;
         activeChallengerKey = chKey;
@@ -5278,6 +5406,13 @@
       if (msg.t === 'act') {
         if (msg.a === 'punch') net.remoteInput.punchQueued = true;
         else if (msg.a === 'ult') net.remoteInput.ultQueued = true;
+        return;
+      }
+      if (msg.t === 'gostop') {
+        if (matchState === 'MODAL' && $('gostop-modal')?.classList.contains('open')) {
+          if (msg.choice === 'stop') confirmStopPrize();
+          else if (msg.choice === 'go') proceedNextRound();
+        }
       }
     }
 
@@ -5297,6 +5432,8 @@
         r: currentRound,
         w: totalWins,
         l: totalLosses,
+        cw: challengerWins,
+        cl: challengerLosses,
         kw: koWinner,
         ck: activeChallengerKey,
         on: customOppName,
@@ -5445,12 +5582,32 @@
       openStartModal('join');
     }
 
-    function showGuestBanner(title, sub, visible) {
+    function showGuestBanner(title, sub, visible, gostop = null) {
       const el = $('guest-status-banner');
       if (!el) return;
       if (title) setText('guest-banner-title', title);
       if (sub !== undefined) setText('guest-banner-sub', sub);
+      const gsArea = $('guest-gostop-area');
+      const hasGoStop = Boolean(visible && gostop);
+      if (gsArea) {
+        gsArea.classList.toggle('open', hasGoStop);
+        if (hasGoStop) {
+          setText('g-gs-cur-reward', gostop.curReward || '-');
+          setText('g-gs-next-label', gostop.nextLabel || '다음 라운드 상품');
+          setText('g-gs-next-reward', gostop.nextReward || '-');
+          setText('g-gs-hp-note', gostop.hpNote || '');
+        }
+      }
+      el.classList.toggle('interactive', hasGoStop);
       el.classList.toggle('visible', Boolean(visible));
+    }
+
+    function guestChooseGoStop(choice) {
+      if (!isGuestMode || !net.connected || !net.conn || !net.conn.open) return;
+      initAudio();
+      try {
+        net.conn.send({ t: 'gostop', choice });
+      } catch (e) {}
     }
 
     function getGuestWorldMoveInput() {
@@ -5545,6 +5702,8 @@
         currentRound = msg.r || 1;
         totalWins = msg.w || 0;
         totalLosses = msg.l || 0;
+        challengerWins = msg.cw || 0;
+        challengerLosses = msg.cl || 0;
         koWinner = msg.kw || null;
 
         if (msg.ck && msg.ck !== activeChallengerKey && CHALLENGERS[msg.ck]) {
@@ -5646,9 +5805,9 @@
           if (typeof msg.oppName === 'string') customOppName = msg.oppName;
           SFX.playRingBell();
         } else if (msg.ev === 'modal') {
-          showGuestBanner(msg.title || '⏳ 대기 중...', msg.sub || '', true);
-          if (msg.kind === 'opp_win') SFX.playVictory();
-          else if (msg.kind === 'jennie_win') SFX.playDefeat();
+          showGuestBanner(msg.title || '⏳ 대기 중...', msg.sub || '', true, msg.gostop || null);
+          if (msg.kind === 'opp_win' || msg.kind === 'opp_gostop' || msg.kind === 'opp_stop') SFX.playVictory();
+          else if (msg.kind === 'jennie_win' || msg.kind === 'opp_lose') SFX.playDefeat();
         }
       }
     }
