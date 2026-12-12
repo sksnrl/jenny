@@ -1,0 +1,2099 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D 젠가 (Jenga) — 프리미엄 물리 보드게임</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Import Map for Three.js & cannon-es -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+        "cannon-es": "https://unpkg.com/cannon-es@0.20.0/dist/cannon-es.js"
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Noto Sans KR', sans-serif;
+      background: radial-gradient(circle at 50% 35%, #2b211a 0%, #16100c 100%);
+      color: #f8f4ef;
+      touch-action: none;
+    }
+
+    .font-num {
+      font-family: 'Outfit', 'Noto Sans KR', sans-serif;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* Glassmorphism panels */
+    .glass {
+      background: rgba(28, 21, 16, 0.62);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 228, 196, 0.14);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .glass-light {
+      background: rgba(255, 245, 232, 0.1);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 232, 204, 0.18);
+    }
+
+    /* Vertical Camera Height Slider */
+    .vertical-slider-wrap {
+      writing-mode: bt-lr;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    input[type="range"].cam-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 140px;
+      height: 6px;
+      background: rgba(255, 232, 204, 0.22);
+      border-radius: 999px;
+      outline: none;
+      transform: rotate(-90deg);
+      margin: 68px -56px;
+      cursor: pointer;
+    }
+
+    input[type="range"].cam-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #f5b971;
+      border: 2px solid #fff7ed;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"].cam-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    /* Subtle pulse for active phase banner */
+    @keyframes softPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 185, 113, 0.35); }
+      50% { box-shadow: 0 0 0 8px rgba(245, 185, 113, 0); }
+    }
+    .pulse-ring {
+      animation: softPulse 2.2s infinite;
+    }
+
+    /* Custom scrollbar for history */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- HUD Layer -->
+  <div class="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-3 sm:p-5">
+    <!-- Top Row -->
+    <div class="flex items-start justify-between gap-2">
+      <!-- Top-Left: Title, Mode, Turn & Hovered Block -->
+      <div class="flex flex-col gap-2 pointer-events-auto max-w-[65vw] sm:max-w-md">
+        <div class="glass rounded-2xl px-4 py-3 flex flex-wrap items-center gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-amber-700 flex items-center justify-center shadow-lg text-stone-950 font-black text-lg font-num">
+              J
+            </div>
+            <div>
+              <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-amber-50 leading-tight">3D 젠가</h1>
+              <p class="text-[11px] text-amber-200/70 font-medium">30개 원목 블록 · 이미지 전사</p>
+            </div>
+          </div>
+
+          <div class="h-7 w-px bg-amber-100/15 hidden sm:block"></div>
+
+          <!-- Mode Toggle -->
+          <div class="flex bg-black/30 p-1 rounded-xl border border-amber-100/10">
+            <button id="btn-mode-solo" class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all bg-amber-500 text-stone-950 shadow">
+              1인 도전
+            </button>
+            <button id="btn-mode-2p" class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all text-amber-100/75 hover:text-amber-50">
+              2인 대전
+            </button>
+          </div>
+        </div>
+
+        <!-- Status & Hover Block Pill Row -->
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Turn / Score -->
+          <div class="glass rounded-xl px-3.5 py-2 flex items-center gap-3">
+            <div id="turn-badge" class="flex items-center gap-1.5">
+              <span id="turn-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+              <span id="turn-text" class="text-xs sm:text-sm font-bold text-amber-50">솔로 플레이</span>
+            </div>
+            <div class="h-4 w-px bg-amber-100/15"></div>
+            <div class="text-xs sm:text-sm text-amber-200/80">
+              성공 <span id="score-val" class="font-num font-extrabold text-amber-400 text-sm sm:text-base ml-0.5">0</span>턴
+            </div>
+          </div>
+
+          <!-- Hovered / Active Block Indicator -->
+          <div id="hover-pill" class="glass rounded-xl px-3.5 py-2 flex items-center gap-2 transition-all duration-200 opacity-75">
+            <span class="text-[11px] text-amber-200/70">선택 블록</span>
+            <span id="hover-block-num" class="font-num font-extrabold text-sm text-amber-300">-</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top-Right: Action Buttons -->
+      <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+        <button id="btn-image-transfer" title="이미지 전사 설정" class="glass hover:bg-amber-500/25 active:scale-95 transition-all rounded-xl px-3 py-2.5 text-xs font-bold text-amber-200 flex items-center gap-1.5 border border-amber-400/30">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span>이미지 전사</span>
+        </button>
+        <input id="image-file-input" type="file" accept="image/*" class="hidden" />
+
+        <button id="btn-mute" title="소리 켜기/끄기" class="glass hover:bg-amber-500/20 active:scale-95 transition-all rounded-xl p-2.5 text-amber-100">
+          <svg id="icon-sound-on" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+          </svg>
+          <svg id="icon-sound-off" class="w-5 h-5 hidden text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6" />
+          </svg>
+        </button>
+
+        <button id="btn-reset-cam" title="시점 초기화" class="glass hover:bg-amber-500/20 active:scale-95 transition-all rounded-xl px-3 py-2.5 text-xs font-bold text-amber-100 flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          <span class="hidden sm:inline">시점 초기화</span>
+        </button>
+
+        <button id="btn-help" title="조작법 안내" class="glass hover:bg-amber-500/20 active:scale-95 transition-all rounded-xl p-2.5 text-amber-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </button>
+
+        <button id="btn-new-game" class="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-95 transition-all rounded-xl px-3.5 py-2.5 text-xs font-extrabold text-stone-950 shadow-lg shadow-amber-900/40">
+          새 게임
+        </button>
+      </div>
+    </div>
+
+    <!-- Middle-Right: Camera Height Slider -->
+    <div class="fixed right-3 sm:right-5 top-1/2 -translate-y-1/2 pointer-events-auto">
+      <div class="glass rounded-2xl px-2.5 py-3 flex flex-col items-center gap-1">
+        <span class="text-[10px] font-bold text-amber-200/80 tracking-wider">높이</span>
+        <button id="btn-cam-up" class="w-7 h-7 rounded-lg hover:bg-amber-500/25 flex items-center justify-center text-amber-200 transition-colors" title="카메라 올리기 (W / ↑)">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" /></svg>
+        </button>
+        <div class="vertical-slider-wrap">
+          <input id="cam-height-slider" type="range" min="1.5" max="15" step="0.1" value="3.0" class="cam-slider" />
+        </div>
+        <button id="btn-cam-down" class="w-7 h-7 rounded-lg hover:bg-amber-500/25 flex items-center justify-center text-amber-200 transition-colors" title="카메라 내리기 (S / ↓)">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" /></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Row: History & Contextual Guidance -->
+    <div class="flex flex-col sm:flex-row items-center sm:items-end justify-between gap-2.5">
+      <!-- Bottom-Left: Recent Pulled Blocks History -->
+      <div class="glass rounded-2xl px-3.5 py-2.5 pointer-events-auto w-full sm:w-auto sm:max-w-xs">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <span class="text-[11px] font-bold text-amber-200/75">최근 뽑은 블록</span>
+          <span id="tower-height-label" class="text-[11px] font-num font-bold text-amber-400/90">18층</span>
+        </div>
+        <div id="history-list" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-h-[26px]">
+          <span class="text-xs text-amber-100/40">아직 뽑은 블록이 없습니다</span>
+        </div>
+      </div>
+
+      <!-- Bottom-Center: Status / Phase Banner -->
+      <div class="flex flex-col items-center gap-2 pointer-events-auto">
+        <!-- Precision Push/Pull Assist Controls (visible when a block is selected) -->
+        <div id="assist-controls" class="hidden glass rounded-2xl px-3 py-1.5 items-center gap-2 border border-amber-400/30">
+          <button id="btn-push-neg" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 active:scale-95 text-amber-200 text-xs font-bold transition-all flex items-center gap-1">
+            <span>◀</span> 밀기
+          </button>
+          <span id="assist-block-label" class="font-num text-xs font-extrabold text-amber-400 px-1">#-</span>
+          <button id="btn-push-pos" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 active:scale-95 text-amber-200 text-xs font-bold transition-all flex items-center gap-1">
+            당기기 <span>▶</span>
+          </button>
+        </div>
+
+        <div id="phase-banner" class="glass pulse-ring rounded-2xl px-4 py-2.5 text-center max-w-md">
+          <p id="phase-text" class="text-xs sm:text-sm font-bold text-amber-100">
+            블록을 클릭하고 드래그해서 조심스럽게 뽑아내세요
+          </p>
+        </div>
+      </div>
+
+      <!-- Bottom-Right: Compact Controls Tip -->
+      <div class="hidden sm:flex glass rounded-2xl px-3.5 py-2 text-[11px] text-amber-200/75 flex-col gap-0.5 pointer-events-auto">
+        <div><span class="text-amber-400 font-bold">블록 드래그</span> : 밀고 당기기</div>
+        <div><span class="text-amber-400 font-bold">빈 공간 드래그</span> : 시점 회전</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Image Transfer Settings Panel -->
+  <div id="transfer-panel" class="fixed top-20 right-3 sm:right-5 z-30 hidden w-72 sm:w-80 glass rounded-2xl p-4 border border-amber-300/25 shadow-2xl">
+    <div class="flex items-center justify-between mb-3">
+      <div class="flex items-center gap-2">
+        <span class="text-base">🖼️</span>
+        <h3 class="text-sm font-extrabold text-amber-50">타워 이미지 전사</h3>
+      </div>
+      <button id="btn-close-transfer" class="w-7 h-7 rounded-lg hover:bg-white/10 flex items-center justify-center text-amber-200 text-xs">✕</button>
+    </div>
+
+    <!-- Image Preview / Upload Drop Zone -->
+    <div id="transfer-dropzone" class="relative rounded-xl border border-dashed border-amber-400/40 bg-black/30 p-3 mb-3 text-center cursor-pointer hover:bg-amber-500/10 transition-colors">
+      <img id="transfer-preview-img" class="hidden w-full h-24 object-cover rounded-lg mb-2 border border-white/10" alt="전사 이미지 미리보기" />
+      <p id="transfer-file-status" class="text-xs text-amber-100/85 font-semibold">클릭·드래그·붙여넣기(Ctrl+V)로 사진 선택</p>
+      <p class="text-[10px] text-amber-200/60 mt-0.5">같은 폴더의 3bceff75-184b-4bcf-821a-77509db3023e.jpg 자동 로드 지원</p>
+    </div>
+
+    <!-- Wrap Mode Selector -->
+    <div class="mb-3">
+      <div class="text-[11px] font-bold text-amber-200/80 mb-1.5">전사 방식</div>
+      <div class="grid grid-cols-3 gap-1 bg-black/30 p-1 rounded-xl border border-amber-100/10">
+        <button data-wrap="wrap4" class="wrap-mode-btn px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all bg-amber-500 text-stone-950 shadow">
+          4면 360°
+        </button>
+        <button data-wrap="wrap2" class="wrap-mode-btn px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all text-amber-100/75 hover:text-amber-50">
+          2면 앞·우
+        </button>
+        <button data-wrap="perFace" class="wrap-mode-btn px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all text-amber-100/75 hover:text-amber-50">
+          각 면 1장
+        </button>
+      </div>
+    </div>
+
+    <!-- Wood Grain Blend Slider -->
+    <div class="mb-3">
+      <div class="flex items-center justify-between text-[11px] mb-1">
+        <span class="font-bold text-amber-200/80">원목 나무결 블렌딩</span>
+        <span id="wood-blend-val" class="font-num font-bold text-amber-400">20%</span>
+      </div>
+      <input id="wood-blend-slider" type="range" min="0" max="60" step="2" value="20" class="w-full accent-amber-400 cursor-pointer" />
+    </div>
+
+    <!-- Show Number Badge on Photo Toggle -->
+    <label class="flex items-center justify-between text-xs text-amber-100/90 mb-3 cursor-pointer">
+      <span class="font-semibold">전사 면에도 블록 번호 표시</span>
+      <input id="toggle-photo-num" type="checkbox" checked class="w-4 h-4 accent-amber-400 rounded cursor-pointer" />
+    </label>
+
+    <!-- Actions -->
+    <div class="flex gap-2">
+      <button id="btn-pick-image" class="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-extrabold transition-all">
+        사진 불러오기
+      </button>
+      <button id="btn-clear-image" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-100 text-xs font-bold transition-all">
+        초기화
+      </button>
+    </div>
+  </div>
+
+  <!-- Fullscreen Drag & Drop Overlay -->
+  <div id="drop-overlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-stone-950/75 backdrop-blur-sm pointer-events-none">
+    <div class="glass border-2 border-dashed border-amber-400 rounded-3xl px-10 py-8 text-center">
+      <div class="text-4xl mb-2">🖼️</div>
+      <div class="text-lg font-black text-amber-50">이미지를 놓아 타워 전체에 전사하기</div>
+      <div class="text-xs text-amber-200/75 mt-1">JPG, PNG, WEBP 이미지를 지원합니다</div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-all duration-300 translate-y-[-8px]">
+    <div class="glass border border-amber-400/40 bg-stone-900/90 text-amber-200 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-2xl">
+      <span id="toast-msg"></span>
+    </div>
+  </div>
+
+  <!-- Game Over Modal -->
+  <div id="gameover-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+    <div class="glass rounded-3xl max-w-sm w-full p-6 text-center border border-amber-300/25 shadow-2xl">
+      <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-rose-500 to-amber-600 flex items-center justify-center text-3xl shadow-lg">
+        🪵
+      </div>
+      <h2 class="text-2xl font-black text-amber-50 mb-1">타워가 무너졌습니다!</h2>
+      <p id="gameover-subtitle" class="text-sm text-amber-200/80 mb-5">아슬아슬한 승부였어요.</p>
+
+      <div class="grid grid-cols-2 gap-3 mb-6">
+        <div class="glass-light rounded-2xl p-3">
+          <div class="text-[11px] text-amber-200/70 mb-0.5">총 성공 턴</div>
+          <div id="go-turns" class="font-num text-2xl font-extrabold text-amber-400">0</div>
+        </div>
+        <div class="glass-light rounded-2xl p-3">
+          <div class="text-[11px] text-amber-200/70 mb-0.5">붕괴 유발 블록</div>
+          <div id="go-block" class="font-num text-2xl font-extrabold text-rose-400">#-</div>
+        </div>
+      </div>
+
+      <button id="btn-retry" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-[0.98] transition-all text-stone-950 font-black text-base shadow-xl">
+        다시 도전하기
+      </button>
+    </div>
+  </div>
+
+  <!-- Help Modal -->
+  <div id="help-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+    <div class="glass rounded-3xl max-w-md w-full p-6 border border-amber-300/25 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-xl font-black text-amber-50">조작법 및 규칙</h2>
+        <button id="btn-close-help" class="w-8 h-8 rounded-xl hover:bg-white/10 flex items-center justify-center text-amber-200">✕</button>
+      </div>
+      <ul class="space-y-3 text-sm text-amber-100/90 leading-relaxed mb-6">
+        <li class="flex gap-2.5">
+          <span class="text-amber-400 font-bold">1.</span>
+          <span><b>시점 조작:</b> 빈 공간을 드래그해 회전, 마우스 휠로 확대/축소, 우측 슬라이더 또는 <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-xs">W/S</kbd> · <kbd class="px-1.5 py-0.5 bg-white/10 rounded text-xs">↑/↓</kbd> 키로 높이를 조절합니다.</span>
+        </li>
+        <li class="flex gap-2.5">
+          <span class="text-amber-400 font-bold">2.</span>
+          <span><b>블록 뽑기:</b> 맨 위층을 제외한 1~54번 블록을 클릭하고 길이 방향으로 부드럽게 당기거나 밀어 뽑아냅니다.</span>
+        </li>
+        <li class="flex gap-2.5">
+          <span class="text-amber-400 font-bold">3.</span>
+          <span><b>블록 제거:</b> 블록이 타워에서 완전히 빠져나오면 자동으로 사라지며, 타워가 무너지지 않고 안정되면 다음 턴으로 넘어갑니다.</span>
+        </li>
+        <li class="flex gap-2.5">
+          <span class="text-amber-400 font-bold">4.</span>
+          <span><b>승패 판정:</b> 타워가 무너지거나 다른 블록이 테이블에 떨어지면 게임이 종료됩니다.</span>
+        </li>
+      </ul>
+      <button id="btn-help-ok" class="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold transition-all">
+        확인
+      </button>
+    </div>
+  </div>
+
+  <!-- Main 3D Game Script -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import * as CANNON from 'cannon-es';
+
+    /* =========================================================================
+       1. CONSTANTS & GAME STATE
+       ========================================================================= */
+    const BLOCK_L = 3.0;          // Length
+    const BLOCK_W = 1.0;          // Width
+    const BLOCK_H = 0.6;          // Height
+    const BLOCK_GAP = 0.036;      // 3.6% clearance between side-by-side blocks to prevent wedging
+    const INITIAL_LAYERS = 10;    // 10 layers x 3 = 30 blocks
+    const TOWER_W = 3 * BLOCK_W + 2 * BLOCK_GAP;
+    const TOWER_H = INITIAL_LAYERS * BLOCK_H;
+    const TOWER_CENTER_Y = TOWER_H / 2;
+    const TABLE_Y = 0;
+
+    // Default attached image filename (auto-loaded when served alongside the HTML file)
+    const DEFAULT_TRANSFER_IMAGE = './3bceff75-184b-4bcf-821a-77509db3023e.jpg';
+
+    // Image transfer configuration state
+    const TransferState = {
+      image: null,                // Loaded HTMLImageElement
+      mode: 'wrap4',              // 'wrap4' (360 panorama) | 'wrap2' (2-side corner) | 'perFace'
+      woodBlend: 0.20,            // 0.0 ~ 0.60 wood grain multiply overlay intensity
+      showNumOnPhoto: true,       // Draw compact number badge on photo-transferred faces
+      fileName: '',
+    };
+
+    const GameState = {
+      mode: 'solo',               // 'solo' | '2p'
+      phase: 'PLAYING',           // 'PLAYING' | 'PULLING' | 'PLACING' | 'SETTLING' | 'GAMEOVER'
+      currentPlayer: 1,           // 1 or 2
+      turns: 0,
+      history: [],
+      isMuted: false,
+      hoveredBlock: null,
+      selectedBlock: null,        // Currently selected block for precision assist
+      activeBlock: null,
+      lastTouchedBlockNum: null,
+      settleTimer: 0,
+      towerTopLayer: INITIAL_LAYERS - 1, // 0-indexed highest occupied layer
+    };
+
+    /* =========================================================================
+       2. PROCEDURAL WEB AUDIO ENGINE (No External Files)
+       ========================================================================= */
+    class WoodAudio {
+      constructor() {
+        this.ctx = null;
+        this.lastHitTime = 0;
+        this.slideGain = null;
+        this.slideFilter = null;
+      }
+
+      init() {
+        if (this.ctx) {
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          return;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        this.ctx = new AudioCtx();
+        this._setupSlideNoise();
+      }
+
+      _setupSlideNoise() {
+        if (!this.ctx) return;
+        const bufferSize = this.ctx.sampleRate * 2;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * 0.5;
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        noise.loop = true;
+
+        this.slideFilter = this.ctx.createBiquadFilter();
+        this.slideFilter.type = 'bandpass';
+        this.slideFilter.frequency.value = 650;
+        this.slideFilter.Q.value = 2.2;
+
+        this.slideGain = this.ctx.createGain();
+        this.slideGain.gain.value = 0;
+
+        noise.connect(this.slideFilter);
+        this.slideFilter.connect(this.slideGain);
+        this.slideGain.connect(this.ctx.destination);
+        noise.start();
+      }
+
+      setSlideIntensity(speed) {
+        if (!this.ctx || !this.slideGain || GameState.isMuted) {
+          if (this.slideGain && this.ctx) {
+            this.slideGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+          }
+          return;
+        }
+        const vol = Math.min(0.12, Math.max(0, (speed - 0.15) * 0.025));
+        this.slideGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.04);
+        this.slideFilter.frequency.setTargetAtTime(500 + Math.min(800, speed * 120), this.ctx.currentTime, 0.05);
+      }
+
+      playWoodHit(intensity = 0.5) {
+        if (GameState.isMuted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        if (now - this.lastHitTime < 0.035) return; // throttle
+        this.lastHitTime = now;
+
+        const vol = Math.min(0.45, Math.max(0.03, intensity * 0.35));
+
+        // 1) Woody resonant body (short pitched sine/triangle)
+        const osc = this.ctx.createOscillator();
+        const oscGain = this.ctx.createGain();
+        osc.type = 'triangle';
+        const baseFreq = 320 + Math.random() * 260;
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.55, now + 0.065);
+
+        oscGain.gain.setValueAtTime(vol, now);
+        oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+
+        osc.connect(oscGain);
+        oscGain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.08);
+
+        // 2) Crisp wood knock transient (filtered noise burst)
+        const bufLen = Math.floor(this.ctx.sampleRate * 0.035);
+        const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) {
+          ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.25));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buf;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1100 + Math.random() * 600;
+        filter.Q.value = 1.5;
+
+        const nGain = this.ctx.createGain();
+        nGain.gain.setValueAtTime(vol * 0.9, now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+
+        noise.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(this.ctx.destination);
+        noise.start(now);
+      }
+
+      playPlaceClick() {
+        this.playWoodHit(0.75);
+      }
+
+      playSelectTap() {
+        this.playWoodHit(0.28);
+      }
+
+      playCollapseCascade() {
+        if (GameState.isMuted) return;
+        this.init();
+        for (let i = 0; i < 8; i++) {
+          setTimeout(() => {
+            this.playWoodHit(0.45 + Math.random() * 0.5);
+          }, i * 55 + Math.random() * 40);
+        }
+      }
+    }
+
+    const audio = new WoodAudio();
+
+    /* =========================================================================
+       3. PROCEDURAL TEXTURES (High-Res Wood Grain + Laser-Engraved Numbers)
+       ========================================================================= */
+    const WOOD_PALETTES = [
+      { base: '#e2c199', grain: '#c49a6c', dark: '#a67b4f' }, // Light Oak
+      { base: '#e8cfa8', grain: '#cfa87a', dark: '#b38959' }, // Birch
+      { base: '#d9b184', grain: '#bc8d5b', dark: '#9c6e3f' }, // Beech
+      { base: '#e5c69d', grain: '#c99f6e', dark: '#a87d4c' }, // Maple
+      { base: '#d5aa7c', grain: '#b88654', dark: '#946537' }, // Warm Ash
+    ];
+
+    function drawWoodGrain(ctx, w, h, palette, seed) {
+      // Base fill
+      ctx.fillStyle = palette.base;
+      ctx.fillRect(0, 0, w, h);
+
+      // Soft longitudinal gradient for natural depth
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, 'rgba(255,255,255,0.08)');
+      grad.addColorStop(0.5, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, 'rgba(60,30,10,0.12)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Pseudo-random wood fibers
+      let s = seed * 9301 + 49297;
+      const rand = () => {
+        s = (s * 9301 + 49297) % 233280;
+        return s / 233280;
+      };
+
+      // Fine grain lines
+      for (let i = 0; i < 65; i++) {
+        const y = rand() * h;
+        const thickness = 0.6 + rand() * 2.2;
+        ctx.strokeStyle = rand() > 0.35 ? palette.grain : palette.dark;
+        ctx.globalAlpha = 0.12 + rand() * 0.22;
+        ctx.lineWidth = thickness;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        const waveAmp = (rand() - 0.5) * 14;
+        ctx.bezierCurveTo(w * 0.33, y + waveAmp, w * 0.66, y - waveAmp, w, y + (rand() - 0.5) * 6);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1.0;
+
+      // Subtle bevel border around edge of face
+      ctx.strokeStyle = 'rgba(72, 42, 18, 0.24)';
+      ctx.lineWidth = Math.max(2, Math.min(w, h) * 0.03);
+      ctx.strokeRect(0, 0, w, h);
+    }
+
+    function drawLaserNumber(ctx, w, h, numStr, fontSize) {
+      ctx.save();
+      ctx.translate(w / 2, h / 2);
+
+      // Subtle engraved pill/frame behind number
+      const boxW = fontSize * (numStr.length > 1 ? 1.85 : 1.45);
+      const boxH = fontSize * 1.28;
+      ctx.fillStyle = 'rgba(70, 38, 15, 0.11)';
+      ctx.strokeStyle = 'rgba(74, 40, 14, 0.42)';
+      ctx.lineWidth = Math.max(2, fontSize * 0.06);
+      const r = boxH * 0.24;
+      ctx.beginPath();
+      ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, r);
+      ctx.fill();
+      ctx.stroke();
+
+      // Laser-burned dark brown text with subtle inner highlight
+      ctx.font = `800 ${fontSize}px 'Outfit', sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Slight bottom-right light edge (emboss/deboss feel)
+      ctx.fillStyle = 'rgba(255, 240, 215, 0.45)';
+      ctx.fillText(numStr, 1.5, 2.0);
+
+      // Deep burned laser engraving
+      ctx.fillStyle = '#381e0c';
+      ctx.fillText(numStr, 0, 0.5);
+
+      ctx.restore();
+    }
+
+    function drawWoodOverlay(ctx, w, h, palette, seed, strength) {
+      if (strength <= 0.005) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      let s = seed * 9301 + 49297;
+      const rand = () => {
+        s = (s * 9301 + 49297) % 233280;
+        return s / 233280;
+      };
+      for (let i = 0; i < 48; i++) {
+        const y = rand() * h;
+        ctx.strokeStyle = rand() > 0.4 ? palette.grain : palette.dark;
+        ctx.globalAlpha = strength * (0.35 + rand() * 0.65);
+        ctx.lineWidth = 0.8 + rand() * 2.4;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        const wave = (rand() - 0.5) * 12;
+        ctx.bezierCurveTo(w * 0.33, y + wave, w * 0.66, y - wave, w, y + (rand() - 0.5) * 5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawCornerNumberBadge(ctx, w, h, numStr) {
+      ctx.save();
+      const pad = Math.max(8, Math.round(h * 0.09));
+      const fontSize = Math.round(h * 0.24);
+      ctx.font = `800 ${fontSize}px 'Outfit', sans-serif`;
+      const textW = ctx.measureText(numStr).width;
+      const boxW = Math.max(fontSize * 1.45, textW + pad * 1.6);
+      const boxH = fontSize * 1.32;
+      const x = w - boxW - pad;
+      const y = h - boxH - pad;
+
+      ctx.fillStyle = 'rgba(28, 17, 9, 0.58)';
+      ctx.strokeStyle = 'rgba(255, 226, 184, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(x, y, boxW, boxH, boxH * 0.28);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fff5e6';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(numStr, x + boxW / 2, y + boxH / 2 + 0.5);
+      ctx.restore();
+    }
+
+    // Compute exact normalized UV rectangle on one of the 4 outer tower walls:
+    // Side 0: +Z (Front), Side 1: +X (Right), Side 2: -Z (Back), Side 3: -X (Left)
+    // BoxGeometry material index order: 0:+X, 1:-X, 2:+Y, 3:-Y, 4:+Z, 5:-Z
+    function getOuterFaceTransferRect(layer, slot, faceIdx) {
+      if (layer < 0 || layer >= INITIAL_LAYERS) return null;
+      const isRotated = layer % 2 === 1;
+      const halfW = TOWER_W / 2;
+      const longU0 = (halfW - BLOCK_L / 2) / TOWER_W;
+      const longU1 = (halfW + BLOCK_L / 2) / TOWER_W;
+      const v0 = 1 - (layer + 1) / INITIAL_LAYERS;
+      const v1 = 1 - layer / INITIAL_LAYERS;
+
+      if (!isRotated) {
+        const z = slot * (BLOCK_W + BLOCK_GAP);
+        if (faceIdx === 4 && slot === 1) {
+          return { side: 0, u0: longU0, u1: longU1, v0, v1 };
+        }
+        if (faceIdx === 5 && slot === -1) {
+          return { side: 2, u0: longU0, u1: longU1, v0, v1 };
+        }
+        if (faceIdx === 0) {
+          const zLeft = z + BLOCK_W / 2;
+          const zRight = z - BLOCK_W / 2;
+          return { side: 1, u0: (halfW - zLeft) / TOWER_W, u1: (halfW - zRight) / TOWER_W, v0, v1 };
+        }
+        if (faceIdx === 1) {
+          const zLeft = z - BLOCK_W / 2;
+          const zRight = z + BLOCK_W / 2;
+          return { side: 3, u0: (zLeft + halfW) / TOWER_W, u1: (zRight + halfW) / TOWER_W, v0, v1 };
+        }
+      } else {
+        const x = slot * (BLOCK_W + BLOCK_GAP);
+        if (faceIdx === 1) {
+          const xLeft = x - BLOCK_W / 2;
+          const xRight = x + BLOCK_W / 2;
+          return { side: 0, u0: (xLeft + halfW) / TOWER_W, u1: (xRight + halfW) / TOWER_W, v0, v1 };
+        }
+        if (faceIdx === 0) {
+          const xLeft = x + BLOCK_W / 2;
+          const xRight = x - BLOCK_W / 2;
+          return { side: 2, u0: (halfW - xLeft) / TOWER_W, u1: (halfW - xRight) / TOWER_W, v0, v1 };
+        }
+        if (faceIdx === 4 && slot === 1) {
+          return { side: 1, u0: longU0, u1: longU1, v0, v1 };
+        }
+        if (faceIdx === 5 && slot === -1) {
+          return { side: 3, u0: longU0, u1: longU1, v0, v1 };
+        }
+      }
+      return null;
+    }
+
+    function getImageCropRect(imgW, imgH, targetAspect) {
+      const imgAspect = imgW / imgH;
+      let cropX = 0, cropY = 0, cropW = imgW, cropH = imgH;
+      if (imgAspect > targetAspect) {
+        cropW = imgH * targetAspect;
+        cropX = (imgW - cropW) / 2;
+      } else {
+        cropH = imgW / targetAspect;
+        cropY = (imgH - cropH) * 0.35; // slight upward bias to preserve portraits
+      }
+      return { cropX, cropY, cropW, cropH };
+    }
+
+    function drawTransferredFace(ctx, w, h, rect, palette, seed, numStr) {
+      const img = TransferState.image;
+      const imgW = img.naturalWidth || img.width;
+      const imgH = img.naturalHeight || img.height;
+
+      let targetAspect, globalU0, globalU1;
+      if (TransferState.mode === 'wrap4') {
+        targetAspect = (4 * TOWER_W) / TOWER_H;
+        globalU0 = (rect.side + rect.u0) / 4;
+        globalU1 = (rect.side + rect.u1) / 4;
+      } else if (TransferState.mode === 'wrap2') {
+        targetAspect = (2 * TOWER_W) / TOWER_H;
+        const subSide = rect.side % 2;
+        globalU0 = (subSide + rect.u0) / 2;
+        globalU1 = (subSide + rect.u1) / 2;
+      } else {
+        targetAspect = TOWER_W / TOWER_H;
+        globalU0 = rect.u0;
+        globalU1 = rect.u1;
+      }
+
+      const { cropX, cropY, cropW, cropH } = getImageCropRect(imgW, imgH, targetAspect);
+      const sx = cropX + globalU0 * cropW;
+      const sy = cropY + rect.v0 * cropH;
+      const sw = Math.max(1, (globalU1 - globalU0) * cropW);
+      const sh = Math.max(1, (rect.v1 - rect.v0) * cropH);
+
+      // 1) Base wood coat underneath for natural edge feel
+      ctx.fillStyle = palette.base;
+      ctx.fillRect(0, 0, w, h);
+
+      // 2) Draw exact projected slice of the attached image
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+
+      // 3) Subtle wood fiber blend so the image looks genuinely heat-transferred onto wood
+      drawWoodOverlay(ctx, w, h, palette, seed, TransferState.woodBlend);
+
+      // 4) Tactile edge bevel so individual wooden blocks remain distinct
+      ctx.strokeStyle = 'rgba(58, 32, 14, 0.24)';
+      ctx.lineWidth = Math.max(2, Math.min(w, h) * 0.028);
+      ctx.strokeRect(0, 0, w, h);
+
+      // 5) Optional compact number badge in the corner
+      if (TransferState.showNumOnPhoto) {
+        drawCornerNumberBadge(ctx, w, h, numStr);
+      }
+    }
+
+    function makeFaceMaterial(w, h, palette, seed, numStr, fontSize, transferRect, roughness) {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      if (TransferState.image && transferRect) {
+        drawTransferredFace(ctx, w, h, transferRect, palette, seed, numStr);
+      } else {
+        drawWoodGrain(ctx, w, h, palette, seed);
+        drawLaserNumber(ctx, w, h, numStr, fontSize);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return new THREE.MeshStandardMaterial({
+        map: tex,
+        roughness: TransferState.image && transferRect ? 0.46 : roughness,
+        metalness: 0.04,
+      });
+    }
+
+    function createBlockMaterials(blockNum, layer = -1, slot = 0) {
+      const palette = WOOD_PALETTES[blockNum % WOOD_PALETTES.length];
+      const numStr = String(blockNum);
+
+      // Outer vertical faces get high-res transferred image slices when an image is active
+      const rectPosX = getOuterFaceTransferRect(layer, slot, 0);
+      const rectNegX = getOuterFaceTransferRect(layer, slot, 1);
+      const rectPosZ = getOuterFaceTransferRect(layer, slot, 4);
+      const rectNegZ = getOuterFaceTransferRect(layer, slot, 5);
+
+      const matPosX = makeFaceMaterial(256, 160, palette, blockNum * 6 + 1, numStr, 78, rectPosX, 0.58);
+      const matNegX = makeFaceMaterial(256, 160, palette, blockNum * 6 + 2, numStr, 78, rectNegX, 0.58);
+      const matTop  = makeFaceMaterial(512, 192, palette, blockNum * 6 + 3, numStr, 86, null, 0.52);
+      const matPosZ = makeFaceMaterial(768, 160, palette, blockNum * 6 + 4, numStr, 72, rectPosZ, 0.55);
+      const matNegZ = makeFaceMaterial(768, 160, palette, blockNum * 6 + 5, numStr, 72, rectNegZ, 0.55);
+
+      // BoxGeometry face order: +X, -X (ends), +Y, -Y (top/bottom), +Z, -Z (long sides)
+      return [matPosX, matNegX, matTop, matTop, matPosZ, matNegZ];
+    }
+
+    function disposeMaterials(materials) {
+      const unique = new Set(materials);
+      unique.forEach(m => {
+        if (m.map) m.map.dispose();
+        m.dispose();
+      });
+    }
+
+    function applyTransferToAllBlocks() {
+      for (const b of blocks) {
+        const oldMats = b.materials;
+        const newMats = createBlockMaterials(b.num, b.initLayer, b.initSlot);
+        b.materials = newMats;
+        b.mesh.material = newMats;
+        disposeMaterials(oldMats);
+
+        if (b === GameState.hoveredBlock || b === GameState.selectedBlock || b === GameState.activeBlock) {
+          setBlockHighlight(b, true);
+        }
+      }
+    }
+
+    function createTableTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 1024;
+      const ctx = canvas.getContext('2d');
+
+      // Rich dark walnut wood tabletop
+      ctx.fillStyle = '#4a3121';
+      ctx.fillRect(0, 0, 1024, 1024);
+
+      const plankCount = 8;
+      const plankH = 1024 / plankCount;
+      for (let p = 0; p < plankCount; p++) {
+        const y0 = p * plankH;
+        const shade = (p % 2 === 0) ? '#4e3423' : '#432b1c';
+        ctx.fillStyle = shade;
+        ctx.fillRect(0, y0, 1024, plankH);
+
+        // Grain lines
+        for (let i = 0; i < 45; i++) {
+          const y = y0 + Math.random() * plankH;
+          ctx.strokeStyle = Math.random() > 0.5 ? '#352014' : '#63442f';
+          ctx.globalAlpha = 0.16 + Math.random() * 0.2;
+          ctx.lineWidth = 1 + Math.random() * 3;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.bezierCurveTo(340, y + (Math.random() - 0.5) * 18, 680, y + (Math.random() - 0.5) * 18, 1024, y);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+
+        // Plank seam
+        ctx.fillStyle = 'rgba(20, 10, 5, 0.45)';
+        ctx.fillRect(0, y0, 1024, 2);
+      }
+
+      // Subtle warm vignette on tabletop
+      const rad = ctx.createRadialGradient(512, 512, 120, 512, 512, 560);
+      rad.addColorStop(0, 'rgba(255, 220, 175, 0.08)');
+      rad.addColorStop(1, 'rgba(15, 8, 4, 0.35)');
+      ctx.fillStyle = rad;
+      ctx.fillRect(0, 0, 1024, 1024);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    /* =========================================================================
+       4. THREE.JS SCENE, LIGHTING & CAMERA
+       ========================================================================= */
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#1c140f');
+    scene.fog = new THREE.FogExp2('#1c140f', 0.018);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 120);
+    camera.position.set(8.2, TOWER_CENTER_Y + 2.4, 8.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    container.appendChild(renderer.domElement);
+
+    // OrbitControls
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.target.set(0, TOWER_CENTER_Y, 0);
+    controls.minDistance = 5.0;
+    controls.maxDistance = 26;
+    controls.maxPolarAngle = Math.PI * 0.485; // prevent going under table
+    controls.minPolarAngle = 0.15;
+
+    // Warm Studio Lighting
+    const hemiLight = new THREE.HemisphereLight('#fff4e4', '#3b281c', 0.85);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight('#fff0d8', 1.85);
+    keyLight.position.set(11, 20, 10);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 45;
+    const d = 12;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d + 6;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0004;
+    scene.add(keyLight);
+
+    // Subtle cool-warm Rim Light for crisp block edges
+    const rimLight = new THREE.DirectionalLight('#d8e6ff', 0.65);
+    rimLight.position.set(-12, 12, -10);
+    scene.add(rimLight);
+
+    // Warm local fill light
+    const fillLight = new THREE.PointLight('#ffbe78', 0.9, 28, 1.5);
+    fillLight.position.set(-6, 7, 8);
+    scene.add(fillLight);
+
+    // Luxury Round Wood Table
+    const tableTex = createTableTexture();
+    const tableGeo = new THREE.CylinderGeometry(11.5, 11.8, 0.8, 64);
+    const tableMat = new THREE.MeshStandardMaterial({
+      map: tableTex,
+      roughness: 0.34,
+      metalness: 0.08,
+    });
+    const tableMesh = new THREE.Mesh(tableGeo, tableMat);
+    tableMesh.position.y = -0.4;
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    // Subtle decorative brass rim around table
+    const rimGeo = new THREE.TorusGeometry(11.65, 0.08, 16, 80);
+    const rimMat = new THREE.MeshStandardMaterial({ color: '#b5894c', roughness: 0.3, metalness: 0.75 });
+    const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+    rimMesh.rotation.x = Math.PI / 2;
+    rimMesh.position.y = -0.02;
+    scene.add(rimMesh);
+
+    // Subtle center mat guide on table
+    const matRingGeo = new THREE.RingGeometry(2.35, 2.45, 48);
+    const matRingMat = new THREE.MeshBasicMaterial({ color: '#d4a373', transparent: true, opacity: 0.18, side: THREE.DoubleSide });
+    const matRing = new THREE.Mesh(matRingGeo, matRingMat);
+    matRing.rotation.x = -Math.PI / 2;
+    matRing.position.y = 0.005;
+    scene.add(matRing);
+
+    /* =========================================================================
+       5. CANNON-ES PHYSICS WORLD
+       ========================================================================= */
+    const world = new CANNON.World();
+    world.gravity.set(0, -16, 0);
+    world.broadphase = new CANNON.SAPBroadphase(world);
+    world.allowSleep = true;
+    world.solver.iterations = 20;
+    world.solver.tolerance = 0.001;
+
+    const woodPhysMat = new CANNON.Material('wood');
+    const slidingPhysMat = new CANNON.Material('sliding');
+    const tablePhysMat = new CANNON.Material('table');
+
+    // Default block-to-block friction: stable tower without sticking
+    const woodWoodContact = new CANNON.ContactMaterial(woodPhysMat, woodPhysMat, {
+      friction: 1.82,
+      restitution: 0.01,
+      contactEquationStiffness: 1e7,
+      contactEquationRelaxation: 4,
+    });
+    // Low-friction contact when actively sliding/pulling a block out
+    const slidingWoodContact = new CANNON.ContactMaterial(slidingPhysMat, woodPhysMat, {
+      friction: 0.0001,
+      restitution: 1.18,
+      contactEquationStiffness: 1e7,
+      contactEquationRelaxation: 4,
+    });
+    const slidingTableContact = new CANNON.ContactMaterial(slidingPhysMat, tablePhysMat, {
+      friction: 0.15,
+      restitution: 0.01,
+    });
+    const woodTableContact = new CANNON.ContactMaterial(woodPhysMat, tablePhysMat, {
+      friction: 0.5,
+      restitution: 0.02,
+      contactEquationStiffness: 1e7,
+      contactEquationRelaxation: 4,
+    });
+    world.addContactMaterial(woodWoodContact);
+    world.addContactMaterial(slidingWoodContact);
+    world.addContactMaterial(slidingTableContact);
+    world.addContactMaterial(woodTableContact);
+
+    // Static Table Physics Body
+    const tableBody = new CANNON.Body({
+      mass: 0,
+      material: tablePhysMat,
+      shape: new CANNON.Cylinder(11.5, 11.8, 0.8, 32),
+      position: new CANNON.Vec3(0, -0.4, 0),
+    });
+    world.addBody(tableBody);
+
+    /* =========================================================================
+       6. BLOCK MANAGEMENT & TOWER GENERATION
+       ========================================================================= */
+    const blocks = []; // { id, num, mesh, body, materials, layerIndex }
+    const removingEffects = []; // { mesh, materials, elapsed, duration }
+    const sharedBlockGeo = new THREE.BoxGeometry(BLOCK_L, BLOCK_H, BLOCK_W);
+    const sharedBlockShape = new CANNON.Box(new CANNON.Vec3(BLOCK_L / 2, BLOCK_H / 2, BLOCK_W / 2));
+
+    function clearTower() {
+      for (const b of blocks) {
+        scene.remove(b.mesh);
+        world.removeBody(b.body);
+        disposeMaterials(b.materials);
+      }
+      blocks.length = 0;
+
+      for (const fx of removingEffects) {
+        scene.remove(fx.mesh);
+        disposeMaterials(fx.materials);
+      }
+      removingEffects.length = 0;
+      clearPlacementSlots();
+    }
+
+    function buildTower() {
+      clearTower();
+
+      let num = 1;
+      for (let layer = 0; layer < INITIAL_LAYERS; layer++) {
+        const isRotated = layer % 2 === 1;
+        const y = BLOCK_H / 2 + layer * BLOCK_H;
+
+        for (let slot = -1; slot <= 1; slot++) {
+          const offset = slot * (BLOCK_W + BLOCK_GAP);
+          const x = isRotated ? offset : 0;
+          const z = isRotated ? 0 : offset;
+
+          const materials = createBlockMaterials(num, layer, slot);
+          const mesh = new THREE.Mesh(sharedBlockGeo, materials);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.position.set(x, y, z);
+          if (isRotated) mesh.rotation.y = Math.PI / 2;
+
+          const body = new CANNON.Body({
+            mass: 1.0,
+            material: woodPhysMat,
+            shape: sharedBlockShape,
+            position: new CANNON.Vec3(x, y, z),
+            linearDamping: 0.16,
+            angularDamping: 0.28,
+            sleepSpeedLimit: 0.14,
+            sleepTimeLimit: 0.55,
+          });
+          if (isRotated) {
+            body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), Math.PI / 2);
+          }
+
+          // Start asleep so the tower is 100% stable on spawn
+          body.sleep();
+
+          const blockObj = {
+            id: num,
+            num,
+            mesh,
+            body,
+            materials,
+            layerIndex: layer,
+            initLayer: layer,
+            initSlot: slot,
+          };
+          mesh.userData.block = blockObj;
+
+          body.addEventListener('collide', (e) => {
+            const relVel = Math.abs(e.contact.getImpactVelocityAlongNormal());
+            if (relVel > 1.2) {
+              audio.playWoodHit(Math.min(1, relVel / 7));
+            }
+          });
+
+          scene.add(mesh);
+          world.addBody(body);
+          blocks.push(blockObj);
+          num++;
+        }
+      }
+
+      GameState.phase = 'PLAYING';
+      GameState.currentPlayer = 1;
+      GameState.turns = 0;
+      GameState.history = [];
+      GameState.hoveredBlock = null;
+      GameState.selectedBlock = null;
+      GameState.activeBlock = null;
+      GameState.lastTouchedBlockNum = null;
+      GameState.towerTopLayer = INITIAL_LAYERS - 1;
+      hideGuideArrows();
+      updateAssistUI();
+
+      updateHUD();
+      setPhaseBanner('블록을 클릭하고 드래그해서 조심스럽게 뽑아내세요');
+      document.getElementById('gameover-modal').classList.add('hidden');
+      document.getElementById('gameover-modal').classList.remove('flex');
+    }
+
+    function wakeAllBlocks() {
+      for (const b of blocks) {
+        b.body.wakeUp();
+      }
+    }
+
+    /* =========================================================================
+       7. TOP LAYER & PLACEMENT SLOTS LOGIC
+       ========================================================================= */
+    const slotMeshes = [];
+    let hoveredSlot = null;
+
+    function getTowerLayerStats(excludeBlock = null) {
+      // Group blocks by approximate layer index
+      const layerCounts = new Map();
+      let maxLayer = 0;
+      for (const b of blocks) {
+        if (b === excludeBlock) continue;
+        const distFromCenter = Math.hypot(b.body.position.x, b.body.position.z);
+        if (distFromCenter > BLOCK_L * 1.2) continue;
+        const lIdx = Math.max(0, Math.round((b.body.position.y - BLOCK_H / 2) / BLOCK_H));
+        layerCounts.set(lIdx, (layerCounts.get(lIdx) || 0) + 1);
+        if (lIdx > maxLayer) maxLayer = lIdx;
+      }
+      return { maxLayer, topCount: layerCounts.get(maxLayer) || 0, layerCounts };
+    }
+
+    function isBlockPullable(block) {
+      const { maxLayer, topCount } = getTowerLayerStats();
+      const bLayer = Math.max(0, Math.round((block.body.position.y - BLOCK_H / 2) / BLOCK_H));
+      // Standard Jenga rule: cannot take from the topmost incomplete layer,
+      // and if top layer is incomplete (<3), cannot take from the layer directly below it either.
+      if (topCount < 3) {
+        return bLayer < maxLayer - 1;
+      } else {
+        return bLayer < maxLayer;
+      }
+    }
+
+    function clearPlacementSlots() {
+      for (const s of slotMeshes) {
+        scene.remove(s);
+        s.geometry.dispose();
+        s.material.dispose();
+      }
+      slotMeshes.length = 0;
+      hoveredSlot = null;
+    }
+
+    function showPlacementSlots() {
+      clearPlacementSlots();
+      const { maxLayer, topCount } = getTowerLayerStats(GameState.activeBlock);
+      const targetLayer = topCount >= 3 ? maxLayer + 1 : maxLayer;
+      GameState.towerTopLayer = targetLayer;
+
+      const isRotated = targetLayer % 2 === 1;
+      const y = BLOCK_H / 2 + targetLayer * BLOCK_H;
+
+      // Determine which of the 3 slots (-1, 0, 1) are already occupied in targetLayer
+      const occupiedSlots = new Set();
+      if (topCount < 3) {
+        for (const b of blocks) {
+          if (b === GameState.activeBlock) continue;
+          const bLayer = Math.max(0, Math.round((b.body.position.y - BLOCK_H / 2) / BLOCK_H));
+          if (bLayer === targetLayer) {
+            const coord = isRotated ? b.body.position.x : b.body.position.z;
+            const slotIdx = Math.round(coord / (BLOCK_W + BLOCK_GAP));
+            occupiedSlots.add(Math.max(-1, Math.min(1, slotIdx)));
+          }
+        }
+      }
+
+      for (let slot = -1; slot <= 1; slot++) {
+        if (occupiedSlots.has(slot)) continue;
+        const offset = slot * (BLOCK_W + BLOCK_GAP);
+        const x = isRotated ? offset : 0;
+        const z = isRotated ? 0 : offset;
+
+        const geo = new THREE.BoxGeometry(BLOCK_L * 0.98, BLOCK_H * 0.96, BLOCK_W * 0.94);
+        const mat = new THREE.MeshStandardMaterial({
+          color: '#fbbf24',
+          emissive: '#f59e0b',
+          emissiveIntensity: 0.45,
+          transparent: true,
+          opacity: 0.32,
+          roughness: 0.3,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(x, y, z);
+        if (isRotated) mesh.rotation.y = Math.PI / 2;
+        mesh.userData.slotInfo = { x, y, z, isRotated, layer: targetLayer };
+        scene.add(mesh);
+        slotMeshes.push(mesh);
+      }
+
+      // Smoothly lift camera target slightly toward the top so player can see slots clearly
+      const targetCamY = Math.min(15, Math.max(controls.target.y, y - 1.2));
+      setCameraHeight(targetCamY);
+    }
+
+    function placeBlockInSlot(slotInfo) {
+      const b = GameState.activeBlock;
+      if (!b) return;
+
+      clearPlacementSlots();
+
+      // Re-enable physics & drop gently from slightly above
+      b.body.material = woodPhysMat;
+      b.body.type = CANNON.Body.DYNAMIC;
+      b.body.mass = 1.0;
+      b.body.updateMassProperties();
+      b.body.collisionResponse = true;
+      b.body.position.set(slotInfo.x, slotInfo.y + 0.22, slotInfo.z);
+      b.body.velocity.set(0, -0.5, 0);
+      b.body.angularVelocity.set(0, 0, 0);
+      if (slotInfo.isRotated) {
+        b.body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), Math.PI / 2);
+      } else {
+        b.body.quaternion.set(0, 0, 0, 1);
+      }
+      b.body.wakeUp();
+      b.layerIndex = slotInfo.layer;
+
+      audio.playPlaceClick();
+
+      GameState.history.unshift(b.num);
+      if (GameState.history.length > 12) GameState.history.pop();
+
+      setBlockHighlight(b, false);
+      GameState.activeBlock = null;
+      GameState.selectedBlock = null;
+      hideGuideArrows();
+      updateAssistUI();
+      GameState.phase = 'SETTLING';
+      GameState.settleTimer = 1.2; // Wait 1.2s to verify tower stability
+      setPhaseBanner('타워가 안정되는 중...');
+      updateHUD();
+    }
+
+    /* =========================================================================
+       8. INTERACTION (RAYCASTING, 3D GUIDE ARROWS, PULLING & PLACING)
+       ========================================================================= */
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const dragPlane = new THREE.Plane();
+    const dragIntersect = new THREE.Vector3();
+
+    let dragOffset = new THREE.Vector3();
+    let blockAxisWorld = new THREE.Vector3();
+    let dragTargetWorld = new THREE.Vector3();
+    let assistPushDir = 0; // -1, 0, +1 for button/keyboard precision push/pull
+
+    // 3D Bidirectional Guide Arrows for active/selected block
+    const guideArrowGroup = new THREE.Group();
+    const arrowConeGeo = new THREE.ConeGeometry(0.18, 0.42, 16);
+    const arrowMat = new THREE.MeshStandardMaterial({
+      color: '#fbbf24',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.75,
+      transparent: true,
+      opacity: 0.85,
+      roughness: 0.2,
+    });
+    const arrowPos = new THREE.Mesh(arrowConeGeo, arrowMat);
+    arrowPos.rotation.z = -Math.PI / 2;
+    arrowPos.position.x = BLOCK_L / 2 + 0.42;
+
+    const arrowNeg = new THREE.Mesh(arrowConeGeo, arrowMat);
+    arrowNeg.rotation.z = Math.PI / 2;
+    arrowNeg.position.x = -(BLOCK_L / 2 + 0.42);
+
+    guideArrowGroup.add(arrowPos, arrowNeg);
+    guideArrowGroup.visible = false;
+    scene.add(guideArrowGroup);
+
+    function updateGuideArrows(block) {
+      if (!block) {
+        guideArrowGroup.visible = false;
+        return;
+      }
+      guideArrowGroup.visible = true;
+      guideArrowGroup.position.copy(block.mesh.position);
+      guideArrowGroup.quaternion.copy(block.mesh.quaternion);
+    }
+
+    function hideGuideArrows() {
+      guideArrowGroup.visible = false;
+    }
+
+    function updateAssistUI() {
+      const el = document.getElementById('assist-controls');
+      const lbl = document.getElementById('assist-block-label');
+      const target = GameState.activeBlock || GameState.selectedBlock;
+      if (target && (GameState.phase === 'PLAYING' || GameState.phase === 'PULLING')) {
+        el.classList.remove('hidden');
+        el.classList.add('flex');
+        lbl.textContent = `#${target.num}`;
+      } else {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }
+    }
+
+    function onPointerMove(e) {
+      updatePointer(e);
+      raycaster.setFromCamera(pointer, camera);
+
+      if (GameState.phase === 'PULLING' && GameState.activeBlock) {
+        if (raycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
+          dragTargetWorld.copy(dragIntersect).add(dragOffset);
+        }
+        return;
+      }
+
+      if (GameState.phase === 'PLACING' && GameState.activeBlock) {
+        const hits = raycaster.intersectObjects(slotMeshes);
+        if (hoveredSlot) {
+          hoveredSlot.material.opacity = 0.32;
+          hoveredSlot.material.emissiveIntensity = 0.45;
+          hoveredSlot = null;
+        }
+        if (hits.length > 0) {
+          hoveredSlot = hits[0].object;
+          hoveredSlot.material.opacity = 0.65;
+          hoveredSlot.material.emissiveIntensity = 0.9;
+          renderer.domElement.style.cursor = 'pointer';
+
+          // Preview active block hovering above hovered slot
+          const info = hoveredSlot.userData.slotInfo;
+          GameState.activeBlock.mesh.position.set(info.x, info.y + 0.55, info.z);
+          GameState.activeBlock.mesh.rotation.set(0, info.isRotated ? Math.PI / 2 : 0, 0);
+        } else {
+          renderer.domElement.style.cursor = 'grab';
+        }
+        return;
+      }
+
+      if (GameState.phase === 'PLAYING') {
+        const meshes = blocks.map(b => b.mesh);
+        const hits = raycaster.intersectObjects(meshes);
+        const hitBlock = hits.length > 0 ? hits[0].object.userData.block : null;
+
+        if (GameState.hoveredBlock !== hitBlock) {
+          if (GameState.hoveredBlock && GameState.hoveredBlock !== GameState.selectedBlock) {
+            setBlockHighlight(GameState.hoveredBlock, false);
+          }
+          GameState.hoveredBlock = hitBlock;
+          setBlockHighlight(GameState.hoveredBlock, true);
+          updateHoverHUD();
+        }
+        renderer.domElement.style.cursor = hitBlock ? 'pointer' : 'grab';
+      }
+    }
+
+    function onPointerDown(e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      audio.init();
+      updatePointer(e);
+      raycaster.setFromCamera(pointer, camera);
+
+      if (GameState.phase === 'PLACING' && GameState.activeBlock) {
+        const hits = raycaster.intersectObjects(slotMeshes);
+        if (hits.length > 0) {
+          placeBlockInSlot(hits[0].object.userData.slotInfo);
+        }
+        return;
+      }
+
+      if (GameState.phase !== 'PLAYING') return;
+
+      const meshes = blocks.map(b => b.mesh);
+      const hits = raycaster.intersectObjects(meshes);
+      if (hits.length === 0) {
+        if (GameState.selectedBlock) {
+          setBlockHighlight(GameState.selectedBlock, false);
+          GameState.selectedBlock = null;
+          hideGuideArrows();
+          updateAssistUI();
+        }
+        return;
+      }
+
+      const hitBlock = hits[0].object.userData.block;
+      if (!isBlockPullable(hitBlock)) {
+        showToast('맨 위층의 블록은 뽑을 수 없습니다!');
+        return;
+      }
+
+      // Start pulling block with dedicated low-friction sliding material
+      if (GameState.selectedBlock && GameState.selectedBlock !== hitBlock) {
+        setBlockHighlight(GameState.selectedBlock, false);
+      }
+      GameState.phase = 'PULLING';
+      GameState.activeBlock = hitBlock;
+      GameState.selectedBlock = hitBlock;
+      GameState.lastTouchedBlockNum = hitBlock.num;
+      setBlockHighlight(hitBlock, true);
+      hitBlock.body.material = slidingPhysMat;
+      controls.enabled = false;
+      wakeAllBlocks();
+      audio.playSelectTap();
+
+      // Horizontal drag plane at hit point height
+      const hitPoint = hits[0].point;
+      dragPlane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), hitPoint);
+      dragOffset.copy(hitBlock.mesh.position).sub(hitPoint);
+      dragTargetWorld.copy(hitBlock.mesh.position);
+
+      // Compute block's local X axis (lengthwise direction) in world space
+      blockAxisWorld.set(1, 0, 0).applyQuaternion(hitBlock.mesh.quaternion).normalize();
+      updateGuideArrows(hitBlock);
+      updateAssistUI();
+
+      setPhaseBanner(`#${hitBlock.num} 블록을 길이 방향으로 부드럽게 뽑아내세요`);
+      updateHoverHUD();
+    }
+
+    function onPointerUp() {
+      if (GameState.phase === 'PULLING') {
+        if (GameState.activeBlock) {
+          // Restore normal wood friction so block stays put if released mid-pull
+          GameState.activeBlock.body.material = woodPhysMat;
+        }
+        GameState.phase = 'PLAYING';
+        GameState.activeBlock = null;
+        controls.enabled = true;
+        audio.setSlideIntensity(0);
+        updateAssistUI();
+        setPhaseBanner('블록을 클릭하고 드래그해서 조심스럽게 뽑아내세요');
+      }
+    }
+
+    function checkAndTriggerExtraction(b) {
+      const distFromCenter = Math.hypot(b.body.position.x, b.body.position.z);
+      if (distFromCenter > BLOCK_L * 0.78) {
+        // Remove extracted block from physics world and active tower array
+        const idx = blocks.indexOf(b);
+        if (idx !== -1) blocks.splice(idx, 1);
+        world.removeBody(b.body);
+
+        // Animate block smoothly shrinking away instead of placing on top
+        setBlockHighlight(b, false);
+        removingEffects.push({
+          mesh: b.mesh,
+          materials: b.materials,
+          elapsed: 0,
+          duration: 0.28,
+        });
+
+        GameState.history.unshift(b.num);
+        if (GameState.history.length > 12) GameState.history.pop();
+
+        GameState.activeBlock = null;
+        GameState.selectedBlock = null;
+        if (GameState.hoveredBlock === b) GameState.hoveredBlock = null;
+        controls.enabled = true;
+        assistPushDir = 0;
+        hideGuideArrows();
+        updateAssistUI();
+        audio.setSlideIntensity(0);
+        audio.playPlaceClick();
+
+        GameState.phase = 'SETTLING';
+        GameState.settleTimer = 0.9;
+        showToast(`#${b.num} 블록 추출 성공!`);
+        setPhaseBanner(`#${b.num} 블록이 제거되었습니다. 타워 안정 확인 중...`);
+        updateHUD();
+        return true;
+      }
+      return false;
+    }
+
+    // Precision Push/Pull Assist Button Events
+    const btnPushNeg = document.getElementById('btn-push-neg');
+    const btnPushPos = document.getElementById('btn-push-pos');
+    const startAssist = (dir) => (e) => {
+      e.stopPropagation();
+      if (!GameState.selectedBlock || GameState.phase !== 'PLAYING') return;
+      audio.init();
+      wakeAllBlocks();
+      GameState.lastTouchedBlockNum = GameState.selectedBlock.num;
+      GameState.selectedBlock.body.material = slidingPhysMat;
+      assistPushDir = dir;
+    };
+    const stopAssist = () => {
+      if (assistPushDir !== 0 && GameState.selectedBlock) {
+        GameState.selectedBlock.body.material = woodPhysMat;
+      }
+      assistPushDir = 0;
+      audio.setSlideIntensity(0);
+    };
+    btnPushNeg.addEventListener('pointerdown', startAssist(-1));
+    btnPushPos.addEventListener('pointerdown', startAssist(1));
+    window.addEventListener('pointerup', stopAssist);
+    btnPushNeg.addEventListener('pointerleave', stopAssist);
+    btnPushPos.addEventListener('pointerleave', stopAssist);
+
+    function updatePointer(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    function setBlockHighlight(block, isHighlighted) {
+      if (!block) return;
+      for (const mat of block.materials) {
+        mat.emissive.setHex(isHighlighted ? 0xf59e0b : 0x000000);
+        mat.emissiveIntensity = isHighlighted ? 0.32 : 0;
+      }
+    }
+
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+
+    /* =========================================================================
+       9. COLLAPSE DETECTION & GAME OVER
+       ========================================================================= */
+    const _upAxis = new THREE.Vector3();
+
+    function checkCollapse() {
+      let tiltedCount = 0;
+
+      for (const b of blocks) {
+        if (b === GameState.activeBlock) continue;
+
+        const y = b.body.position.y;
+        // Block fell off the table
+        if (y < -0.25) {
+          triggerGameOver();
+          return;
+        }
+        // Any non-bottom-layer block hit the table surface
+        if (b.layerIndex > 0 && y < BLOCK_H * 0.85) {
+          triggerGameOver();
+          return;
+        }
+        // Count severely tilted blocks (more than ~50 degrees)
+        _upAxis.set(0, 1, 0).applyQuaternion(b.mesh.quaternion);
+        if (Math.abs(_upAxis.y) < 0.64) {
+          tiltedCount++;
+        }
+      }
+
+      if (tiltedCount >= 3) {
+        triggerGameOver();
+      }
+    }
+
+    function triggerGameOver() {
+      if (GameState.phase === 'GAMEOVER') return;
+      GameState.phase = 'GAMEOVER';
+      controls.enabled = true;
+      assistPushDir = 0;
+      clearPlacementSlots();
+      hideGuideArrows();
+      updateAssistUI();
+      audio.setSlideIntensity(0);
+      audio.playCollapseCascade();
+
+      setPhaseBanner('타워가 무너졌습니다! 새 게임을 눌러 다시 도전하세요');
+
+      const subtitle = document.getElementById('gameover-subtitle');
+      if (GameState.mode === '2p') {
+        const winner = GameState.currentPlayer === 1 ? 2 : 1;
+        subtitle.textContent = `플레이어 ${GameState.currentPlayer} 실수! 플레이어 ${winner} 승리 🎉`;
+      } else {
+        subtitle.textContent = GameState.turns > 0
+          ? `총 ${GameState.turns}턴 동안 타워를 지켜냈습니다!`
+          : '아슬아슬한 첫 도전이었어요. 다시 시도해보세요!';
+      }
+
+      document.getElementById('go-turns').textContent = GameState.turns;
+      document.getElementById('go-block').textContent = GameState.lastTouchedBlockNum
+        ? `#${GameState.lastTouchedBlockNum}`
+        : '#-';
+
+      setTimeout(() => {
+        if (GameState.phase !== 'GAMEOVER') return;
+        const modal = document.getElementById('gameover-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }, 900);
+    }
+
+    /* =========================================================================
+       10. HUD & UI CONTROLS
+       ========================================================================= */
+    const elScoreVal = document.getElementById('score-val');
+    const elTurnText = document.getElementById('turn-text');
+    const elTurnDot = document.getElementById('turn-dot');
+    const elHistoryList = document.getElementById('history-list');
+    const elHoverNum = document.getElementById('hover-block-num');
+    const elHoverPill = document.getElementById('hover-pill');
+    const elPhaseText = document.getElementById('phase-text');
+    const elTowerHeight = document.getElementById('tower-height-label');
+    const camSlider = document.getElementById('cam-height-slider');
+
+    function updateHUD() {
+      elScoreVal.textContent = GameState.turns;
+
+      if (GameState.mode === 'solo') {
+        elTurnText.textContent = '1인 도전';
+        elTurnDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]';
+      } else {
+        elTurnText.textContent = `플레이어 ${GameState.currentPlayer} 차례`;
+        elTurnDot.className = GameState.currentPlayer === 1
+          ? 'w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]'
+          : 'w-2.5 h-2.5 rounded-full bg-rose-400 shadow-[0_0_8px_#fb7185]';
+      }
+
+      const { maxLayer } = getTowerLayerStats();
+      elTowerHeight.textContent = `${maxLayer + 1}층 · 남은 ${blocks.length}개`;
+
+      if (GameState.history.length === 0) {
+        elHistoryList.innerHTML = '<span class="text-xs text-amber-100/40">아직 뽑은 블록이 없습니다</span>';
+      } else {
+        elHistoryList.innerHTML = GameState.history
+          .map((n, idx) => `<span class="font-num text-xs font-bold px-2 py-0.5 rounded-lg shrink-0 ${idx === 0 ? 'bg-amber-500 text-stone-950' : 'bg-white/10 text-amber-200'}">#${n}</span>`)
+          .join('');
+      }
+      updateHoverHUD();
+    }
+
+    function updateHoverHUD() {
+      const target = GameState.activeBlock || GameState.hoveredBlock || GameState.selectedBlock;
+      if (target) {
+        elHoverNum.textContent = `#${target.num} 블록`;
+        elHoverPill.classList.remove('opacity-75');
+        elHoverPill.classList.add('opacity-100', 'border-amber-400/40');
+      } else {
+        elHoverNum.textContent = '-';
+        elHoverPill.classList.add('opacity-75');
+        elHoverPill.classList.remove('opacity-100', 'border-amber-400/40');
+      }
+    }
+
+    function setPhaseBanner(msg) {
+      elPhaseText.textContent = msg;
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      toast.classList.remove('opacity-0', 'translate-y-[-8px]');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-[-8px]');
+        toast.classList.remove('opacity-100', 'translate-y-0');
+      }, 2100);
+    }
+
+    function setCameraHeight(y) {
+      const clamped = Math.max(1.5, Math.min(15, y));
+      const delta = clamped - controls.target.y;
+      controls.target.y = clamped;
+      camera.position.y += delta;
+      camSlider.value = clamped.toFixed(1);
+    }
+
+    // Mode Buttons
+    const btnSolo = document.getElementById('btn-mode-solo');
+    const btn2p = document.getElementById('btn-mode-2p');
+
+    function setMode(mode) {
+      GameState.mode = mode;
+      if (mode === 'solo') {
+        btnSolo.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition-all bg-amber-500 text-stone-950 shadow';
+        btn2p.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition-all text-amber-100/75 hover:text-amber-50';
+      } else {
+        btn2p.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition-all bg-amber-500 text-stone-950 shadow';
+        btnSolo.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition-all text-amber-100/75 hover:text-amber-50';
+      }
+      buildTower();
+    }
+
+    btnSolo.addEventListener('click', () => setMode('solo'));
+    btn2p.addEventListener('click', () => setMode('2p'));
+
+    // Mute Toggle
+    document.getElementById('btn-mute').addEventListener('click', () => {
+      GameState.isMuted = !GameState.isMuted;
+      document.getElementById('icon-sound-on').classList.toggle('hidden', GameState.isMuted);
+      document.getElementById('icon-sound-off').classList.toggle('hidden', !GameState.isMuted);
+      if (GameState.isMuted) audio.setSlideIntensity(0);
+    });
+
+    // Reset Camera
+    document.getElementById('btn-reset-cam').addEventListener('click', () => {
+      camera.position.set(8.2, TOWER_CENTER_Y + 2.4, 8.8);
+      controls.target.set(0, TOWER_CENTER_Y, 0);
+      camSlider.value = TOWER_CENTER_Y.toFixed(1);
+      controls.update();
+    });
+
+    // =========================================================================
+    // IMAGE TRANSFER UI & FILE LOADING (Auto-load, Picker, Drag&Drop, Paste)
+    // =========================================================================
+    const transferPanel = document.getElementById('transfer-panel');
+    const imageFileInput = document.getElementById('image-file-input');
+    const transferPreviewImg = document.getElementById('transfer-preview-img');
+    const transferFileStatus = document.getElementById('transfer-file-status');
+    const woodBlendSlider = document.getElementById('wood-blend-slider');
+    const woodBlendVal = document.getElementById('wood-blend-val');
+    const togglePhotoNum = document.getElementById('toggle-photo-num');
+    const dropOverlay = document.getElementById('drop-overlay');
+    const wrapModeButtons = document.querySelectorAll('.wrap-mode-btn');
+
+    function setTransferImage(img, labelName, previewSrc) {
+      TransferState.image = img;
+      TransferState.fileName = labelName;
+      transferPreviewImg.src = previewSrc;
+      transferPreviewImg.classList.remove('hidden');
+      transferFileStatus.textContent = `적용됨: ${labelName}`;
+      applyTransferToAllBlocks();
+      showToast('이미지가 타워 전체에 전사되었습니다!');
+    }
+
+    function loadImageFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('이미지 파일(JPG, PNG, WEBP)만 전사할 수 있습니다.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const dataUrl = ev.target.result;
+        const img = new Image();
+        img.onload = () => setTransferImage(img, file.name || '붙여넣은 이미지', dataUrl);
+        img.onerror = () => showToast('이미지를 불러오지 못했습니다.');
+        img.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function autoLoadAttachedImage() {
+      try {
+        const res = await fetch(DEFAULT_TRANSFER_IMAGE);
+        if (!res.ok) throw new Error('Not found');
+        const blob = await res.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          setTransferImage(img, '3bceff75-184b-4bcf-821a-77509db3023e.jpg', objectUrl);
+        };
+        img.src = objectUrl;
+      } catch {
+        // When opened in sandbox/preview without local file access, guide user to pick/drop/paste
+        showToast('상단 [이미지 전사] 버튼 또는 드래그/Ctrl+V로 이미지를 적용하세요');
+      }
+    }
+
+    document.getElementById('btn-image-transfer').addEventListener('click', () => {
+      transferPanel.classList.toggle('hidden');
+    });
+    document.getElementById('btn-close-transfer').addEventListener('click', () => {
+      transferPanel.classList.add('hidden');
+    });
+    document.getElementById('btn-pick-image').addEventListener('click', () => imageFileInput.click());
+    document.getElementById('transfer-dropzone').addEventListener('click', () => imageFileInput.click());
+
+    imageFileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        loadImageFile(e.target.files[0]);
+      }
+      imageFileInput.value = '';
+    });
+
+    document.getElementById('btn-clear-image').addEventListener('click', () => {
+      TransferState.image = null;
+      TransferState.fileName = '';
+      transferPreviewImg.classList.add('hidden');
+      transferPreviewImg.removeAttribute('src');
+      transferFileStatus.textContent = '클릭·드래그·붙여넣기(Ctrl+V)로 사진 선택';
+      applyTransferToAllBlocks();
+      showToast('기본 원목 블록으로 복원했습니다.');
+    });
+
+    wrapModeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        TransferState.mode = btn.dataset.wrap;
+        wrapModeButtons.forEach((b) => {
+          const active = b === btn;
+          b.className = active
+            ? 'wrap-mode-btn px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all bg-amber-500 text-stone-950 shadow'
+            : 'wrap-mode-btn px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all text-amber-100/75 hover:text-amber-50';
+        });
+        if (TransferState.image) applyTransferToAllBlocks();
+      });
+    });
+
+    woodBlendSlider.addEventListener('input', (e) => {
+      const pct = parseInt(e.target.value, 10);
+      TransferState.woodBlend = pct / 100;
+      woodBlendVal.textContent = `${pct}%`;
+      if (TransferState.image) applyTransferToAllBlocks();
+    });
+
+    togglePhotoNum.addEventListener('change', (e) => {
+      TransferState.showNumOnPhoto = e.target.checked;
+      if (TransferState.image) applyTransferToAllBlocks();
+    });
+
+    // Global Drag & Drop Support
+    let dragCounter = 0;
+    window.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dragCounter++;
+      dropOverlay.classList.remove('hidden');
+      dropOverlay.classList.add('flex');
+    });
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('dragleave', () => {
+      dragCounter = Math.max(0, dragCounter - 1);
+      if (dragCounter === 0) {
+        dropOverlay.classList.add('hidden');
+        dropOverlay.classList.remove('flex');
+      }
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragCounter = 0;
+      dropOverlay.classList.add('hidden');
+      dropOverlay.classList.remove('flex');
+      const file = e.dataTransfer?.files?.[0];
+      if (file) loadImageFile(file);
+    });
+
+    // Global Clipboard Paste (Ctrl+V) Support
+    window.addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) loadImageFile(file);
+          break;
+        }
+      }
+    });
+
+    // New Game & Retry
+    document.getElementById('btn-new-game').addEventListener('click', () => buildTower());
+    document.getElementById('btn-retry').addEventListener('click', () => buildTower());
+
+    // Help Modal
+    const helpModal = document.getElementById('help-modal');
+    document.getElementById('btn-help').addEventListener('click', () => {
+      helpModal.classList.remove('hidden');
+      helpModal.classList.add('flex');
+    });
+    const closeHelp = () => {
+      helpModal.classList.add('hidden');
+      helpModal.classList.remove('flex');
+    };
+    document.getElementById('btn-close-help').addEventListener('click', closeHelp);
+    document.getElementById('btn-help-ok').addEventListener('click', closeHelp);
+
+    // Camera Height Slider & Buttons & Keyboard
+    camSlider.addEventListener('input', (e) => setCameraHeight(parseFloat(e.target.value)));
+    document.getElementById('btn-cam-up').addEventListener('click', () => setCameraHeight(controls.target.y + 1.0));
+    document.getElementById('btn-cam-down').addEventListener('click', () => setCameraHeight(controls.target.y - 1.0));
+
+    const keysPressed = {};
+    window.addEventListener('keydown', (e) => { keysPressed[e.key.toLowerCase()] = true; });
+    window.addEventListener('keyup', (e) => { keysPressed[e.key.toLowerCase()] = false; });
+
+    /* =========================================================================
+       11. MAIN ANIMATION & PHYSICS LOOP
+       ========================================================================= */
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // Keyboard camera height control (W/S or ArrowUp/ArrowDown)
+      if (keysPressed['w'] || keysPressed['arrowup']) {
+        setCameraHeight(controls.target.y + 6.0 * dt);
+      }
+      if (keysPressed['s'] || keysPressed['arrowdown']) {
+        setCameraHeight(controls.target.y - 6.0 * dt);
+      }
+
+      // Apply smooth controlled velocity when pulling a block
+      if (GameState.phase === 'PULLING' && GameState.activeBlock) {
+        const b = GameState.activeBlock;
+        const curPos = new THREE.Vector3(b.body.position.x, b.body.position.y, b.body.position.z);
+        const diff = dragTargetWorld.clone().sub(curPos);
+
+        // Project primarily along block's lengthwise axis with responsive PD velocity tracking
+        const alongMag = diff.dot(blockAxisWorld);
+        const alongVec = blockAxisWorld.clone().multiplyScalar(alongMag);
+        const lateralVec = diff.clone().sub(alongVec).multiplyScalar(0.12);
+
+        const desiredVel = alongVec.add(lateralVec).multiplyScalar(9.5);
+        desiredVel.y = b.body.velocity.y; // preserve gravity/support
+
+        // Clamp horizontal speed: strong enough to slide cleanly, yet realistic if jerked
+        const horizSpeed = Math.hypot(desiredVel.x, desiredVel.z);
+        const maxSpeed = 8.5;
+        if (horizSpeed > maxSpeed) {
+          const scale = maxSpeed / horizSpeed;
+          desiredVel.x *= scale;
+          desiredVel.z *= scale;
+        }
+
+        b.body.velocity.set(desiredVel.x, desiredVel.y, desiredVel.z);
+        b.body.angularVelocity.scale(0.75, b.body.angularVelocity);
+
+        audio.setSlideIntensity(horizSpeed);
+        updateGuideArrows(b);
+        checkAndTriggerExtraction(b);
+      } else if (GameState.phase === 'PLAYING' && GameState.selectedBlock) {
+        const b = GameState.selectedBlock;
+        // Support keyboard A/D or Left/Right arrows or UI assist buttons for precision nudging
+        let dir = assistPushDir;
+        if (keysPressed['d'] || keysPressed['arrowright']) dir = 1;
+        else if (keysPressed['a'] || keysPressed['arrowleft']) dir = -1;
+
+        if (dir !== 0) {
+          wakeAllBlocks();
+          GameState.lastTouchedBlockNum = b.num;
+          b.body.material = slidingPhysMat;
+          const axis = new THREE.Vector3(1, 0, 0).applyQuaternion(b.mesh.quaternion).normalize();
+          const speed = 2.6 * dir;
+          b.body.velocity.set(axis.x * speed, b.body.velocity.y, axis.z * speed);
+          b.body.angularVelocity.scale(0.8, b.body.angularVelocity);
+          audio.setSlideIntensity(Math.abs(speed));
+          checkAndTriggerExtraction(b);
+        } else if (b.body.material === slidingPhysMat) {
+          b.body.material = woodPhysMat;
+          audio.setSlideIntensity(0);
+        }
+        updateGuideArrows(b);
+      }
+
+      // Step Physics
+      world.step(1 / 60, dt, 3);
+
+      // Animate extracted blocks shrinking and disappearing
+      for (let i = removingEffects.length - 1; i >= 0; i--) {
+        const fx = removingEffects[i];
+        fx.elapsed += dt;
+        const t = Math.min(1, fx.elapsed / fx.duration);
+        const s = Math.max(0.001, 1 - t * t);
+        fx.mesh.scale.set(s, s, s);
+        fx.mesh.position.y += dt * 1.4;
+        if (t >= 1) {
+          scene.remove(fx.mesh);
+          disposeMaterials(fx.materials);
+          removingEffects.splice(i, 1);
+        }
+      }
+
+      // Sync Three.js meshes with Cannon-es bodies
+      for (const b of blocks) {
+        if (b === GameState.activeBlock && GameState.phase === 'PLACING') continue;
+        b.mesh.position.copy(b.body.position);
+        b.mesh.quaternion.copy(b.body.quaternion);
+      }
+
+      // Settle timer after placing a block
+      if (GameState.phase === 'SETTLING') {
+        GameState.settleTimer -= dt;
+        if (GameState.settleTimer <= 0) {
+          GameState.turns++;
+          if (GameState.mode === '2p') {
+            GameState.currentPlayer = GameState.currentPlayer === 1 ? 2 : 1;
+          }
+          GameState.phase = 'PLAYING';
+          updateHUD();
+          setPhaseBanner('블록을 클릭하고 드래그해서 조심스럽게 뽑아내세요');
+        }
+      }
+
+      // Collapse check
+      if (GameState.phase === 'PLAYING' || GameState.phase === 'PULLING' || GameState.phase === 'SETTLING') {
+        checkCollapse();
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // Resize Handler
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Start Game on Window Load
+    window.onload = () => {
+      buildTower();
+      animate();
+      autoLoadAttachedImage();
+    };
+  </script>
+</body>
+</html>
