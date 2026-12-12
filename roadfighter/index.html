@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DOUBLE DRAGON: NEON STREETS — Round 1~10 / 10</title>
+  <link rel="stylesheet" href="./style.css?v=6" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./node_modules/three/build/three.module.js",
+        "three/addons/": "./node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 메인 3D 게임 캔버스 -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- 2D 데미지/콜아웃 팝업 오버레이 -->
+  <div id="popup-layer"></div>
+
+  <!-- 인게임 HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <!-- 왼쪽: 주인공 & 도우미 상태 -->
+      <div class="hud-left">
+        <div class="fighter-card hero-card">
+          <div class="card-header">
+            <span class="tag tag-hero">1P HERO</span>
+            <span id="hud-hero-name" class="fighter-name">허제니</span>
+            <span id="hud-hero-source" class="source-pill">임시 캐릭터</span>
+          </div>
+          <div class="bar-wrap hp-wrap">
+            <div id="hud-hero-hp" class="bar-fill hp-fill" style="width: 100%"></div>
+            <span id="hud-hero-hp-text" class="bar-text">450 / 450</span>
+          </div>
+          <div class="bar-wrap sp-wrap">
+            <div id="hud-hero-sp" class="bar-fill sp-fill" style="width: 40%"></div>
+            <span id="hud-hero-sp-text" class="bar-text">SP 40% (L/C 필살기)</span>
+          </div>
+          <div id="hud-buffs" class="buff-strip"></div>
+        </div>
+
+        <div id="hud-helper-card" class="fighter-card helper-card">
+          <div class="card-header">
+            <span class="tag tag-helper">AI 도우미</span>
+            <span id="hud-helper-name" class="fighter-name">지미 리</span>
+            <span id="hud-helper-status" class="ai-status-pill">자동 전투</span>
+          </div>
+          <div class="bar-wrap hp-wrap">
+            <div id="hud-helper-hp" class="bar-fill helper-hp-fill" style="width: 100%"></div>
+            <span id="hud-helper-hp-text" class="bar-text">135 / 135</span>
+          </div>
+          <div class="helper-meta">
+            <span id="hud-helper-lives" class="lives-pill">❤️❤️❤️</span>
+            <span id="hud-helper-source" class="source-pill">임시 캐릭터</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 중앙: 라운드 & 스코어 -->
+      <div class="hud-center">
+        <div class="round-badge">
+          <span id="hud-round-text">ROUND 1 / 10</span>
+          <span id="hud-wave-text" class="wave-sub">WAVE 1 / 3</span>
+        </div>
+        <div class="score-box">
+          <span class="score-label">SCORE</span>
+          <span id="hud-score">000000</span>
+        </div>
+      </div>
+
+      <!-- 오른쪽: 콤보 & 오디오/일시정지 컨트롤 -->
+      <div class="hud-right">
+        <div class="hud-controls">
+          <button id="btn-bgm" class="icon-btn" title="BGM 켜기/끄기">🎵 BGM ON</button>
+          <button id="btn-mute" class="icon-btn" title="전체 음소거">🔊 SFX</button>
+          <button id="btn-pause" class="icon-btn" title="일시정지 (P)">⏸ 일시정지</button>
+        </div>
+        <div id="combo-box" class="combo-box hidden">
+          <div id="hud-combo-num" class="combo-num">0</div>
+          <div class="combo-label">HITS COMBO!</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GO 화살표 -->
+    <div id="go-arrow" class="go-arrow hidden">
+      <span>GO</span>
+      <span class="go-chevron">➔</span>
+    </div>
+
+    <!-- 중앙 웨이브 배너 -->
+    <div id="stage-banner" class="stage-banner hidden">
+      <div id="banner-title" class="banner-title">ROUND 1 / 10</div>
+      <div id="banner-sub" class="banner-sub">네온 뒷골목</div>
+    </div>
+
+    <!-- 보스 체력바 -->
+    <div id="boss-hud" class="boss-hud hidden">
+      <div class="boss-header">
+        <span class="boss-tag">ROUND 1 BOSS</span>
+        <span id="boss-name" class="boss-name">IRON BOLO</span>
+      </div>
+      <div class="bar-wrap boss-bar-wrap">
+        <div id="boss-hp-fill" class="bar-fill boss-fill" style="width: 100%"></div>
+        <span id="boss-hp-text" class="bar-text">260 / 260</span>
+      </div>
+    </div>
+
+    <!-- 하단 조작키 가이드 -->
+    <div class="controls-bar">
+      <span><kbd>WASD</kbd>/<kbd>방향키</kbd> 이동 (두 번 탭: 달리기)</span>
+      <span><kbd>J</kbd>/<kbd>Z</kbd> 펀치 3단 콤보</span>
+      <span><kbd>K</kbd>/<kbd>X</kbd> 강 발차기</span>
+      <span><kbd>Space</kbd> 점프 / 공중 점프킥</span>
+      <span><kbd>L</kbd>/<kbd>C</kbd> 필살기 (SP 35)</span>
+      <span><kbd>Shift</kbd> 가드</span>
+    </div>
+  </div>
+
+  <!-- 게임 시작 전 로비: 주인공 확인 & 도우미 1명 선택 화면 -->
+  <div id="setup-screen" class="overlay-screen">
+    <div class="setup-shell">
+      <header class="title-header">
+        <div class="title-eyebrow">2.5D BELT-SCROLL ACTION · RIGGED GLB EDITION</div>
+        <h1 class="game-title">DOUBLE DRAGON <span class="title-accent">NEON STREETS</span></h1>
+        <p id="selected-round-desc" class="title-desc">
+          총 10라운드 중 <strong>ROUND 1~5</strong>를 플레이할 수 있습니다.
+          원하는 라운드와 <strong>자동 전투 도우미 1명</strong>을 선택하세요!
+        </p>
+        <!-- 10라운드 진행 로드맵 -->
+        <div id="round-roadmap" class="round-roadmap"></div>
+      </header>
+
+      <main class="setup-grid">
+        <!-- 왼쪽: 주인공 허제니 5인 선택 & 프리뷰 -->
+        <section class="panel hero-panel">
+          <div class="panel-top">
+            <div>
+              <span class="tag tag-hero">PLAYER 1 · 허제니 5인 선택</span>
+              <h2>주인공 · 허제니 (HERO)</h2>
+            </div>
+            <span id="hero-model-badge" class="status-badge">확인 중...</span>
+          </div>
+
+          <div id="hero-cards" class="roster-cards"></div>
+
+          <div class="char-preview-row">
+            <div class="preview-stage preview-stage-sm">
+              <canvas id="hero-preview-canvas"></canvas>
+              <div class="preview-actions">
+                <button class="mini-btn" data-preview="hero" data-anim="idle">대기</button>
+                <button class="mini-btn" data-preview="hero" data-anim="punch2">펀치</button>
+                <button class="mini-btn" data-preview="hero" data-anim="kick">발차기</button>
+                <button class="mini-btn" data-preview="hero" data-anim="special">필살기</button>
+              </div>
+            </div>
+            <div class="detail-box">
+              <div id="hero-detail-name" class="detail-name">화이트제니</div>
+              <div id="hero-detail-role" class="detail-role detail-role-hero">밸런스 정통 무술가</div>
+              <p id="hero-detail-desc" class="detail-desc"></p>
+              <div class="stat-list">
+                <div class="stat-row">
+                  <span>체력</span>
+                  <div class="stat-bar"><div id="hero-stat-hp" class="stat-bar-fill"></div></div>
+                </div>
+                <div class="stat-row">
+                  <span>속도</span>
+                  <div class="stat-bar"><div id="hero-stat-spd" class="stat-bar-fill stat-cyan"></div></div>
+                </div>
+                <div class="stat-row">
+                  <span>화력</span>
+                  <div class="stat-bar"><div id="hero-stat-atk" class="stat-bar-fill stat-amber"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="model-upload-row">
+            <div id="hero-model-hint" class="model-hint">
+              같은 폴더의 <code>jenny.glb</code>를 자동 불러옵니다.<br />
+              파일이 없으면 임시 3D 리깅 캐릭터가 표시됩니다.
+            </div>
+            <label class="file-btn">
+              📁 GLB 테스트 불러오기
+              <input id="input-hero-glb" type="file" accept=".glb,.gltf" hidden />
+            </label>
+          </div>
+        </section>
+
+        <!-- 오른쪽: 도우미 5인 선택 & 프리뷰 -->
+        <section class="panel helper-panel">
+          <div class="panel-top">
+            <div>
+              <span class="tag tag-helper">AUTO-COMBAT PARTNER · 5인 선택</span>
+              <h2>도우미 1명 선택 (자동 전투)</h2>
+            </div>
+            <span id="helper-model-badge" class="status-badge">확인 중...</span>
+          </div>
+
+          <div id="helper-cards" class="roster-cards"></div>
+
+          <div class="helper-name-input-row">
+            <label for="input-helper-name">✏️ 도우미 이름 지정</label>
+            <input
+              id="input-helper-name"
+              type="text"
+              maxlength="16"
+              placeholder="직접 입력 (비우면 선택한 도우미 기본 이름)"
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="char-preview-row">
+            <div class="preview-stage preview-stage-sm">
+              <canvas id="helper-preview-canvas"></canvas>
+              <div class="preview-actions">
+                <button class="mini-btn" data-preview="helper" data-anim="idle">대기</button>
+                <button class="mini-btn" data-preview="helper" data-anim="punch3">어퍼컷</button>
+                <button class="mini-btn" data-preview="helper" data-anim="kick">발차기</button>
+                <button class="mini-btn" data-preview="helper" data-anim="jumpKick">점프킥</button>
+              </div>
+            </div>
+            <div class="detail-box">
+              <div id="helper-detail-name" class="detail-name">너드남</div>
+              <div id="helper-detail-role" class="detail-role">분석형 · 자동 전투 AI</div>
+              <p id="helper-detail-desc" class="detail-desc"></p>
+              <div class="stat-list">
+                <div class="stat-row">
+                  <span>체력</span>
+                  <div class="stat-bar"><div id="stat-hp" class="stat-bar-fill"></div></div>
+                </div>
+                <div class="stat-row">
+                  <span>속도</span>
+                  <div class="stat-bar"><div id="stat-spd" class="stat-bar-fill stat-cyan"></div></div>
+                </div>
+                <div class="stat-row">
+                  <span>화력</span>
+                  <div class="stat-bar"><div id="stat-atk" class="stat-bar-fill stat-amber"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="model-upload-row">
+            <div id="helper-model-hint" class="model-hint">
+              같은 폴더의 <code>helper.glb</code>를 자동 불러옵니다.<br />
+              파일이 없으면 임시 3D 리깅 도우미 캐릭터가 자동 전투합니다.
+            </div>
+            <label class="file-btn">
+              📁 GLB 테스트 불러오기
+              <input id="input-helper-glb" type="file" accept=".glb,.gltf" hidden />
+            </label>
+          </div>
+        </section>
+      </main>
+
+      <footer class="setup-footer">
+        <div class="quick-keys">
+          조작: <strong>WASD/방향키</strong> 이동 · <strong>J/Z</strong> 펀치 3단콤보 · <strong>K/X</strong> 강킥 · <strong>Space</strong> 점프/공중킥 · <strong>L/C</strong> 필살기 · <strong>Shift</strong> 가드
+        </div>
+        <button id="btn-start-game" class="start-btn">
+          🔥 ROUND 1 출격하기 (START FIGHT)
+        </button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- 일시정지 모달 -->
+  <div id="pause-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2>PAUSED</h2>
+      <p>전투가 일시정지되었습니다.</p>
+      <div class="modal-buttons">
+        <button id="btn-resume" class="start-btn">계속 싸우기</button>
+        <button id="btn-back-setup" class="secondary-btn">도우미 선택 화면으로</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 라운드 클리어 / 게임 오버 결과 모달 -->
+  <div id="result-modal" class="modal-backdrop hidden">
+    <div class="modal-card result-card">
+      <div id="result-eyebrow" class="result-eyebrow">STAGE CLEARED!</div>
+      <h2 id="result-title">ROUND 1 CLEAR!</h2>
+      <p id="result-subtitle" class="result-sub"></p>
+
+      <div class="result-stats">
+        <div class="result-stat"><span>최종 점수</span><strong id="res-score">0</strong></div>
+        <div class="result-stat"><span>처치한 적</span><strong id="res-ko">0</strong></div>
+        <div class="result-stat"><span>최대 콤보</span><strong id="res-combo">0 HITS</strong></div>
+        <div class="result-stat"><span>클리어 타임</span><strong id="res-time">00:00</strong></div>
+      </div>
+
+      <div id="result-round-note" class="result-round-note">
+        진행도: <strong>1 / 10 라운드 클리어</strong> (2~10라운드는 추후 확장 슬롯에 준비되어 있습니다)
+      </div>
+
+      <div class="modal-buttons">
+        <button id="btn-next-round" class="start-btn hidden">🔥 다음 라운드 출격</button>
+        <button id="btn-retry" class="start-btn">현재 라운드 다시 도전</button>
+        <button id="btn-result-setup" class="secondary-btn">라운드 / 도우미 선택</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js?v=6"></script>
+</body>
+</html>
