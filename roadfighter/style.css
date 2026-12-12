@@ -1564,6 +1564,16 @@ body.touch-active .boss-hud {
     padding: 5px 8px;
     font-size: 11px;
   }
+  /* 모바일 GPU 컴포지팅 버벅임 방지: 고비용 backdrop-filter 블러 제거 */
+  .fighter-card,
+  .icon-btn,
+  .touch-joy-base,
+  .touch-btn,
+  .boss-hud,
+  .guest-wait-banner {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
 }
 
 @media (max-height: 520px) {

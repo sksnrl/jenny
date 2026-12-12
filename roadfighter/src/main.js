@@ -172,6 +172,48 @@ function showBanner(title, sub) {
   }, 2400);
 }
 
+const hudDom = {
+  round: document.getElementById('hud-round-text'),
+  wave: document.getElementById('hud-wave-text'),
+  score: document.getElementById('hud-score'),
+  heroName: document.getElementById('hud-hero-name'),
+  heroSource: document.getElementById('hud-hero-source'),
+  heroHp: document.getElementById('hud-hero-hp'),
+  heroHpText: document.getElementById('hud-hero-hp-text'),
+  heroSp: document.getElementById('hud-hero-sp'),
+  heroSpText: document.getElementById('hud-hero-sp-text'),
+  buffs: document.getElementById('hud-buffs'),
+  helperCard: document.getElementById('hud-helper-card'),
+  helperName: document.getElementById('hud-helper-name'),
+  helperStatus: document.getElementById('hud-helper-status'),
+  helperSource: document.getElementById('hud-helper-source'),
+  helperHp: document.getElementById('hud-helper-hp'),
+  helperHpText: document.getElementById('hud-helper-hp-text'),
+  helperLives: document.getElementById('hud-helper-lives'),
+  comboBox: document.getElementById('combo-box'),
+  comboNum: document.getElementById('hud-combo-num'),
+  bossHud: document.getElementById('boss-hud'),
+  bossTag: document.querySelector('#boss-hud .boss-tag'),
+  bossName: document.getElementById('boss-name'),
+  bossHpFill: document.getElementById('boss-hp-fill'),
+  bossHpText: document.getElementById('boss-hp-text'),
+};
+
+function setTextFast(el, text) {
+  if (el && el._lastText !== text) {
+    el._lastText = text;
+    el.textContent = text;
+  }
+}
+
+function setWidthFast(el, pct) {
+  const w = `${Math.round(pct * 2) / 2}%`;
+  if (el && el._lastWidth !== w) {
+    el._lastWidth = w;
+    el.style.width = w;
+  }
+}
+
 // 게임 엔진 초기화
 const engine = new GameEngine({
   canvas: document.getElementById('game-canvas'),
@@ -192,24 +234,24 @@ const engine = new GameEngine({
     },
     onSyncSnapshot: (snap) => {
       if (!isGuest2P && coopNet.connected) {
-        coopNet.send(snap);
+        coopNet.send(snap, { unreliable: true });
       }
     },
     onHudUpdate: (data) => {
-      document.getElementById('hud-round-text').textContent = `ROUND ${data.round} / ${data.totalRounds}`;
-      document.getElementById('hud-wave-text').textContent = `WAVE ${data.zoneIndex} / ${data.totalZones}`;
-      document.getElementById('hud-score').textContent = String(data.score).padStart(6, '0');
+      setTextFast(hudDom.round, `ROUND ${data.round} / ${data.totalRounds}`);
+      setTextFast(hudDom.wave, `WAVE ${data.zoneIndex} / ${data.totalZones}`);
+      setTextFast(hudDom.score, String(data.score).padStart(6, '0'));
 
       // 주인공 바
       if (data.hero) {
         const heroPct = Math.max(0, (data.hero.hp / data.hero.maxHp) * 100);
         const spPct = Math.max(0, (data.hero.sp / data.hero.maxSp) * 100);
-        document.getElementById('hud-hero-name').textContent = data.hero.name;
-        document.getElementById('hud-hero-source').textContent = data.hero.source;
-        document.getElementById('hud-hero-hp').style.width = `${heroPct}%`;
-        document.getElementById('hud-hero-hp-text').textContent = `${Math.ceil(data.hero.hp)} / ${data.hero.maxHp}`;
-        document.getElementById('hud-hero-sp').style.width = `${spPct}%`;
-        document.getElementById('hud-hero-sp-text').textContent = `SP ${Math.floor(data.hero.sp)}% (L/C 필살기)`;
+        setTextFast(hudDom.heroName, data.hero.name);
+        setTextFast(hudDom.heroSource, data.hero.source);
+        setWidthFast(hudDom.heroHp, heroPct);
+        setTextFast(hudDom.heroHpText, `${Math.ceil(data.hero.hp)} / ${data.hero.maxHp}`);
+        setWidthFast(hudDom.heroSp, spPct);
+        setTextFast(hudDom.heroSpText, `SP ${Math.floor(data.hero.sp)}% (L/C 필살기)`);
       }
 
       // 터치패드 필살기 버튼 준비 하이라이트 (1P는 주인공 SP, 2P는 도우미 SP)
@@ -217,7 +259,7 @@ const engine = new GameEngine({
       touchControls.setSpecialReady(mySp >= 35);
 
       // 활성 버프 & 보호막 표시
-      const buffEl = document.getElementById('hud-buffs');
+      const buffEl = hudDom.buffs;
       if (buffEl && data.hero?.buffs) {
         const chips = [];
         if (data.hero.shieldHp > 0) {
@@ -242,55 +284,55 @@ const engine = new GameEngine({
           chips.push(`<span class="buff-chip buff-shield">🛡 배리어 ${Math.ceil(data.hero.buffs.shield)}s</span>`);
         }
         const nextHtml = chips.join('');
-        if (buffEl.innerHTML !== nextHtml) buffEl.innerHTML = nextHtml;
+        if (buffEl._lastHtml !== nextHtml) {
+          buffEl._lastHtml = nextHtml;
+          buffEl.innerHTML = nextHtml;
+        }
       }
 
       // 도우미 바 & 3생명 표시
-      const helperCard = document.getElementById('hud-helper-card');
+      const helperCard = hudDom.helperCard;
       if (data.helper) {
         helperCard.classList.remove('hidden');
         const hPct = Math.max(0, (data.helper.hp / data.helper.maxHp) * 100);
-        document.getElementById('hud-helper-name').textContent = data.helper.name;
-        document.getElementById('hud-helper-status').textContent = data.helper.status;
-        document.getElementById('hud-helper-source').textContent = data.helper.source;
-        document.getElementById('hud-helper-hp').style.width = `${hPct}%`;
-        document.getElementById('hud-helper-hp-text').textContent = data.helper.waitingNextWaveRevive
-          ? '0 (다음 웨이브 부활)'
-          : `${Math.ceil(data.helper.hp)} / ${data.helper.maxHp}`;
-        const livesEl = document.getElementById('hud-helper-lives');
-        if (livesEl) {
-          if (data.helper.waitingNextWaveRevive) {
-            livesEl.textContent = '💀 다음 웨이브 부활 대기';
-          } else {
-            const full = '❤️'.repeat(Math.max(0, data.helper.lives));
-            const empty = '🖤'.repeat(Math.max(0, data.helper.maxLives - data.helper.lives));
-            livesEl.textContent = `생명 ${full}${empty}`;
-          }
+        setTextFast(hudDom.helperName, data.helper.name);
+        setTextFast(hudDom.helperStatus, data.helper.status);
+        setTextFast(hudDom.helperSource, data.helper.source);
+        setWidthFast(hudDom.helperHp, hPct);
+        setTextFast(
+          hudDom.helperHpText,
+          data.helper.waitingNextWaveRevive
+            ? '0 (다음 웨이브 부활)'
+            : `${Math.ceil(data.helper.hp)} / ${data.helper.maxHp}`
+        );
+        if (hudDom.helperLives) {
+          const livesText = data.helper.waitingNextWaveRevive
+            ? '💀 다음 웨이브 부활 대기'
+            : `생명 ${'❤️'.repeat(Math.max(0, data.helper.lives))}${'🖤'.repeat(Math.max(0, data.helper.maxLives - data.helper.lives))}`;
+          setTextFast(hudDom.helperLives, livesText);
         }
       } else {
         helperCard.classList.add('hidden');
       }
 
       // 콤보
-      const comboBox = document.getElementById('combo-box');
       if (data.combo >= 2) {
-        comboBox.classList.remove('hidden');
-        document.getElementById('hud-combo-num').textContent = String(data.combo);
+        hudDom.comboBox.classList.remove('hidden');
+        setTextFast(hudDom.comboNum, String(data.combo));
       } else {
-        comboBox.classList.add('hidden');
+        hudDom.comboBox.classList.add('hidden');
       }
 
       // 보스 바 (중간 보스 / 최종 보스 자동 구분)
-      const bossHud = document.getElementById('boss-hud');
       if (data.boss) {
-        bossHud.classList.remove('hidden');
+        hudDom.bossHud.classList.remove('hidden');
         const bPct = Math.max(0, (data.boss.hp / data.boss.maxHp) * 100);
-        document.querySelector('#boss-hud .boss-tag').textContent = data.boss.tag || 'ROUND 1 BOSS';
-        document.getElementById('boss-name').textContent = data.boss.name;
-        document.getElementById('boss-hp-fill').style.width = `${bPct}%`;
-        document.getElementById('boss-hp-text').textContent = `${Math.ceil(data.boss.hp)} / ${data.boss.maxHp}`;
+        setTextFast(hudDom.bossTag, data.boss.tag || 'ROUND 1 BOSS');
+        setTextFast(hudDom.bossName, data.boss.name);
+        setWidthFast(hudDom.bossHpFill, bPct);
+        setTextFast(hudDom.bossHpText, `${Math.ceil(data.boss.hp)} / ${data.boss.maxHp}`);
       } else {
-        bossHud.classList.add('hidden');
+        hudDom.bossHud.classList.add('hidden');
       }
     },
     onRoundClear: (info) => {
@@ -395,6 +437,22 @@ const coopNet = new CoopNetwork({
       document.getElementById('guest-wait-sub').textContent = '1P 호스트가 다시 열거나 나가기 버튼으로 로비로 돌아가세요.';
     }
   },
+  onLinkStats: (stats) => {
+    const pingTxt = stats.rttMs > 0 ? ` ${stats.rttMs}ms` : '';
+    if (!isGuest2P) {
+      engine.setSyncRate(stats.mode === 'p2p' ? 30 : 20);
+      if (coopNet.connected) {
+        setHostStatusUi(
+          true,
+          stats.mode === 'p2p' ? `⚡ 2P P2P 직결 (${pingTxt.trim() || '초저지연'})` : `🌐 2P 연결됨${pingTxt}`
+        );
+      }
+    } else {
+      engine.setGuestLinkBadge(
+        stats.mode === 'p2p' ? `⚡ P2P 직결${pingTxt}` : `🌐 릴레이${pingTxt}`
+      );
+    }
+  },
   onStatus: (msg) => {
     if (isGuest2P) {
       const el = document.getElementById('join-status-msg');
@@ -415,7 +473,7 @@ const coopNet = new CoopNetwork({
       }
     } else {
       // 2P 게스트가 호스트 상태 수신 -> 3D 미러링 & HUD 갱신!
-      if (msg.type === 'state') {
+      if (msg.t === 's' || msg.type === 'state') {
         guestWaitBanner.classList.add('hidden');
         engine.applySyncSnapshot(msg);
       } else if (msg.type === 'banner') {
@@ -438,6 +496,8 @@ const touchControls = new TouchControls({
   onAction: (action) => {
     audio.init();
     if (isGuest2P) {
+      // 0ms 즉시 로컬 예측 재생 + 호스트 즉시 전송
+      engine.triggerGuestLocalAction(action);
       coopNet.send({ type: 'action', action });
     } else {
       engine.triggerHeroAction(action);
@@ -472,6 +532,10 @@ function flushGuestCombinedInput(forceImmediate = false) {
     dash: Boolean(guestTouchState.dash),
     guard: Boolean(guestTouchState.guard || guestKeyState.has('ShiftLeft') || guestKeyState.has('ShiftRight')),
   };
+
+  // 네트워크 지연 없이 2P 로컬 도우미 이동/가드 즉시 반영 (0ms 예측!)
+  engine.applyGuestLocalInput(payload);
+
   const serialized = JSON.stringify(payload);
   if (serialized === lastSentGuestInputJson) return;
 
@@ -479,8 +543,9 @@ function flushGuestCombinedInput(forceImmediate = false) {
   const now = performance.now();
   const elapsed = now - lastGuestInputSentAt;
 
-  // 정지/키입력/가드 전환은 0ms 즉시 전송, 연속 조이스틱 드래그는 25Hz(40ms)로 경량화
-  if (forceImmediate || isStop || elapsed >= 40) {
+  // P2P 직결 시 33ms(30Hz), 릴레이 시 45ms(22Hz) 전송, 정지/가드/키입력은 0ms 즉시 전송
+  const minInterval = coopNet.isDirectP2P() ? 33 : 45;
+  if (forceImmediate || isStop || elapsed >= minInterval) {
     if (guestInputThrottleTimer) {
       clearTimeout(guestInputThrottleTimer);
       guestInputThrottleTimer = null;
@@ -492,7 +557,7 @@ function flushGuestCombinedInput(forceImmediate = false) {
     guestInputThrottleTimer = setTimeout(() => {
       guestInputThrottleTimer = null;
       flushGuestCombinedInput(true);
-    }, Math.max(8, 40 - elapsed));
+    }, Math.max(8, minInterval - elapsed));
   }
 }
 
@@ -508,10 +573,15 @@ window.addEventListener('keydown', (e) => {
   flushGuestCombinedInput(true);
 
   if (fresh && coopNet.connected) {
-    if (code === 'KeyJ' || code === 'KeyZ') coopNet.send({ type: 'action', action: 'punch' });
-    else if (code === 'KeyK' || code === 'KeyX') coopNet.send({ type: 'action', action: 'kick' });
-    else if (code === 'Space') coopNet.send({ type: 'action', action: 'jump' });
-    else if (code === 'KeyL' || code === 'KeyC') coopNet.send({ type: 'action', action: 'special' });
+    let act = '';
+    if (code === 'KeyJ' || code === 'KeyZ') act = 'punch';
+    else if (code === 'KeyK' || code === 'KeyX') act = 'kick';
+    else if (code === 'Space') act = 'jump';
+    else if (code === 'KeyL' || code === 'KeyC') act = 'special';
+    if (act) {
+      engine.triggerGuestLocalAction(act);
+      coopNet.send({ type: 'action', action: act });
+    }
   }
 });
 
@@ -780,6 +850,8 @@ function returnToSetup() {
   setupScreen.classList.remove('hidden');
   heroPreview.active = true;
   helperPreview.active = true;
+  if (!heroPreview.rig) refreshHeroPreview();
+  if (!helperPreview.rig) refreshHelperPreview();
 }
 
 // 도우미 이름 입력 이벤트
@@ -936,13 +1008,16 @@ renderRoadmap();
 updateSelectedRoundUI();
 renderHeroCards();
 renderHelperCards();
-refreshHeroPreview();
-refreshHelperPreview();
 
-// URL에 ?join=방코드 파라미터가 있으면 자동으로 2P 도우미 참가 창/연결 실행!
+// URL에 ?join=방코드 파라미터가 있으면 로비 3D 프리뷰 GLB 로딩을 생략하고 즉시 2P 접속 (모바일 메모리/속도 최적화!)
 const urlJoinCode = new URLSearchParams(window.location.search).get('join');
 if (urlJoinCode) {
+  heroPreview.active = false;
+  helperPreview.active = false;
   document.getElementById('input-join-code').value = urlJoinCode.toUpperCase();
   joinModal.classList.remove('hidden');
   startJoinAs2P(urlJoinCode);
+} else {
+  refreshHeroPreview();
+  refreshHelperPreview();
 }

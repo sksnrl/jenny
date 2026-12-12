@@ -15,11 +15,20 @@ export class GameEngine {
     this.audio = audio;
     this.callbacks = callbacks || {};
 
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.isMobileDevice =
+      'ontouchstart' in window ||
+      (navigator.maxTouchPoints || 0) > 0 ||
+      window.innerWidth <= 960;
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: !this.isMobileDevice,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobileDevice ? 1.15 : 1.75));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = !this.isMobileDevice;
+    this.renderer.shadowMap.type = this.isMobileDevice ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
 
@@ -90,6 +99,7 @@ export class GameEngine {
     this.remoteHelperMode = false;
     this.remoteHelperInput = { ix: 0, iz: 0, dash: false, guard: false };
     this.syncBroadcastAccum = 0;
+    this.syncInterval = 0.05; // 기본 20Hz(릴레이), P2P 직결 시 30Hz(0.033s)로 자동 상승
     this.goArrowVisible = false;
 
     this.guestMirrorMode = false;
@@ -102,6 +112,11 @@ export class GameEngine {
     this.guestEnemySpawning = new Set();
     this.guestPickupMeshes = [];
     this.guestLatestSnap = null;
+    this.guestSnapReceivedAt = 0;
+    this.guestLocalInput = { ix: 0, iz: 0, dash: false, guard: false };
+    this.guestLocalActionUntil = 0;
+    this.guestLocalJumpVy = 0;
+    this.guestLinkBadge = '🎮 내 캐릭터 (2P)';
 
     this._bindEvents();
     this._lastTime = performance.now();
@@ -114,9 +129,10 @@ export class GameEngine {
 
     this.sunLight = new THREE.DirectionalLight(0xfff1dc, 1.55);
     this.sunLight.position.set(10, 16, 11);
-    this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.width = 2048;
-    this.sunLight.shadow.mapSize.height = 2048;
+    this.sunLight.castShadow = !this.isMobileDevice;
+    const shadowRes = this.isMobileDevice ? 512 : 1536;
+    this.sunLight.shadow.mapSize.width = shadowRes;
+    this.sunLight.shadow.mapSize.height = shadowRes;
     this.sunLight.shadow.camera.near = 1;
     this.sunLight.shadow.camera.far = 45;
     this.sunLight.shadow.camera.left = -16;
@@ -250,6 +266,15 @@ export class GameEngine {
     }
   }
 
+  setSyncRate(hz) {
+    const clamped = Math.max(12, Math.min(35, Number(hz) || 20));
+    this.syncInterval = 1 / clamped;
+  }
+
+  setGuestLinkBadge(label) {
+    this.guestLinkBadge = label || '🎮 내 캐릭터 (2P)';
+  }
+
   setRemoteHelperMode(enabled) {
     this.remoteHelperMode = Boolean(enabled);
     if (!enabled) {
@@ -273,23 +298,27 @@ export class GameEngine {
     if (!this.running || this.paused || this.resultTriggered || !this.helper || !this.helper.alive) return;
     if (!this.remoteHelperMode) return;
 
+    let triggered = false;
     if (action === 'punch') {
       const atk = this.helper.startPunch();
       if (atk) {
         this.audio?.playSwing(atk.heavy);
         this.helper.aiStatusLabel = '🎮 2P 펀치!';
+        triggered = true;
       }
     } else if (action === 'kick') {
       const atk = this.helper.startKick();
       if (atk) {
         this.audio?.playSwing(true);
         this.helper.aiStatusLabel = '🎮 2P 발차기!';
+        triggered = true;
       }
     } else if (action === 'jump') {
       if (this.helper.startJump()) {
         this.audio?.playJump();
         this.effects.spawnDust(new THREE.Vector3(this.helper.x, 0, this.helper.z), 5);
         this.helper.aiStatusLabel = '🎮 2P 점프!';
+        triggered = true;
       }
     } else if (action === 'special') {
       const sp = this.helper.startSpecial();
@@ -303,7 +332,13 @@ export class GameEngine {
         this._sayHelper('special', true, 2.0);
         this.helper.aiStatusLabel = '🎮 2P 필살기!';
         this.cameraShake = Math.max(this.cameraShake, 0.2);
+        triggered = true;
       }
+    }
+
+    // 2P 액션 직후 다음 프레임에 즉시 스냅샷 플러시 (체감 지연 최소화)
+    if (triggered) {
+      this.syncBroadcastAccum = this.syncInterval;
     }
   }
 
@@ -1669,10 +1704,10 @@ export class GameEngine {
     this.effects.update(dt);
     this._emitHud();
 
-    // 2P 원격 도우미 연결 시 15Hz 경량 상태 스냅샷 전송 (모바일 LTE/5G 인터넷 최적화)
+    // 2P 원격 도우미 연결 시 초경량 상태 스냅샷 전송 (P2P 30Hz / 릴레이 20Hz)
     if (this.remoteHelperMode && this.callbacks.onSyncSnapshot) {
       this.syncBroadcastAccum += dt;
-      if (this.syncBroadcastAccum >= 0.066) {
+      if (this.syncBroadcastAccum >= this.syncInterval) {
         this.syncBroadcastAccum = 0;
         this.callbacks.onSyncSnapshot(this.getSyncSnapshot());
       }
@@ -1681,61 +1716,148 @@ export class GameEngine {
     this.renderer.render(this.scene, this.camera);
   }
 
-  // ==================== 2P 원격 동기화 (호스트 스냅샷 생성 & 게스트 3D 미러링) ====================
+  // ==================== 2P 원격 동기화 (초경량 스냅샷 & 0ms 클라이언트 예측 + 60fps 보간) ====================
 
   getSyncSnapshot() {
-    const packFighter = (f) => {
+    const r2 = (n) => Math.round((n || 0) * 100) / 100;
+    const r1 = (n) => Math.round((n || 0) * 10) / 10;
+
+    const packActiveBuffs = (buffs) => {
+      if (!buffs) return null;
+      let out = null;
+      for (const k of ['power', 'speed', 'shield', 'shock', 'counter', 'fire']) {
+        if (buffs[k] > 0.1) {
+          if (!out) out = {};
+          out[k] = Math.ceil(buffs[k]);
+        }
+      }
+      return out;
+    };
+
+    const packHero = (f) => {
       if (!f) return null;
       const anim = f.state === 'attack' && f.currentAttack ? f.currentAttack.anim : f.state;
-      const progress = f.stateDuration > 0 ? Math.min(1, f.stateTimer / f.stateDuration) : 0;
+      const prog = f.stateDuration > 0 ? Math.min(1, f.stateTimer / f.stateDuration) : 0;
       return {
-        id: f.id,
-        type: f.enemyType || 'punk',
-        name: f.name,
-        isBoss: Boolean(f.isBoss),
-        bossTag: f.bossTag || '',
-        x: Number(f.x.toFixed(2)),
-        y: Number(f.y.toFixed(2)),
-        z: Number(f.z.toFixed(2)),
-        facing: f.facing,
-        state: f.state,
-        anim,
-        progress: Number(progress.toFixed(2)),
-        hp: Number(f.hp.toFixed(1)),
-        maxHp: f.maxHp,
-        sp: Math.round(f.sp),
-        maxSp: f.maxSp,
-        lives: f.lives,
-        maxLives: f.maxLives,
-        waitingNextWaveRevive: Boolean(f.waitingNextWaveRevive),
-        shieldHp: Math.round(f.shieldHp || 0),
-        buffs: f.buffs ? { ...f.buffs } : null,
-        status: f.aiStatusLabel || '',
-        alive: f.alive,
+        x: r2(f.x), y: r2(f.y), z: r2(f.z),
+        vx: r1(f.vx), vz: r1(f.vz),
+        f: f.facing, a: anim, p: r2(prog),
+        hp: r1(f.hp), mh: f.maxHp,
+        sp: Math.round(f.sp), sh: Math.round(f.shieldHp || 0),
+        al: f.alive ? 1 : 0,
+        bf: packActiveBuffs(f.buffs),
       };
     };
 
-    const boss = this.enemies.find((e) => e.isBoss && e.alive) || null;
-    return {
-      type: 'state',
-      round: this.roundData.round,
-      totalRounds: TOTAL_ROUNDS,
-      heroId: this.heroProfile?.id || HERO_ROSTER[0].id,
-      helperId: this.helperProfile?.id || HELPER_ROSTER[0].id,
-      helperName: this.helper?.name || '도우미',
-      zoneIndex: Math.min(this.currentZoneIndex + 1, this.roundData.zones.length),
-      totalZones: this.roundData.zones.length,
-      cameraX: Number(this.cameraX.toFixed(2)),
-      score: this.score,
-      combo: this.comboCount,
-      goArrow: this.goArrowVisible,
-      hero: packFighter(this.hero),
-      helper: packFighter(this.helper),
-      boss: boss ? { name: boss.name, tag: boss.bossTag || `ROUND ${this.roundData.round} BOSS`, hp: boss.hp, maxHp: boss.maxHp } : null,
-      enemies: this.enemies.filter((e) => !e.removed).map(packFighter),
-      brokenProps: this.destructibles.filter((d) => d.broken).map((d) => d.id),
-      pickups: this.pickups.map((p) => ({ type: p.type, x: Number(p.x.toFixed(2)), z: Number(p.z.toFixed(2)) })),
+    const packHelper = (f) => {
+      if (!f) return null;
+      const anim = f.state === 'attack' && f.currentAttack ? f.currentAttack.anim : f.state;
+      const prog = f.stateDuration > 0 ? Math.min(1, f.stateTimer / f.stateDuration) : 0;
+      return {
+        x: r2(f.x), y: r2(f.y), z: r2(f.z),
+        vx: r1(f.vx), vz: r1(f.vz),
+        f: f.facing, a: anim, p: r2(prog),
+        hp: r1(f.hp), mh: f.maxHp,
+        sp: Math.round(f.sp), sh: Math.round(f.shieldHp || 0),
+        lv: f.lives, ml: f.maxLives,
+        wr: f.waitingNextWaveRevive ? 1 : 0,
+        al: f.alive ? 1 : 0,
+      };
     };
+
+    const packEnemy = (e) => {
+      const anim = e.state === 'attack' && e.currentAttack ? e.currentAttack.anim : e.state;
+      const prog = e.stateDuration > 0 ? Math.min(1, e.stateTimer / e.stateDuration) : 0;
+      return [
+        e.id, e.enemyType || 'punk',
+        r2(e.x), r2(e.y), r2(e.z),
+        r1(e.vx), r1(e.vz),
+        e.facing, anim, r2(prog),
+        r1(e.hp), e.maxHp,
+        e.alive ? 1 : 0,
+        e.isBoss ? 1 : 0,
+      ];
+    };
+
+    const boss = this.enemies.find((e) => e.isBoss && e.alive) || null;
+    const broken = [];
+    for (const d of this.destructibles) {
+      if (d.broken) broken.push(d.id);
+    }
+
+    const snap = {
+      t: 's',
+      r: this.roundData.round,
+      z: [Math.min(this.currentZoneIndex + 1, this.roundData.zones.length), this.roundData.zones.length],
+      hi: this.heroProfile?.id || HERO_ROSTER[0].id,
+      pi: this.helperProfile?.id || HELPER_ROSTER[0].id,
+      pn: this.helper?.name || '도우미',
+      cx: r2(this.cameraX),
+      sc: this.score,
+      cb: this.comboCount,
+      ga: this.goArrowVisible ? 1 : 0,
+      h: packHero(this.hero),
+      p: packHelper(this.helper),
+      e: this.enemies.filter((e) => !e.removed).map(packEnemy),
+    };
+    if (boss) {
+      snap.b = { n: boss.name, tg: boss.bossTag || `ROUND ${this.roundData.round} BOSS`, hp: r1(boss.hp), mh: boss.maxHp };
+    }
+    if (broken.length > 0) snap.bp = broken;
+    if (this.pickups.length > 0) {
+      snap.pk = this.pickups.map((p) => [p.type, r2(p.x), r2(p.z)]);
+    }
+    return snap;
+  }
+
+  /**
+   * 2P 클라이언트 즉시 예측 입력 (네트워크 왕복을 기다리지 않고 0ms 즉각 반응!)
+   */
+  applyGuestLocalInput(input) {
+    this.guestLocalInput = {
+      ix: Math.max(-1, Math.min(1, Number(input?.ix || 0))),
+      iz: Math.max(-1, Math.min(1, Number(input?.iz || 0))),
+      dash: Boolean(input?.dash),
+      guard: Boolean(input?.guard),
+    };
+  }
+
+  triggerGuestLocalAction(action) {
+    if (!this.guestMirrorMode || !this.helper || !this.helper.alive) return;
+    const h = this.helper;
+    const now = performance.now();
+
+    if (action === 'punch') {
+      const atk = h.startPunch();
+      if (atk) {
+        this.audio?.playSwing(atk.heavy);
+        this.guestLocalActionUntil = now + 260;
+      }
+    } else if (action === 'kick') {
+      const atk = h.startKick();
+      if (atk) {
+        this.audio?.playSwing(true);
+        this.guestLocalActionUntil = now + 280;
+      }
+    } else if (action === 'jump') {
+      if (h.y <= 0.05) {
+        h.y = 0.06;
+        this.guestLocalJumpVy = 9.4;
+        h.state = 'jump';
+        h.stateTimer = 0;
+        h.stateDuration = 0.65;
+        this.audio?.playJump();
+        this.guestLocalActionUntil = now + 240;
+      }
+    } else if (action === 'special') {
+      if ((this.guestLatestSnap?.p?.sp || 0) >= 35) {
+        const sp = h.startSpecial();
+        if (sp) {
+          this.audio?.playSpecial();
+          this.guestLocalActionUntil = now + 420;
+        }
+      }
+    }
   }
 
   setGuestPadOnlyMode(padOnly) {
@@ -1751,6 +1873,20 @@ export class GameEngine {
     this.guestHeroId = '';
     this.guestHelperId = '';
     this.guestLatestSnap = null;
+    this.guestSnapReceivedAt = 0;
+    this.guestLocalInput = { ix: 0, iz: 0, dash: false, guard: false };
+    this.guestLocalActionUntil = 0;
+    this.guestLocalJumpVy = 0;
+
+    // 2P 미러 화면에서는 GPU 부하를 낮춰 모바일/노트북에서도 60fps 확보
+    const targetDpr = Math.min(window.devicePixelRatio || 1, this.isMobileDevice ? 1.05 : 1.35);
+    this.renderer.setPixelRatio(targetDpr);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    if (this.isMobileDevice) {
+      this.renderer.shadowMap.enabled = false;
+      if (this.sunLight) this.sunLight.castShadow = false;
+    }
+
     this._clearSceneEntities();
   }
 
@@ -1762,20 +1898,23 @@ export class GameEngine {
 
   async _ensureGuestScene(snap) {
     if (this.guestLoadingStage) return;
+    const roundNum = snap.r || snap.round || 1;
+    const heroId = snap.hi || snap.heroId || HERO_ROSTER[0].id;
+    const helperId = snap.pi || snap.helperId || HELPER_ROSTER[0].id;
     const needRebuild =
-      this.guestRoundNum !== snap.round ||
-      this.guestHeroId !== snap.heroId ||
-      this.guestHelperId !== snap.helperId;
+      this.guestRoundNum !== roundNum ||
+      this.guestHeroId !== heroId ||
+      this.guestHelperId !== helperId;
     if (!needRebuild) return;
 
     this.guestLoadingStage = true;
     try {
       this._clearSceneEntities();
-      const roundObj = ROUNDS.find((r) => r.round === snap.round) || ROUNDS[0];
+      const roundObj = ROUNDS.find((r) => r.round === roundNum) || ROUNDS[0];
       this.roundData = roundObj;
       this.guestRoundNum = roundObj.round;
-      this.guestHeroId = snap.heroId;
-      this.guestHelperId = snap.helperId;
+      this.guestHeroId = heroId;
+      this.guestHelperId = helperId;
 
       const stage = buildStageForRound(this.scene, roundObj);
       this.stageGroup = stage.stageGroup;
@@ -1797,7 +1936,7 @@ export class GameEngine {
         if (this.rimLight) this.rimLight.color.setHex(stage.themeEnv.rimColor);
       }
 
-      const hp = HERO_ROSTER.find((h) => h.id === snap.heroId) || HERO_ROSTER[0];
+      const hp = HERO_ROSTER.find((h) => h.id === heroId) || HERO_ROSTER[0];
       const heroRig = await CharacterRig.create({
         candidates: hp.modelCandidates,
         palette: hp.palette,
@@ -1811,14 +1950,15 @@ export class GameEngine {
         team: 'ally',
         role: 'hero',
         rig: heroRig,
-        x: snap.hero?.x || 1.6,
-        z: snap.hero?.z || 0.4,
+        x: snap.h?.x ?? 1.6,
+        z: snap.h?.z ?? 0.4,
         maxHp: hp.stats.maxHp,
+        speed: hp.stats.speed,
         ringColor: hp.palette.accent || 0x38bdf8,
       });
       this.scene.add(this.hero.group);
 
-      const helperProf = HELPER_ROSTER.find((h) => h.id === snap.helperId) || HELPER_ROSTER[0];
+      const helperProf = HELPER_ROSTER.find((h) => h.id === helperId) || HELPER_ROSTER[0];
       const helperRig = await CharacterRig.create({
         candidates: helperProf.modelCandidates,
         palette: helperProf.palette,
@@ -1828,13 +1968,14 @@ export class GameEngine {
       });
       this.helper = new Fighter({
         id: 'helper',
-        name: snap.helperName || helperProf.name,
+        name: snap.pn || helperProf.name,
         team: 'ally',
         role: 'helper',
         rig: helperRig,
-        x: snap.helper?.x || 0.2,
-        z: snap.helper?.z || -0.5,
+        x: snap.p?.x ?? 0.2,
+        z: snap.p?.z ?? -0.5,
         maxHp: helperProf.stats.maxHp,
+        speed: helperProf.stats.speed,
         ringColor: 0x4ade80,
       });
       this.scene.add(this.helper.group);
@@ -1846,49 +1987,86 @@ export class GameEngine {
   applySyncSnapshot(snap) {
     if (!this.guestMirrorMode || !snap) return;
     this.guestLatestSnap = snap;
+    this.guestSnapReceivedAt = performance.now();
 
-    // HUD는 패드 전용 모드에서도 항상 즉시 갱신!
-    this.callbacks.onGoArrow?.(Boolean(snap.goArrow));
+    const hpProf = HERO_ROSTER.find((h) => h.id === snap.hi) || HERO_ROSTER[0];
+    const h = snap.h;
+    const p = snap.p;
+    const zInfo = Array.isArray(snap.z) ? snap.z : [1, 3];
+
+    // HUD는 패드 전용 모드에서도 즉시 갱신
+    this.callbacks.onGoArrow?.(Boolean(snap.ga));
     this.callbacks.onHudUpdate?.({
-      round: snap.round,
-      totalRounds: snap.totalRounds || TOTAL_ROUNDS,
-      zoneIndex: snap.zoneIndex,
-      totalZones: snap.totalZones,
-      score: snap.score,
-      combo: snap.combo,
-      hero: snap.hero
+      round: snap.r || 1,
+      totalRounds: TOTAL_ROUNDS,
+      zoneIndex: zInfo[0],
+      totalZones: zInfo[1],
+      score: snap.sc || 0,
+      combo: snap.cb || 0,
+      hero: h
         ? {
-            name: snap.hero.name,
-            hp: snap.hero.hp,
-            maxHp: snap.hero.maxHp,
-            sp: snap.hero.sp,
-            maxSp: snap.hero.maxSp,
-            shieldHp: snap.hero.shieldHp || 0,
+            name: `허제니 (${hpProf.name})`,
+            hp: h.hp,
+            maxHp: h.mh,
+            sp: h.sp,
+            maxSp: 100,
+            shieldHp: h.sh || 0,
             maxShieldHp: 120,
             source: '1P 호스트',
-            buffs: snap.hero.buffs || {},
+            buffs: h.bf || {},
           }
         : null,
-      helper: snap.helper
+      helper: p
         ? {
-            name: snap.helper.name,
-            hp: snap.helper.hp,
-            maxHp: snap.helper.maxHp,
-            sp: snap.helper.sp,
-            maxSp: snap.helper.maxSp,
-            lives: snap.helper.lives,
-            maxLives: snap.helper.maxLives,
-            waitingNextWaveRevive: snap.helper.waitingNextWaveRevive,
-            shieldHp: snap.helper.shieldHp || 0,
-            status: '🎮 내 캐릭터 (2P)',
+            name: snap.pn || '도우미',
+            hp: p.hp,
+            maxHp: p.mh,
+            sp: p.sp,
+            maxSp: 100,
+            lives: p.lv,
+            maxLives: p.ml,
+            waitingNextWaveRevive: Boolean(p.wr),
+            shieldHp: p.sh || 0,
+            status: this.guestLinkBadge,
             source: '2P 직접 조종',
           }
         : null,
-      boss: snap.boss || null,
+      boss: snap.b
+        ? { name: snap.b.n, tag: snap.b.tg, hp: snap.b.hp, maxHp: snap.b.mh }
+        : null,
     });
 
     if (!this.guestPadOnlyMode) {
       this._ensureGuestScene(snap);
+
+      // 파괴된 기물 & 픽업 아이템 동기화는 스냅샷 도착 시에만 1회 처리 (60fps 루프 부하 제거!)
+      if (this.destructibles.length > 0) {
+        const brokenList = snap.bp || [];
+        if (brokenList.length === 0) {
+          for (const prop of this.destructibles) prop.mesh.visible = true;
+        } else {
+          const brokenSet = new Set(brokenList);
+          for (const prop of this.destructibles) prop.mesh.visible = !brokenSet.has(prop.id);
+        }
+      }
+
+      const pkList = snap.pk || [];
+      while (this.guestPickupMeshes.length < pkList.length) {
+        const idx = this.guestPickupMeshes.length;
+        const m = createPickupMesh(pkList[idx][0]);
+        m.userData.pickupType = pkList[idx][0];
+        this.scene.add(m);
+        this.guestPickupMeshes.push(m);
+      }
+      while (this.guestPickupMeshes.length > pkList.length) {
+        const m = this.guestPickupMeshes.pop();
+        this.scene.remove(m);
+      }
+      for (let i = 0; i < pkList.length; i++) {
+        const m = this.guestPickupMeshes[i];
+        m.position.x = pkList[i][1];
+        m.position.z = pkList[i][2];
+      }
     }
   }
 
@@ -1900,70 +2078,221 @@ export class GameEngine {
       return;
     }
 
-    const lerp = Math.min(1, dt * 16);
-    this.cameraX = THREE.MathUtils.lerp(this.cameraX, snap.cameraX || 3.5, lerp);
+    const now = performance.now();
+    // 마지막 스냅샷 이후 경과 시간(최대 0.14초까지만 속도 외삽하여 오버슈트 방지)
+    const snapAge = Math.min(0.14, Math.max(0, (now - this.guestSnapReceivedAt) / 1000));
+    const smoothFast = 1 - Math.exp(-15 * dt);
+    const smoothCam = 1 - Math.exp(-10 * dt);
+
+    this.cameraX = THREE.MathUtils.lerp(this.cameraX, snap.cx ?? 3.5, smoothCam);
     this.camera.position.set(this.cameraX, 5.25, 11.4);
     this.camera.lookAt(this.cameraX, 1.28, -0.35);
     this.sunLight.position.set(this.cameraX + 6, 16, 11);
     this.sunLight.target.position.set(this.cameraX, 0, 0);
 
-    const syncActor = (actor, data) => {
-      if (!actor || !data) return;
-      actor.x = THREE.MathUtils.lerp(actor.x, data.x, lerp);
-      actor.y = THREE.MathUtils.lerp(actor.y, data.y, lerp);
-      actor.z = THREE.MathUtils.lerp(actor.z, data.z, lerp);
-      actor.facing = data.facing;
-      actor.hp = data.hp;
-      actor.maxHp = data.maxHp;
-      actor.alive = data.alive;
+    // 1) 원격 액터(1P 주인공 & 적들): 속도 기반 외삽 + 60fps 부드러운 애니메이션 진행
+    const syncRemoteActor = (actor, d) => {
+      if (!actor || !d) return;
+      const targetX = d.x + (d.vx || 0) * snapAge;
+      const targetZ = d.z + (d.vz || 0) * snapAge;
+      const dist = Math.hypot(targetX - actor.x, targetZ - actor.z);
+      if (dist > 3.5) {
+        actor.x = targetX;
+        actor.z = targetZ;
+      } else {
+        actor.x = THREE.MathUtils.lerp(actor.x, targetX, smoothFast);
+        actor.z = THREE.MathUtils.lerp(actor.z, targetZ, smoothFast);
+      }
+      actor.y = THREE.MathUtils.lerp(actor.y, d.y || 0, smoothFast);
+      actor.facing = d.f ?? 1;
+      actor.hp = d.hp;
+      actor.maxHp = d.mh;
+      actor.alive = Boolean(d.al);
+
+      // 스냅샷 사이 프레임에서도 애니메이션 진행도를 60fps로 자연스럽게 보간!
+      const anim = d.a || 'idle';
+      if (actor._mAnim !== anim || (d.p < (actor._mSnapP ?? 0) - 0.2)) {
+        actor._mAnim = anim;
+        actor._mProg = d.p || 0;
+      } else {
+        const rate = anim === 'special' ? 1.15 : anim.startsWith('punch') || anim.includes('kick') ? 2.4 : 1.5;
+        actor._mProg = Math.min(1, (actor._mProg ?? 0) + dt * rate);
+        // 호스트 진행도가 더 앞서면 동기화
+        if ((d.p || 0) > actor._mProg) actor._mProg = d.p;
+      }
+      actor._mSnapP = d.p || 0;
+
       actor.group.position.set(actor.x, 0, actor.z);
       actor.modelPivot.position.y = actor.y;
       const targetYaw = actor.facing >= 0 ? Math.PI / 2 - 0.16 : -Math.PI / 2 + 0.16;
-      actor.modelPivot.rotation.y = THREE.MathUtils.lerp(actor.modelPivot.rotation.y, targetYaw, lerp);
-      if (actor.shieldBubbleMesh) actor.shieldBubbleMesh.visible = Boolean(data.alive && (data.shieldHp || 0) > 0);
+      actor.modelPivot.rotation.y = THREE.MathUtils.lerp(actor.modelPivot.rotation.y, targetYaw, smoothFast);
+      if (actor.shieldBubbleMesh) actor.shieldBubbleMesh.visible = Boolean(d.al && (d.sh || 0) > 0);
       if (actor.overheadBar) {
-        actor.overheadBar.group.visible = data.alive && data.hp < data.maxHp;
-        actor.overheadBar.fill.scale.x = Math.max(0.001, data.hp / Math.max(1, data.maxHp));
+        actor.overheadBar.group.visible = Boolean(d.al && d.hp < d.mh);
+        actor.overheadBar.fill.scale.x = Math.max(0.001, d.hp / Math.max(1, d.mh));
         actor.overheadBar.group.lookAt(this.camera.position);
       }
-      actor.rig.update(dt, data.anim || 'idle', data.progress || 0, data.anim === 'run' ? 1.3 : 0.8);
+      const speedMag = Math.hypot(d.vx || 0, d.vz || 0);
+      actor.rig.update(dt, anim, actor._mProg || 0, anim === 'run' ? 1.35 : speedMag > 0.3 ? 0.9 : 0);
     };
 
-    syncActor(this.hero, snap.hero);
-    syncActor(this.helper, snap.helper);
+    // 2) 2P 본인 캐릭터(도우미): 0ms 로컬 즉시 예측 + 호스트 권위 스냅샷 부드러운 보정!
+    const syncMyHelper = (helper, d) => {
+      if (!helper || !d) return;
+      helper.hp = d.hp;
+      helper.maxHp = d.mh;
+      helper.sp = d.sp ?? helper.sp;
+      helper.alive = Boolean(d.al);
+      if (helper.attackCooldown > 0) helper.attackCooldown = Math.max(0, helper.attackCooldown - dt);
+      if (helper.comboWindowTimer > 0) {
+        helper.comboWindowTimer = Math.max(0, helper.comboWindowTimer - dt);
+        if (helper.comboWindowTimer === 0) helper.comboStep = 0;
+      }
 
-    // 적 3D 미러링 동기화
+      const hostForced = !d.al || d.a === 'hit' || d.a === 'knockdown' || d.a === 'ko';
+      const inp = this.guestLocalInput;
+      const mag = Math.hypot(inp.ix, inp.iz);
+      const localActionActive = now < this.guestLocalActionUntil;
+
+      if (hostForced) {
+        // 피격/다운/사망은 호스트 판정을 즉시 따름
+        this.guestLocalJumpVy = 0;
+        helper.state = d.a || 'ko';
+        helper.currentAttack = null;
+        syncRemoteActor(helper, d);
+        return;
+      }
+      if (helper.state === 'hit' || helper.state === 'knockdown' || helper.state === 'ko') {
+        helper.state = 'idle';
+      }
+
+      // 로컬 공격 타이머 진행
+      if (helper.state === 'attack') {
+        helper.stateTimer += dt;
+        if (helper.stateTimer >= helper.stateDuration) {
+          helper.state = 'idle';
+          helper.currentAttack = null;
+          helper.stateTimer = 0;
+        }
+      }
+
+      // 로컬 점프 중력 시뮬레이션
+      if (helper.y > 0 || this.guestLocalJumpVy > 0) {
+        helper.y += this.guestLocalJumpVy * dt;
+        this.guestLocalJumpVy -= 23.5 * dt;
+        if (helper.y <= 0) {
+          helper.y = 0;
+          this.guestLocalJumpVy = 0;
+          if (helper.state === 'jump') helper.state = 'idle';
+        }
+      } else {
+        helper.y = THREE.MathUtils.lerp(helper.y, d.y || 0, smoothFast);
+      }
+
+      // 로컬 이동 즉시 예측 (0ms 반응!)
+      const isGroundedAttack = helper.state === 'attack' && helper.y <= 0.05;
+      if (inp.guard && helper.y <= 0.05 && !isGroundedAttack) {
+        helper.state = 'guard';
+      } else if (!isGroundedAttack) {
+        if (helper.state === 'guard' && !inp.guard) helper.state = 'idle';
+        if (mag > 0.12) {
+          const nx = mag > 1 ? inp.ix / mag : inp.ix;
+          const nz = mag > 1 ? inp.iz / mag : inp.iz;
+          const runMult = inp.dash ? 1.38 : 1.0;
+          const spd = (helper.speed || 4.8) * runMult;
+          helper.x += nx * spd * dt;
+          helper.z = THREE.MathUtils.clamp(helper.z + nz * (spd * 0.74) * dt, -2.55, 2.55);
+          if (Math.abs(nx) > 0.08) helper.facing = nx > 0 ? 1 : -1;
+          if (helper.y <= 0.05 && helper.state !== 'attack') {
+            helper.state = inp.dash ? 'run' : 'walk';
+          }
+        } else if (helper.y <= 0.05 && helper.state !== 'attack') {
+          helper.state = 'idle';
+        }
+      }
+
+      // 호스트 권위 위치와 부드럽게 보정 (이동 중에는 잔떨림 없도록 약하게, 정지/큰 오차 시 빠르게)
+      const hostTargetX = d.x + (d.vx || 0) * snapAge;
+      const hostTargetZ = d.z + (d.vz || 0) * snapAge;
+      const drift = Math.hypot(hostTargetX - helper.x, hostTargetZ - helper.z);
+      if (drift > 2.4) {
+        helper.x = hostTargetX;
+        helper.z = hostTargetZ;
+      } else {
+        const blend = mag > 0.12 ? 1 - Math.exp(-3.8 * dt) : 1 - Math.exp(-9.5 * dt);
+        helper.x = THREE.MathUtils.lerp(helper.x, hostTargetX, blend);
+        helper.z = THREE.MathUtils.lerp(helper.z, hostTargetZ, blend);
+      }
+
+      // 표시할 애니메이션 결정 (로컬 즉시 액션 우선, 아니면 호스트/로컬 상태 자연 조합)
+      let anim = helper.state === 'attack' && helper.currentAttack ? helper.currentAttack.anim : helper.state;
+      let prog = helper.stateDuration > 0 ? Math.min(1, helper.stateTimer / helper.stateDuration) : 0;
+      if (!localActionActive && helper.state !== 'attack' && d.a && (d.a.startsWith('punch') || d.a.includes('kick') || d.a === 'special')) {
+        anim = d.a;
+        prog = d.p || 0;
+      }
+
+      helper.group.position.set(helper.x, 0, helper.z);
+      helper.modelPivot.position.y = helper.y;
+      const targetYaw = helper.facing >= 0 ? Math.PI / 2 - 0.16 : -Math.PI / 2 + 0.16;
+      helper.modelPivot.rotation.y = THREE.MathUtils.lerp(helper.modelPivot.rotation.y, targetYaw, smoothFast);
+      if (helper.shieldBubbleMesh) helper.shieldBubbleMesh.visible = Boolean(d.al && (d.sh || 0) > 0);
+      if (helper.overheadBar) {
+        helper.overheadBar.group.visible = Boolean(d.al && d.hp < d.mh);
+        helper.overheadBar.fill.scale.x = Math.max(0.001, d.hp / Math.max(1, d.mh));
+        helper.overheadBar.group.lookAt(this.camera.position);
+      }
+      helper.rig.update(dt, anim, prog, anim === 'run' ? 1.35 : mag > 0.12 ? 0.95 : 0);
+    };
+
+    syncRemoteActor(this.hero, snap.h);
+    syncMyHelper(this.helper, snap.p);
+
+    // 3) 적 3D 미러링 동기화 (압축 배열 포맷)
     const aliveIds = new Set();
-    for (const ed of snap.enemies || []) {
-      aliveIds.add(ed.id);
-      const existing = this.guestEnemyMap.get(ed.id);
+    const enemies = snap.e || [];
+    for (let i = 0; i < enemies.length; i++) {
+      const row = enemies[i];
+      const id = row[0];
+      aliveIds.add(id);
+      const existing = this.guestEnemyMap.get(id);
       if (existing) {
-        syncActor(existing, ed);
-      } else if (!this.guestEnemySpawning.has(ed.id)) {
-        this.guestEnemySpawning.add(ed.id);
-        const arch = ENEMY_ARCHETYPES[ed.type] || ENEMY_ARCHETYPES.punk;
+        syncRemoteActor(existing, {
+          x: row[2], y: row[3], z: row[4],
+          vx: row[5], vz: row[6],
+          f: row[7], a: row[8], p: row[9],
+          hp: row[10], mh: row[11], al: row[12],
+        });
+      } else if (!this.guestEnemySpawning.has(id)) {
+        this.guestEnemySpawning.add(id);
+        const enemyType = row[1];
+        const arch = ENEMY_ARCHETYPES[enemyType] || ENEMY_ARCHETYPES.punk;
+        const isBoss = Boolean(row[13]);
+        const spawnX = row[2];
+        const spawnZ = row[4];
+        const maxHp = row[11];
         CharacterRig.create({
           candidates: [],
           palette: arch.palette,
           scale: arch.scale,
-          isBoss: Boolean(arch.isBoss),
+          isBoss,
           style: arch.style || 'default',
         }).then((rig) => {
-          this.guestEnemySpawning.delete(ed.id);
+          this.guestEnemySpawning.delete(id);
           if (!this.guestMirrorMode) return;
           const f = new Fighter({
-            id: ed.id,
-            name: ed.name,
+            id,
+            name: arch.name || enemyType,
             team: 'enemy',
-            role: ed.isBoss ? 'boss' : 'enemy',
+            role: isBoss ? 'boss' : 'enemy',
             rig,
-            x: ed.x,
-            z: ed.z,
-            maxHp: ed.maxHp,
-            isBoss: Boolean(ed.isBoss),
-            ringColor: ed.isBoss ? 0xfacc15 : 0xf43f5e,
+            x: spawnX,
+            z: spawnZ,
+            maxHp,
+            isBoss,
+            ringColor: isBoss ? 0xfacc15 : 0xf43f5e,
           });
-          this.guestEnemyMap.set(ed.id, f);
+          this.guestEnemyMap.set(id, f);
           this.scene.add(f.group);
         });
       }
@@ -1976,30 +2305,13 @@ export class GameEngine {
       }
     }
 
-    // 파괴된 기물 동기화
-    const brokenSet = new Set(snap.brokenProps || []);
-    for (const prop of this.destructibles) {
-      prop.mesh.visible = !brokenSet.has(prop.id);
+    // 픽업 회전 애니메이션 (위치/생성은 applySyncSnapshot에서 1회 처리)
+    const bob = Math.sin(now * 0.004) * 0.08;
+    for (let i = 0; i < this.guestPickupMeshes.length; i++) {
+      const m = this.guestPickupMeshes[i];
+      m.position.y = bob;
+      m.rotation.y += dt * 2.2;
     }
-
-    // 픽업 아이템 위치 동기화
-    while (this.guestPickupMeshes.length < (snap.pickups?.length || 0)) {
-      const idx = this.guestPickupMeshes.length;
-      const m = createPickupMesh(snap.pickups[idx].type);
-      this.scene.add(m);
-      this.guestPickupMeshes.push(m);
-    }
-    while (this.guestPickupMeshes.length > (snap.pickups?.length || 0)) {
-      const m = this.guestPickupMeshes.pop();
-      this.scene.remove(m);
-    }
-    (snap.pickups || []).forEach((p, idx) => {
-      const m = this.guestPickupMeshes[idx];
-      if (m) {
-        m.position.set(p.x, Math.sin(performance.now() * 0.004) * 0.08, p.z);
-        m.rotation.y += dt * 2.2;
-      }
-    });
 
     this.renderer.render(this.scene, this.camera);
   }
