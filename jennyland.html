@@ -4,10 +4,38 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>♥함께 즐기는 제니랜드♥</title>
+  <meta name="description" content="3D 아케이드, 복싱, 레이싱, 4구 당구부터 MBTI·상식 퀴즈, 사주 운세까지 한곳에서 즐기는 제니랜드 미니게임 포털" />
+
+  <!-- Open Graph / 링크 공유 미리보기 -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="♥함께 즐기는 제니랜드♥" />
+  <meta property="og:description" content="3D 아케이드 · 퀴즈 · 운세 · 테스트를 한눈에 즐기는 미니게임 포털" />
+  <meta property="og:url" content="https://sksnrl.github.io/jenny/jennyland.html" />
+  <meta property="og:image" content="https://sksnrl.github.io/jenny/thumbs/og-jennyland.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#ff4d79" />
+
+  <!-- 인라인 SVG 파비콘 -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff4d79'/%3E%3Cpath d='M32 49s-16-9.8-16-22.2C16 20 21.1 15 27.2 15c3.5 0 6.5 1.8 8.3 4.5-1.1 0-2.5 0-3.5 0 1.8-2.7 4.8-4.5 8.3-4.5C46.4 15 48 20 48 26.8 48 39.2 32 49 32 49z' fill='none'/%3E%3Cpath d='M32 49.5C29.5 47.7 15 37.8 15 26.2 15 19.7 20 15 26 15c3.4 0 6 1.8 6 4.4 0-2.6 2.6-4.4 6-4.4 6 0 11 4.7 11 11.2 0 11.6-14.5 21.5-17 23.3z' fill='%23ffffff'/%3E%3C/svg%3E" />
+
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+
+  <!-- 초기 깜빡임 방지 테마 적용 -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('jennyland_theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (saved === 'dark' || (!saved && prefersDark)) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+
   <style>
-    /* 디자인 토큰 (깔끔한 라이트 플랫 테마) */
+    /* 디자인 토큰 (라이트 기본) */
     :root {
       --bg: #f7f8fa;
       --surface: #ffffff;
@@ -18,9 +46,31 @@
       --border-strong: #d1d5db;
       --accent: #ff4d79;
       --accent-soft: #fff0f4;
+      --accent-border: #ffc4d4;
+      --star-active: #f59e0b;
       --thumb-bg: #eef1f5;
+      --shadow-hover: 0 8px 22px rgba(17, 24, 39, 0.08);
+      --focus-ring: 0 0 0 3px rgba(255, 77, 121, 0.28);
       --radius: 12px;
       --radius-sm: 8px;
+    }
+
+    /* 다크 테마 토큰 */
+    [data-theme="dark"] {
+      --bg: #0f131a;
+      --surface: #171c26;
+      --surface-subtle: #202734;
+      --text: #f3f4f6;
+      --text-muted: #9ca3af;
+      --border: #2a3242;
+      --border-strong: #3c475c;
+      --accent: #ff5c85;
+      --accent-soft: rgba(255, 92, 133, 0.14);
+      --accent-border: rgba(255, 92, 133, 0.36);
+      --star-active: #fbbf24;
+      --thumb-bg: #1e2430;
+      --shadow-hover: 0 10px 26px rgba(0, 0, 0, 0.35);
+      --focus-ring: 0 0 0 3px rgba(255, 92, 133, 0.38);
     }
 
     * {
@@ -42,6 +92,7 @@
       display: flex;
       flex-direction: column;
       -webkit-font-smoothing: antialiased;
+      transition: background-color 0.2s ease, color 0.2s ease;
     }
 
     a {
@@ -52,6 +103,13 @@
     button, input {
       font-family: inherit;
       color: inherit;
+    }
+
+    button:focus-visible,
+    a:focus-visible,
+    input:focus-visible {
+      outline: none;
+      box-shadow: var(--focus-ring);
     }
 
     /* 공통 컨테이너 */
@@ -69,13 +127,14 @@
       z-index: 30;
       background-color: var(--surface);
       border-bottom: 1px solid var(--border);
+      transition: background-color 0.2s ease, border-color 0.2s ease;
     }
 
     .header-inner {
-      padding: 16px 0 14px;
+      padding: 15px 0 13px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 11px;
     }
 
     .header-top {
@@ -105,7 +164,34 @@
       border-radius: 999px;
       background-color: var(--accent-soft);
       color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .theme-btn {
+      height: 32px;
+      padding: 0 11px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border);
+      background-color: var(--surface-subtle);
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .theme-btn:hover {
+      color: var(--text);
+      border-color: var(--border-strong);
     }
 
     /* 2행 툴바 (카테고리 탭 + 썸네일 모드 + 검색) */
@@ -134,7 +220,9 @@
       font-size: 0.84rem;
       font-weight: 700;
       cursor: pointer;
-      transition: all 0.15s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
     }
 
     .tab-btn:hover {
@@ -146,6 +234,12 @@
       background-color: var(--text);
       border-color: var(--text);
       color: var(--surface);
+    }
+
+    .tab-btn[data-cat="favorites"].is-active {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
     }
 
     .toolbar-right {
@@ -169,7 +263,7 @@
     .mode-btn {
       height: 28px;
       padding: 0 10px;
-      border: 0;
+      border: 1px solid transparent;
       border-radius: 6px;
       background: transparent;
       color: var(--text-muted);
@@ -177,7 +271,7 @@
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
-      transition: all 0.15s ease;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
     }
 
     .mode-btn:hover {
@@ -187,13 +281,13 @@
     .mode-btn.is-active {
       background-color: var(--surface);
       color: var(--text);
-      border: 1px solid var(--border);
+      border-color: var(--border);
     }
 
     /* 검색창 */
     .search-box {
       position: relative;
-      width: 210px;
+      width: 220px;
     }
 
     .search-input {
@@ -204,8 +298,11 @@
       border: 1px solid var(--border);
       background-color: var(--surface-subtle);
       font-size: 0.85rem;
-      outline: none;
       transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .search-input::placeholder {
+      color: var(--text-muted);
     }
 
     .search-input:focus {
@@ -223,7 +320,7 @@
       border: 0;
       background: transparent;
       color: var(--text-muted);
-      font-size: 0.9rem;
+      font-size: 0.95rem;
       cursor: pointer;
       display: none;
       align-items: center;
@@ -243,11 +340,83 @@
     /* 메인 콘텐츠 */
     main {
       flex: 1;
-      padding: 24px 0 40px;
+      padding: 22px 0 44px;
+    }
+
+    /* 최근 플레이 퀵 바 */
+    .recent-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+      padding: 10px 14px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background-color: var(--surface);
+    }
+
+    .recent-bar[hidden] {
+      display: none;
+    }
+
+    .recent-label {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--text-muted);
+      white-space: nowrap;
+      margin-right: 2px;
+    }
+
+    .recent-list {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      flex: 1;
+    }
+
+    .recent-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background-color: var(--surface-subtle);
+      font-size: 0.8rem;
+      font-weight: 700;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .recent-chip:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .recent-clear {
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    .recent-clear:hover {
+      color: var(--text);
+      background-color: var(--surface-subtle);
     }
 
     .category-section + .category-section {
       margin-top: 34px;
+    }
+
+    .category-section[hidden] {
+      display: none;
     }
 
     .section-head {
@@ -274,14 +443,16 @@
       color: var(--text-muted);
     }
 
-    /* 반응형 그리드 (1280px iframe이 레이아웃을 절대 깨지 않도록 min-width: 0 적용) */
+    /* 반응형 그리드 */
     .card-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
       gap: 18px;
     }
 
+    /* 카드 (유효한 HTML 구조: article + stretched-link + 형제 액션 버튼) */
     .card {
+      position: relative;
       min-width: 0;
       display: flex;
       flex-direction: column;
@@ -289,12 +460,22 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
       overflow: hidden;
-      transition: border-color 0.16s ease, transform 0.16s ease;
+      transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .card[hidden] {
+      display: none;
     }
 
     .card:hover {
       border-color: var(--border-strong);
-      transform: translateY(-2px);
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-hover);
+    }
+
+    .card:focus-within {
+      border-color: var(--accent);
+      box-shadow: var(--focus-ring);
     }
 
     /* 16:9 썸네일 영역 */
@@ -339,7 +520,7 @@
     }
 
     .thumb-cover-title {
-      font-size: 1.05rem;
+      font-size: 1.02rem;
       font-weight: 800;
       color: var(--text);
       letter-spacing: -0.02em;
@@ -347,7 +528,13 @@
       line-height: 1.3;
     }
 
-    /* 정적 이미지 (로컬 image 또는 자동 캡처) */
+    .thumb-cover-note {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    /* 정적 대표 썸네일 이미지 */
     .thumb-img {
       position: absolute;
       inset: 0;
@@ -356,6 +543,11 @@
       object-fit: cover;
       display: block;
       z-index: 2;
+      transition: transform 0.3s ease;
+    }
+
+    .card:hover .thumb-img {
+      transform: scale(1.03);
     }
 
     /* 실시간 iframe (1280x720 -> 카드 너비에 맞춰 정확히 축소) */
@@ -378,6 +570,23 @@
       opacity: 1;
     }
 
+    /* NEW 배지 (좌상단) */
+    .card-new-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      z-index: 5;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background-color: var(--accent);
+      color: #ffffff;
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      pointer-events: none;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+    }
+
     /* 로딩 중 배지 */
     .thumb-loading {
       position: absolute;
@@ -388,7 +597,7 @@
       font-weight: 700;
       padding: 3px 8px;
       border-radius: 6px;
-      background-color: rgba(17, 24, 39, 0.78);
+      background-color: rgba(17, 24, 39, 0.8);
       color: #ffffff;
       pointer-events: none;
       opacity: 1;
@@ -399,34 +608,52 @@
       opacity: 0;
     }
 
-    /* 호버 새로고침 버튼 */
-    .thumb-reload {
+    /* 카드 우상단 액션 버튼 그룹 (즐겨찾기 + 새로고침) */
+    .card-actions {
       position: absolute;
       top: 8px;
       right: 8px;
-      z-index: 5;
+      z-index: 6;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .card-action-btn {
       width: 28px;
       height: 28px;
-      border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      background-color: rgba(17, 24, 39, 0.78);
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background-color: rgba(17, 24, 39, 0.72);
       color: #ffffff;
-      font-size: 0.92rem;
+      font-size: 0.9rem;
       font-weight: 700;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
+      backdrop-filter: blur(4px);
       opacity: 0;
-      transition: opacity 0.15s ease, background-color 0.15s ease;
+      transition: opacity 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
     }
 
-    .card:hover .thumb-reload,
-    .thumb-reload:focus-visible {
+    .card:hover .card-action-btn,
+    .card:focus-within .card-action-btn,
+    .card-action-btn.is-pinned {
       opacity: 1;
     }
 
-    .thumb-reload:hover {
+    .card-action-btn:hover {
+      background-color: rgba(17, 24, 39, 0.92);
+      transform: scale(1.06);
+    }
+
+    .card-action-btn.is-pinned {
+      color: var(--star-active);
+      border-color: rgba(251, 191, 36, 0.45);
+    }
+
+    .card-action-btn.btn-reload:hover {
       background-color: var(--accent);
     }
 
@@ -435,7 +662,8 @@
       padding: 13px 15px 14px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 5px;
+      flex: 1;
     }
 
     .card-meta {
@@ -465,6 +693,7 @@
       font-size: 0.75rem;
       font-weight: 700;
       color: var(--text-muted);
+      transition: color 0.15s ease;
     }
 
     .card:hover .card-open {
@@ -481,16 +710,71 @@
       text-overflow: ellipsis;
     }
 
-    /* 검색 결과 없음 */
+    /* stretched-link: 제목 <a> 클릭 영역을 카드 전체로 확장 (형제 버튼 z-index: 6은 유지) */
+    .card-link {
+      color: inherit;
+    }
+
+    .card-link::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+    }
+
+    .card-link:focus-visible {
+      box-shadow: none;
+    }
+
+    .card-desc {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* 검색/필터 결과 없음 */
     .empty-state {
-      padding: 56px 20px;
+      padding: 52px 20px;
       text-align: center;
       border: 1px solid var(--border);
       border-radius: var(--radius);
       background-color: var(--surface);
       color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .empty-state[hidden] {
+      display: none;
+    }
+
+    .empty-state-msg {
       font-size: 0.95rem;
       font-weight: 600;
+    }
+
+    .empty-reset-btn {
+      height: 34px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background-color: var(--surface-subtle);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .empty-reset-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
     }
 
     /* 푸터 */
@@ -511,19 +795,40 @@
     }
 
     @media (max-width: 640px) {
+      .site-header {
+        position: static;
+      }
       .container {
         padding: 0 14px;
       }
       .brand-title {
         font-size: 1.15rem;
       }
-      .search-box {
+      .tab-group {
         width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding-bottom: 2px;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+      .tab-group::-webkit-scrollbar {
+        display: none;
       }
       .toolbar-right {
         width: 100%;
       }
-      .thumb-reload {
+      .mode-switch {
+        width: 100%;
+      }
+      .mode-btn {
+        flex: 1;
+        text-align: center;
+      }
+      .search-box {
+        width: 100%;
+      }
+      .card-action-btn {
         opacity: 1;
       }
     }
@@ -536,26 +841,36 @@
       <div class="header-top">
         <div class="brand">
           <h1 class="brand-title">♥함께 즐기는 제니랜드♥</h1>
-          <span class="brand-count" id="totalCount">17개</span>
+          <span class="brand-count" id="totalCount">0개</span>
+        </div>
+
+        <div class="header-actions">
+          <button type="button" id="themeToggle" class="theme-btn" aria-label="테마 전환" aria-pressed="false">
+            <span id="themeIcon" aria-hidden="true">🌙</span>
+            <span id="themeText">다크</span>
+          </button>
         </div>
       </div>
 
       <div class="toolbar">
-        <nav class="tab-group" aria-label="카테고리 필터">
-          <button type="button" class="tab-btn is-active" data-cat="all">전체 (17)</button>
-          <button type="button" class="tab-btn" data-cat="game">게임 · 아케이드 (10)</button>
-          <button type="button" class="tab-btn" data-cat="quiz">퀴즈 · 운세 · 테스트 (7)</button>
-        </nav>
+        <nav class="tab-group" id="tabGroup" aria-label="카테고리 필터"></nav>
 
         <div class="toolbar-right">
           <div class="mode-switch" role="group" aria-label="썸네일 표시 모드">
-            <button type="button" class="mode-btn is-active" data-mode="live">실시간 화면</button>
-            <button type="button" class="mode-btn" data-mode="capture">자동 캡처</button>
-            <button type="button" class="mode-btn" data-mode="simple">심플 커버</button>
+            <button type="button" class="mode-btn is-active" data-mode="thumb" aria-pressed="true">대표 썸네일</button>
+            <button type="button" class="mode-btn" data-mode="live" aria-pressed="false">실시간 화면</button>
+            <button type="button" class="mode-btn" data-mode="simple" aria-pressed="false">심플 커버</button>
           </div>
 
           <div class="search-box">
-            <input type="text" id="searchInput" class="search-input" placeholder="게임 이름 검색..." autocomplete="off" />
+            <input
+              type="text"
+              id="searchInput"
+              class="search-input"
+              placeholder="게임·태그 검색... (/)"
+              aria-label="게임 이름 또는 태그 검색"
+              autocomplete="off"
+            />
             <button type="button" id="searchClear" class="search-clear" aria-label="검색어 지우기">×</button>
           </div>
         </div>
@@ -565,76 +880,295 @@
 
   <!-- 메인 게임 그리드 -->
   <main>
-    <div class="container" id="portalRoot"></div>
+    <div class="container">
+      <!-- 최근 플레이 퀵 바 -->
+      <section class="recent-bar" id="recentBar" aria-label="최근 플레이한 게임" hidden>
+        <span class="recent-label">최근 플레이</span>
+        <div class="recent-list" id="recentList"></div>
+        <button type="button" class="recent-clear" id="recentClear">기록 지우기</button>
+      </section>
+
+      <div id="portalRoot"></div>
+
+      <div class="empty-state" id="emptyState" hidden>
+        <p class="empty-state-msg" id="emptyStateMsg"></p>
+        <button type="button" class="empty-reset-btn" id="emptyResetBtn">전체 게임 보기</button>
+      </div>
+    </div>
   </main>
 
   <!-- 푸터 -->
   <footer class="site-footer">
     <div class="container footer-inner">
       <span>♥함께 즐기는 제니랜드♥</span>
-      <span>사이트 로딩이 느릴 경우 상단에서 <strong>자동 캡처</strong> 또는 <strong>심플 커버</strong> 모드로 전환해 보세요.</span>
+      <span>카드 우측 상단 <strong>☆</strong> 버튼으로 자주 하는 게임을 즐겨찾기할 수 있습니다.</span>
     </div>
   </footer>
+
+  <!-- 분리된 게임 목록 데이터 -->
+  <script src="./games.js"></script>
 
   <script>
     (function () {
       'use strict';
 
-      // 17개 게임 데이터 (image 항목에 로컬 파일 경로를 넣으면 최우선으로 표시됩니다)
-      const GAMES = [
-        // 게임 · 아케이드 (10)
-        { id: 'jenga', category: 'game', title: '제니랑 젠가 한 판', url: 'https://sksnrl.github.io/jenny/3d_jenga.html', accent: '#d97706', badge: '3D 젠가', image: '' },
-        { id: 'punch', category: 'game', title: '현피 마려운 날 제니 펀치', url: 'https://sksnrl.github.io/jenny/ring.html', accent: '#dc2626', badge: '복싱', image: '' },
-        { id: 'pop', category: 'game', title: '제니 찌르기', url: 'https://sksnrl.github.io/jenny/pop.html', accent: '#ea580c', badge: '찌르기', image: '' },
-        { id: 'dice', category: 'game', title: '건전한 도파민 주사위', url: 'https://sksnrl.github.io/jenny/dice2.html', accent: '#2563eb', badge: '주사위', image: '' },
-        { id: 'mafia', category: 'game', title: '마피아 게임', url: 'https://reverse-x3ff.onrender.com/', accent: '#4f46e5', badge: '멀티플레이', image: '' },
-        { id: 'racing', category: 'game', title: '제니라이더 레이싱', url: 'https://sksnrl.github.io/jenny/JENNIE_BALL.html', accent: '#0891b2', badge: '레이싱', image: '' },
-        { id: 'billiards', category: 'game', title: '제니 당구장', url: 'https://sksnrl.github.io/jenny/4ball.html', accent: '#059669', badge: '4구 당구', image: '' },
-        { id: 'claw', category: 'game', title: '인형 뽑기', url: 'https://sksnrl.github.io/jenny/jenny.html', accent: '#db2777', badge: '아케이드', image: '' },
-        { id: 'slot', category: 'game', title: '슬롯 머신', url: 'https://sksnrl.github.io/jenny/', accent: '#ca8a04', badge: '슬롯', image: '' },
-        { id: 'roadfighter', category: 'game', title: '로드파이터 제니', url: 'https://sksnrl.github.io/jenny/roadfighter/index.html', accent: '#e11d48', badge: '레트로 레이싱', image: '' },
+      const DATA = window.JENNYLAND_DATA || { categories: [], games: [] };
+      const CATEGORIES = DATA.categories || [];
+      const GAMES = (DATA.games || []).filter(function (g) { return !g.hidden; });
 
-        // 퀴즈 · 운세 · 테스트 (7)
-        { id: 'conch', category: 'quiz', title: '무엇이든 물어보세요 제니고동', url: 'https://sksnrl.github.io/jenny/conch2.html', accent: '#7c3aed', badge: '고민상담', image: '' },
-        { id: 'mbti', category: 'quiz', title: 'MBTI 퀴즈 대결', url: 'https://sksnrl.github.io/jenny/quiz_mbti.html', accent: '#0284c7', badge: 'MBTI', image: '' },
-        { id: 'quiz', category: 'quiz', title: '상식 퀴즈 대결', url: 'https://sksnrl.github.io/jenny/quiz.html', accent: '#0d9488', badge: '상식퀴즈', image: '' },
-        { id: 'fortune', category: 'quiz', title: '오늘의 운세 제니 철학관', url: 'https://sksnrl.github.io/jenny/code_artifact.html', accent: '#9333ea', badge: '사주·운세', image: '' },
-        { id: 'lrc', category: 'quiz', title: '역재생 노래 제목 맞추기(자동선곡)', url: 'https://sksnrl.github.io/jenny/LRC.html', accent: '#e11d48', badge: '자동선곡', image: '' },
-        { id: 'reve', category: 'quiz', title: '역재생 노래 제목 맞추기(수동)', url: 'https://sksnrl.github.io/jenny/reve.html', accent: '#f43f5e', badge: '수동선곡', image: '' },
-        { id: 'color', category: 'quiz', title: '색맹 테스트', url: 'https://sksnrl.github.io/jenny/color.html', accent: '#16a34a', badge: '시력·색감', image: '' }
-      ];
+      // 저장소 키 (철자 통일)
+      const STORAGE_KEYS = {
+        mode: 'jennyland_thumb_mode',
+        theme: 'jennyland_theme',
+        favorites: 'jennyland_favorites',
+        recent: 'jennyland_recent'
+      };
 
-      const CATEGORIES = [
-        { key: 'game', label: '게임 · 아케이드' },
-        { key: 'quiz', label: '퀴즈 · 운세 · 테스트' }
-      ];
+      const MAX_LIVE_IFRAMES = 6;
+      const IFRAME_LOAD_TIMEOUT_MS = 10000;
+      const MAX_RECENT_ITEMS = 5;
 
       // 앱 상태
       const state = {
-        category: 'all',
-        mode: 'live', // 'live' | 'capture' | 'simple'
-        query: ''
+        category: 'all', // 'all' | 'favorites' | category.key
+        mode: 'thumb',   // 'thumb' | 'live' | 'simple'
+        query: '',
+        favorites: new Set(),
+        recent: []
       };
 
-      // 실시간 iframe 성능 관리 (동시 최대 6개)
-      const MAX_LIVE_IFRAMES = 6;
-      const activeIframes = new Map(); // id -> { thumb, iframe, loadingEl, game }
+      // 실시간 iframe 관리
+      const activeIframes = new Map(); // id -> { thumb, iframe, loadingEl, timeoutId }
       let intersectionObserver = null;
       let resizeObserver = null;
+      let searchTimer = null;
 
       // DOM 참조
+      const tabGroup = document.getElementById('tabGroup');
       const portalRoot = document.getElementById('portalRoot');
       const totalCountEl = document.getElementById('totalCount');
       const searchInput = document.getElementById('searchInput');
       const searchClear = document.getElementById('searchClear');
+      const emptyState = document.getElementById('emptyState');
+      const emptyStateMsg = document.getElementById('emptyStateMsg');
+      const emptyResetBtn = document.getElementById('emptyResetBtn');
+      const recentBar = document.getElementById('recentBar');
+      const recentList = document.getElementById('recentList');
+      const recentClear = document.getElementById('recentClear');
+      const themeToggle = document.getElementById('themeToggle');
+      const themeIcon = document.getElementById('themeIcon');
+      const themeText = document.getElementById('themeText');
 
-      // 자동 캡처 URL 생성
-      function getCaptureUrl(url, bust) {
-        const base = 'https://image.thum.io/get/width/640/crop/360/noanimate/' + url;
-        return bust ? base + '?t=' + bust : base;
+      // 카드 DOM 캐시 (필터 시 DOM 재생성 방지)
+      const cardRegistry = new Map();    // id -> { card, game, favBtn }
+      const sectionRegistry = new Map(); // catKey -> { section, countEl, gameIds }
+
+      // =========================================
+      // 로컬스토리지 & URL 파라미터 헬퍼
+      // =========================================
+      function readStorageJson(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch (e) {
+          return fallback;
+        }
       }
 
-      // 1280x720 iframe 축소 스케일 정확히 계산
+      function writeStorage(key, value) {
+        try {
+          localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+        } catch (e) {}
+      }
+
+      function syncUrlState() {
+        try {
+          const url = new URL(window.location.href);
+          if (state.category && state.category !== 'all') {
+            url.searchParams.set('cat', state.category);
+          } else {
+            url.searchParams.delete('cat');
+          }
+          const trimmed = state.query.trim();
+          if (trimmed) {
+            url.searchParams.set('q', trimmed);
+          } else {
+            url.searchParams.delete('q');
+          }
+          window.history.replaceState(null, '', url.toString());
+        } catch (e) {}
+      }
+
+      function loadInitialState() {
+        // 썸네일 모드 복원
+        try {
+          const savedMode = localStorage.getItem(STORAGE_KEYS.mode);
+          if (savedMode === 'thumb' || savedMode === 'live' || savedMode === 'simple') {
+            state.mode = savedMode;
+          }
+        } catch (e) {}
+
+        // 즐겨찾기 / 최근 플레이 복원
+        const validIds = new Set(GAMES.map(function (g) { return g.id; }));
+        const favArr = readStorageJson(STORAGE_KEYS.favorites, []);
+        if (Array.isArray(favArr)) {
+          favArr.forEach(function (id) {
+            if (validIds.has(id)) state.favorites.add(id);
+          });
+        }
+
+        const recentArr = readStorageJson(STORAGE_KEYS.recent, []);
+        if (Array.isArray(recentArr)) {
+          state.recent = recentArr.filter(function (id) { return validIds.has(id); }).slice(0, MAX_RECENT_ITEMS);
+        }
+
+        // URL 파라미터 (?cat=...&q=...) 복원
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const catParam = params.get('cat');
+          const validCats = new Set(['all', 'favorites'].concat(CATEGORIES.map(function (c) { return c.key; })));
+          if (catParam && validCats.has(catParam)) {
+            state.category = catParam;
+          }
+          const qParam = params.get('q');
+          if (qParam) {
+            state.query = qParam;
+            searchInput.value = qParam;
+            searchClear.classList.add('is-visible');
+          }
+        } catch (e) {}
+      }
+
+      // =========================================
+      // 테마 전환
+      // =========================================
+      function updateThemeUi() {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        themeToggle.setAttribute('aria-pressed', String(isDark));
+        themeIcon.textContent = isDark ? '☀️' : '🌙';
+        themeText.textContent = isDark ? '라이트' : '다크';
+      }
+
+      themeToggle.addEventListener('click', function () {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const next = isDark ? 'light' : 'dark';
+        if (next === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        } else {
+          document.documentElement.removeAttribute('data-theme');
+        }
+        writeStorage(STORAGE_KEYS.theme, next);
+        updateThemeUi();
+      });
+
+      // =========================================
+      // 동적 카테고리 탭 렌더링
+      // =========================================
+      function renderTabs() {
+        tabGroup.innerHTML = '';
+
+        const tabDefs = [
+          { key: 'all', label: '전체 (' + GAMES.length + ')' }
+        ];
+
+        CATEGORIES.forEach(function (cat) {
+          const cnt = GAMES.filter(function (g) { return g.category === cat.key; }).length;
+          if (cnt > 0) {
+            tabDefs.push({ key: cat.key, label: cat.label + ' (' + cnt + ')' });
+          }
+        });
+
+        tabDefs.push({
+          key: 'favorites',
+          label: '★ 즐겨찾기 (' + state.favorites.size + ')'
+        });
+
+        tabDefs.forEach(function (tab) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tab-btn' + (state.category === tab.key ? ' is-active' : '');
+          btn.dataset.cat = tab.key;
+          btn.setAttribute('aria-pressed', String(state.category === tab.key));
+          btn.textContent = tab.label;
+
+          btn.addEventListener('click', function () {
+            if (state.category === tab.key) return;
+            state.category = tab.key;
+            updateTabActiveStates();
+            applyFilters();
+            syncUrlState();
+          });
+
+          tabGroup.appendChild(btn);
+        });
+      }
+
+      function updateTabActiveStates() {
+        tabGroup.querySelectorAll('.tab-btn').forEach(function (btn) {
+          const active = btn.dataset.cat === state.category;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
+      }
+
+      function updateFavoriteTabCount() {
+        const favTab = tabGroup.querySelector('.tab-btn[data-cat="favorites"]');
+        if (favTab) {
+          favTab.textContent = '★ 즐겨찾기 (' + state.favorites.size + ')';
+        }
+      }
+
+      // =========================================
+      // 최근 플레이 퀵 바
+      // =========================================
+      function recordRecentPlay(gameId) {
+        state.recent = [gameId].concat(state.recent.filter(function (id) { return id !== gameId; })).slice(0, MAX_RECENT_ITEMS);
+        writeStorage(STORAGE_KEYS.recent, state.recent);
+        renderRecentBar();
+      }
+
+      function renderRecentBar() {
+        recentList.innerHTML = '';
+        if (state.recent.length === 0) {
+          recentBar.hidden = true;
+          return;
+        }
+
+        state.recent.forEach(function (id) {
+          const game = GAMES.find(function (g) { return g.id === id; });
+          if (!game) return;
+
+          const chip = document.createElement('a');
+          chip.className = 'recent-chip';
+          chip.href = game.url;
+          chip.target = '_blank';
+          chip.rel = 'noopener noreferrer';
+
+          const dot = document.createElement('span');
+          dot.className = 'card-dot';
+          dot.style.backgroundColor = game.accent;
+
+          chip.appendChild(dot);
+          chip.appendChild(document.createTextNode(game.title));
+          chip.addEventListener('click', function () {
+            recordRecentPlay(game.id);
+          });
+
+          recentList.appendChild(chip);
+        });
+
+        recentBar.hidden = recentList.children.length === 0;
+      }
+
+      recentClear.addEventListener('click', function () {
+        state.recent = [];
+        writeStorage(STORAGE_KEYS.recent, []);
+        renderRecentBar();
+      });
+
+      // =========================================
+      // 실시간 iframe 관리
+      // =========================================
       function scaleIframe(thumb) {
         const iframe = thumb.querySelector('iframe.thumb-iframe');
         if (!iframe) return;
@@ -648,50 +1182,10 @@
         });
       }
 
-      // 모든 실시간 iframe 및 옵저버 정리
-      function cleanupLiveObservers() {
-        if (intersectionObserver) {
-          intersectionObserver.disconnect();
-          intersectionObserver = null;
-        }
-        if (resizeObserver) {
-          resizeObserver.disconnect();
-          resizeObserver = null;
-        }
-        activeIframes.forEach(function (entry) {
-          if (entry.iframe && entry.iframe.parentNode) {
-            entry.iframe.parentNode.removeChild(entry.iframe);
-          }
-        });
-        activeIframes.clear();
-      }
-
-      // 요소가 현재 화면 안에 있는지 확인
-      function isElementOnScreen(el) {
-        const rect = el.getBoundingClientRect();
-        return rect.bottom >= 0 && rect.top <= window.innerHeight;
-      }
-
-      // 동시 마운트 상한(6개) 초과 시 가장 오래된 화면 밖 iframe부터 제거
-      function evictIfOverLimit() {
-        while (activeIframes.size >= MAX_LIVE_IFRAMES) {
-          let victimId = null;
-          for (const [id, entry] of activeIframes.entries()) {
-            if (!isElementOnScreen(entry.thumb)) {
-              victimId = id;
-              break;
-            }
-          }
-          if (!victimId) {
-            victimId = activeIframes.keys().next().value;
-          }
-          unmountLiveIframe(victimId);
-        }
-      }
-
       function unmountLiveIframe(id) {
         const entry = activeIframes.get(id);
         if (!entry) return;
+        if (entry.timeoutId) clearTimeout(entry.timeoutId);
         if (entry.iframe && entry.iframe.parentNode) {
           entry.iframe.parentNode.removeChild(entry.iframe);
         }
@@ -701,10 +1195,49 @@
         activeIframes.delete(id);
       }
 
-      // 개별 카드에 실시간 iframe 마운트
+      function cleanupLiveObservers() {
+        if (intersectionObserver) {
+          intersectionObserver.disconnect();
+          intersectionObserver = null;
+        }
+        if (resizeObserver) {
+          resizeObserver.disconnect();
+          resizeObserver = null;
+        }
+        Array.from(activeIframes.keys()).forEach(unmountLiveIframe);
+      }
+
+      function isElementOnScreen(el) {
+        if (el.closest('[hidden]')) return false;
+        const rect = el.getBoundingClientRect();
+        return rect.bottom >= 0 && rect.top <= window.innerHeight && rect.width > 0;
+      }
+
+      function evictOffscreenIfNeeded() {
+        // 숨겨진 카드의 iframe을 먼저 정리
+        for (const [id, entry] of activeIframes.entries()) {
+          if (entry.thumb.closest('[hidden]')) {
+            unmountLiveIframe(id);
+          }
+        }
+        // 상한 초과 시 화면 밖 iframe만 제거 (현재 화면에 보이는 카드는 유지)
+        while (activeIframes.size >= MAX_LIVE_IFRAMES) {
+          let victimId = null;
+          for (const [id, entry] of activeIframes.entries()) {
+            if (!isElementOnScreen(entry.thumb)) {
+              victimId = id;
+              break;
+            }
+          }
+          if (!victimId) break;
+          unmountLiveIframe(victimId);
+        }
+      }
+
       function mountLiveIframe(thumb, game) {
-        if (activeIframes.has(game.id)) return;
-        evictIfOverLimit();
+        if (activeIframes.has(game.id) || thumb.closest('[hidden]')) return;
+        evictOffscreenIfNeeded();
+        if (activeIframes.size >= MAX_LIVE_IFRAMES) return;
 
         const loadingEl = thumb.querySelector('.thumb-loading');
         if (loadingEl) loadingEl.classList.remove('is-hidden');
@@ -712,28 +1245,35 @@
         const iframe = document.createElement('iframe');
         iframe.className = 'thumb-iframe';
         iframe.src = game.url;
-        iframe.title = game.title + ' 미리보기';
-        iframe.loading = 'lazy';
+        iframe.title = game.title + ' 실시간 미리보기';
         iframe.setAttribute('tabindex', '-1');
         iframe.setAttribute('aria-hidden', 'true');
         iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin');
 
+        const timeoutId = setTimeout(function () {
+          if (loadingEl) loadingEl.classList.add('is-hidden');
+        }, IFRAME_LOAD_TIMEOUT_MS);
+
         iframe.addEventListener('load', function () {
+          clearTimeout(timeoutId);
           iframe.classList.add('is-loaded');
           if (loadingEl) loadingEl.classList.add('is-hidden');
         });
 
-        thumb.appendChild(iframe);
-        activeIframes.set(game.id, { thumb: thumb, iframe: iframe, loadingEl: loadingEl, game: game });
+        iframe.addEventListener('error', function () {
+          clearTimeout(timeoutId);
+          if (loadingEl) loadingEl.classList.add('is-hidden');
+        });
 
-        // 초기 스케일 적용
+        thumb.appendChild(iframe);
+        activeIframes.set(game.id, { thumb: thumb, iframe: iframe, loadingEl: loadingEl, timeoutId: timeoutId });
+
         scaleIframe(thumb);
         requestAnimationFrame(function () {
           scaleIframe(thumb);
         });
       }
 
-      // 실시간 모드 옵저버 연결
       function setupLiveThumbnails() {
         if (state.mode !== 'live') return;
         const thumbs = portalRoot.querySelectorAll('.thumb[data-live="true"]');
@@ -756,11 +1296,12 @@
               entries.forEach(function (entry) {
                 if (!entry.isIntersecting) return;
                 const thumb = entry.target;
+                if (thumb.closest('[hidden]')) return;
                 const game = GAMES.find(function (g) { return g.id === thumb.dataset.id; });
                 if (game) mountLiveIframe(thumb, game);
               });
             },
-            { rootMargin: '150px' }
+            { rootMargin: '120px' }
           );
           thumbs.forEach(function (t) {
             intersectionObserver.observe(t);
@@ -773,8 +1314,10 @@
         }
       }
 
-      // 심플 커버 / 폴백 커버 DOM 생성
-      function createCoverElement(game) {
+      // =========================================
+      // 카드 & 포털 DOM 생성
+      // =========================================
+      function createCoverElement(game, noteText) {
         const cover = document.createElement('div');
         cover.className = 'thumb-cover';
 
@@ -794,85 +1337,113 @@
         cover.appendChild(strip);
         cover.appendChild(badge);
         cover.appendChild(title);
+
+        if (noteText) {
+          const note = document.createElement('div');
+          note.className = 'thumb-cover-note';
+          note.textContent = noteText;
+          cover.appendChild(note);
+        }
         return cover;
       }
 
-      // 개별 게임 카드 DOM 생성
+      function toggleFavorite(gameId) {
+        const isNowFav = !state.favorites.has(gameId);
+        if (isNowFav) {
+          state.favorites.add(gameId);
+        } else {
+          state.favorites.delete(gameId);
+        }
+        writeStorage(STORAGE_KEYS.favorites, Array.from(state.favorites));
+
+        const reg = cardRegistry.get(gameId);
+        if (reg && reg.favBtn) {
+          reg.favBtn.classList.toggle('is-pinned', isNowFav);
+          reg.favBtn.setAttribute('aria-pressed', String(isNowFav));
+          reg.favBtn.textContent = isNowFav ? '★' : '☆';
+          reg.favBtn.title = isNowFav ? '즐겨찾기 해제' : '즐겨찾기 추가';
+        }
+
+        updateFavoriteTabCount();
+        if (state.category === 'favorites') {
+          applyFilters();
+        }
+      }
+
       function createGameCard(game) {
-        const card = document.createElement('a');
+        const card = document.createElement('article');
         card.className = 'card';
-        card.href = game.url;
-        card.target = '_blank';
-        card.rel = 'noopener noreferrer';
         card.dataset.id = game.id;
 
+        // 썸네일 컨테이너
         const thumb = document.createElement('div');
         thumb.className = 'thumb';
         thumb.dataset.id = game.id;
 
-        // 항상 바닥에 깔끔한 폴백 커버 배치
-        thumb.appendChild(createCoverElement(game));
+        const liveNote = (state.mode === 'live' && game.liveDisabled) ? '클릭해서 바로 플레이' : '';
+        thumb.appendChild(createCoverElement(game, liveNote));
 
-        const hasLocalImage = Boolean(game.image && game.image.trim() !== '');
+        if (game.isNew) {
+          const newBadge = document.createElement('span');
+          newBadge.className = 'card-new-badge';
+          newBadge.textContent = 'NEW';
+          thumb.appendChild(newBadge);
+        }
 
-        if (hasLocalImage) {
+        const hasImage = Boolean(game.image && game.image.trim() !== '');
+
+        if (state.mode === 'thumb' && hasImage) {
           const img = document.createElement('img');
           img.className = 'thumb-img';
           img.src = game.image;
-          img.alt = game.title + ' 썸네일';
+          img.alt = game.title + ' 플레이 썸네일';
           img.loading = 'lazy';
+          img.decoding = 'async';
           img.addEventListener('error', function () {
             img.remove();
           });
           thumb.appendChild(img);
-        } else if (state.mode === 'live') {
+        } else if (state.mode === 'live' && !game.liveDisabled) {
           thumb.dataset.live = 'true';
 
           const loading = document.createElement('span');
           loading.className = 'thumb-loading is-hidden';
           loading.textContent = '로딩 중...';
           thumb.appendChild(loading);
+        }
 
+        // 카드 우상단 형제 액션 버튼 (<a> 밖에 배치하여 HTML 표준 준수)
+        const actions = document.createElement('div');
+        actions.className = 'card-actions';
+
+        if (state.mode === 'live' && !game.liveDisabled) {
           const reloadBtn = document.createElement('button');
           reloadBtn.type = 'button';
-          reloadBtn.className = 'thumb-reload';
+          reloadBtn.className = 'card-action-btn btn-reload';
           reloadBtn.title = '미리보기 새로고침';
           reloadBtn.setAttribute('aria-label', game.title + ' 미리보기 새로고침');
           reloadBtn.textContent = '↻';
-          reloadBtn.addEventListener('click', function (e) {
-            e.preventDefault();
-            e.stopPropagation();
+          reloadBtn.addEventListener('click', function () {
             unmountLiveIframe(game.id);
             mountLiveIframe(thumb, game);
           });
-          thumb.appendChild(reloadBtn);
-        } else if (state.mode === 'capture') {
-          const img = document.createElement('img');
-          img.className = 'thumb-img';
-          img.src = getCaptureUrl(game.url);
-          img.alt = game.title + ' 자동 캡처';
-          img.loading = 'lazy';
-          img.addEventListener('error', function () {
-            img.style.display = 'none';
-          });
-          thumb.appendChild(img);
-
-          const reloadBtn = document.createElement('button');
-          reloadBtn.type = 'button';
-          reloadBtn.className = 'thumb-reload';
-          reloadBtn.title = '캡처 새로고침';
-          reloadBtn.setAttribute('aria-label', game.title + ' 캡처 새로고침');
-          reloadBtn.textContent = '↻';
-          reloadBtn.addEventListener('click', function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            img.style.display = 'block';
-            img.src = getCaptureUrl(game.url, Date.now());
-          });
-          thumb.appendChild(reloadBtn);
+          actions.appendChild(reloadBtn);
         }
 
-        // 카드 하단 정보
+        const isFav = state.favorites.has(game.id);
+        const favBtn = document.createElement('button');
+        favBtn.type = 'button';
+        favBtn.className = 'card-action-btn' + (isFav ? ' is-pinned' : '');
+        favBtn.setAttribute('aria-pressed', String(isFav));
+        favBtn.setAttribute('aria-label', game.title + ' 즐겨찾기');
+        favBtn.title = isFav ? '즐겨찾기 해제' : '즐겨찾기 추가';
+        favBtn.textContent = isFav ? '★' : '☆';
+        favBtn.addEventListener('click', function () {
+          toggleFavorite(game.id);
+        });
+        actions.appendChild(favBtn);
+
+        // 카드 본문
         const body = document.createElement('div');
         body.className = 'card-body';
 
@@ -891,6 +1462,7 @@
 
         const openText = document.createElement('span');
         openText.className = 'card-open';
+        openText.setAttribute('aria-hidden', 'true');
         openText.textContent = '플레이 ↗';
 
         meta.appendChild(badgeWrap);
@@ -898,51 +1470,51 @@
 
         const titleEl = document.createElement('h3');
         titleEl.className = 'card-title';
-        titleEl.textContent = game.title;
         titleEl.title = game.title;
+
+        const link = document.createElement('a');
+        link.className = 'card-link';
+        link.href = game.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = game.title;
+        link.addEventListener('click', function () {
+          recordRecentPlay(game.id);
+        });
+        titleEl.appendChild(link);
 
         body.appendChild(meta);
         body.appendChild(titleEl);
 
+        if (game.desc) {
+          const descEl = document.createElement('p');
+          descEl.className = 'card-desc';
+          descEl.textContent = game.desc;
+          body.appendChild(descEl);
+        }
+
         card.appendChild(thumb);
+        card.appendChild(actions);
         card.appendChild(body);
+
+        cardRegistry.set(game.id, { card: card, game: game, favBtn: favBtn });
         return card;
       }
 
-      // 필터링된 게임 목록 반환
-      function getFilteredGames() {
-        const q = state.query.trim().toLowerCase();
-        return GAMES.filter(function (game) {
-          const matchCat = state.category === 'all' || game.category === state.category;
-          const matchQuery = !q ||
-            game.title.toLowerCase().includes(q) ||
-            game.badge.toLowerCase().includes(q);
-          return matchCat && matchQuery;
-        });
-      }
-
-      // 포털 전체 렌더링
-      function renderPortal() {
+      // 포털 전체 DOM 구축 (초기 로드 및 썸네일 모드 변경 시에만 실행)
+      function buildPortal() {
         cleanupLiveObservers();
+        cardRegistry.clear();
+        sectionRegistry.clear();
         portalRoot.innerHTML = '';
 
-        const filtered = getFilteredGames();
-        totalCountEl.textContent = filtered.length + '개';
-
-        if (filtered.length === 0) {
-          const empty = document.createElement('div');
-          empty.className = 'empty-state';
-          empty.textContent = '검색 결과가 없습니다. 다른 키워드로 입력해 보세요.';
-          portalRoot.appendChild(empty);
-          return;
-        }
-
         CATEGORIES.forEach(function (cat) {
-          const items = filtered.filter(function (g) { return g.category === cat.key; });
+          const items = GAMES.filter(function (g) { return g.category === cat.key; });
           if (items.length === 0) return;
 
           const section = document.createElement('section');
           section.className = 'category-section';
+          section.dataset.cat = cat.key;
 
           const head = document.createElement('div');
           head.className = 'section-head';
@@ -961,71 +1533,173 @@
           const grid = document.createElement('div');
           grid.className = 'card-grid';
 
+          const ids = [];
           items.forEach(function (game) {
+            ids.push(game.id);
             grid.appendChild(createGameCard(game));
           });
 
           section.appendChild(head);
           section.appendChild(grid);
           portalRoot.appendChild(section);
+
+          sectionRegistry.set(cat.key, { section: section, countEl: count, gameIds: ids });
         });
 
+        applyFilters();
         setupLiveThumbnails();
       }
 
-      // 이벤트 바인딩
-      document.querySelectorAll('.tab-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          state.category = btn.dataset.cat;
-          document.querySelectorAll('.tab-btn').forEach(function (b) {
-            b.classList.toggle('is-active', b === btn);
-          });
-          renderPortal();
-        });
-      });
+      // 검색/카테고리 인플레이스 필터링 (DOM 재생성 및 깜빡임 없음)
+      function matchesGame(game, query) {
+        const matchCat =
+          state.category === 'all' ||
+          (state.category === 'favorites' ? state.favorites.has(game.id) : game.category === state.category);
+        if (!matchCat) return false;
+        if (!query) return true;
 
+        if (game.title.toLowerCase().includes(query)) return true;
+        if (game.badge && game.badge.toLowerCase().includes(query)) return true;
+        if (game.desc && game.desc.toLowerCase().includes(query)) return true;
+        if (Array.isArray(game.tags)) {
+          for (let i = 0; i < game.tags.length; i++) {
+            if (game.tags[i].toLowerCase().includes(query)) return true;
+          }
+        }
+        return false;
+      }
+
+      function applyFilters() {
+        const q = state.query.trim().toLowerCase();
+        let visibleTotal = 0;
+
+        sectionRegistry.forEach(function (sec) {
+          let visibleInSec = 0;
+          sec.gameIds.forEach(function (id) {
+            const reg = cardRegistry.get(id);
+            if (!reg) return;
+            const visible = matchesGame(reg.game, q);
+            reg.card.hidden = !visible;
+            if (visible) {
+              visibleInSec++;
+              visibleTotal++;
+            } else if (activeIframes.has(id)) {
+              unmountLiveIframe(id);
+            }
+          });
+          sec.section.hidden = visibleInSec === 0;
+          sec.countEl.textContent = visibleInSec + '개';
+        });
+
+        totalCountEl.textContent = visibleTotal + '개';
+
+        if (visibleTotal === 0) {
+          if (state.category === 'favorites' && state.favorites.size === 0 && !q) {
+            emptyStateMsg.textContent = '즐겨찾기한 게임이 없습니다. 카드 우측 상단의 ☆ 버튼을 눌러 추가해 보세요.';
+          } else {
+            emptyStateMsg.textContent = '조건에 맞는 게임이 없습니다. 다른 키워드로 검색해 보세요.';
+          }
+          emptyState.hidden = false;
+        } else {
+          emptyState.hidden = true;
+        }
+
+        // 실시간 모드에서 필터 후 새로 화면에 들어온 카드 재점검
+        if (state.mode === 'live' && visibleTotal > 0) {
+          portalRoot.querySelectorAll('.thumb[data-live="true"]').forEach(function (thumb) {
+            if (!thumb.closest('[hidden]') && isElementOnScreen(thumb)) {
+              const game = GAMES.find(function (g) { return g.id === thumb.dataset.id; });
+              if (game) mountLiveIframe(thumb, game);
+            }
+          });
+        }
+      }
+
+      // =========================================
+      // 이벤트 바인딩
+      // =========================================
       document.querySelectorAll('.mode-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          if (state.mode === btn.dataset.mode) return;
-          state.mode = btn.dataset.mode;
+          const nextMode = btn.dataset.mode;
+          if (state.mode === nextMode) return;
+          state.mode = nextMode;
           document.querySelectorAll('.mode-btn').forEach(function (b) {
-            b.classList.toggle('is-active', b === btn);
+            const active = b === btn;
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-pressed', String(active));
           });
-          try {
-            localStorage.setItem('jennieland_thumb_mode', state.mode);
-          } catch (e) {}
-          renderPortal();
+          writeStorage(STORAGE_KEYS.mode, state.mode);
+          buildPortal();
         });
       });
 
       searchInput.addEventListener('input', function () {
         state.query = searchInput.value;
         searchClear.classList.toggle('is-visible', state.query.length > 0);
-        renderPortal();
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () {
+          applyFilters();
+          syncUrlState();
+        }, 120);
+      });
+
+      searchInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && searchInput.value) {
+          searchInput.value = '';
+          state.query = '';
+          searchClear.classList.remove('is-visible');
+          applyFilters();
+          syncUrlState();
+        }
       });
 
       searchClear.addEventListener('click', function () {
         searchInput.value = '';
         state.query = '';
         searchClear.classList.remove('is-visible');
-        renderPortal();
+        applyFilters();
+        syncUrlState();
         searchInput.focus();
+      });
+
+      emptyResetBtn.addEventListener('click', function () {
+        state.category = 'all';
+        state.query = '';
+        searchInput.value = '';
+        searchClear.classList.remove('is-visible');
+        updateTabActiveStates();
+        applyFilters();
+        syncUrlState();
+      });
+
+      // '/' 단축키로 검색 포커스
+      document.addEventListener('keydown', function (e) {
+        if (e.key === '/' && document.activeElement !== searchInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          const tag = document.activeElement && document.activeElement.tagName;
+          if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+            e.preventDefault();
+            searchInput.focus();
+          }
+        }
       });
 
       window.addEventListener('resize', rescaleAllIframes);
 
-      // 초기 상태 복원 및 첫 렌더링
-      try {
-        const savedMode = localStorage.getItem('jennieland_thumb_mode');
-        if (savedMode === 'live' || savedMode === 'capture' || savedMode === 'simple') {
-          state.mode = savedMode;
-          document.querySelectorAll('.mode-btn').forEach(function (b) {
-            b.classList.toggle('is-active', b.dataset.mode === savedMode);
-          });
-        }
-      } catch (e) {}
+      // =========================================
+      // 초기 부팅
+      // =========================================
+      loadInitialState();
+      updateThemeUi();
 
-      renderPortal();
+      document.querySelectorAll('.mode-btn').forEach(function (b) {
+        const active = b.dataset.mode === state.mode;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+
+      renderTabs();
+      renderRecentBar();
+      buildPortal();
     })();
   </script>
 </body>
