@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AudioFX } from './engine/AudioFX.js';
 import { CharacterRig, HERO_DEFAULT_PALETTE } from './engine/CharacterRig.js';
+import { CoopNetwork } from './engine/CoopNetwork.js';
+import { TouchControls } from './engine/TouchControls.js';
 import { HELPER_ROSTER, HERO_ROSTER, ROUNDS } from './data/rounds.js';
 import { GameEngine } from './game/GameEngine.js';
 
@@ -121,6 +123,8 @@ const resultModal = document.getElementById('result-modal');
 const heroModelBadge = document.getElementById('hero-model-badge');
 const helperModelBadge = document.getElementById('helper-model-badge');
 const helperNameInput = document.getElementById('input-helper-name');
+const joinModal = document.getElementById('join-modal');
+const guestWaitBanner = document.getElementById('guest-wait-banner');
 
 const heroPreview = new RigPreviewer(document.getElementById('hero-preview-canvas'));
 const helperPreview = new RigPreviewer(document.getElementById('helper-preview-canvas'));
@@ -138,6 +142,17 @@ if (helperNameInput && customHelperName) {
 let heroCustomGlb = null;   // { url, name }
 let helperCustomGlb = null; // { url, name }
 let bannerTimer = null;
+
+// 2P 도우미 직접하기(원격 협동) & 모바일 터치 상태
+let helperDirectMode = false; // 호스트가 '도우미 직접하기' 선택 여부
+let isGuest2P = false;        // 현재 브라우저가 2P 도우미 클라이언트인지 여부
+let guestPadOnly = false;
+let guestKeyState = new Set();
+let guestTouchState = { ix: 0, iz: 0, dash: false, guard: false };
+let lastSentGuestInputJson = '';
+let lastGuestInputSentAt = 0;
+let guestInputThrottleTimer = null;
+let touchPadManualEnabled = TouchControls.isTouchDevice() || window.innerWidth <= 960;
 
 function formatTime(sec) {
   const s = Math.max(0, Math.floor(sec));
@@ -163,12 +178,22 @@ const engine = new GameEngine({
   popupLayer: document.getElementById('popup-layer'),
   audio,
   callbacks: {
-    onBanner: showBanner,
+    onBanner: (title, sub) => {
+      showBanner(title, sub);
+      if (!isGuest2P && coopNet.connected) {
+        coopNet.send({ type: 'banner', title, sub });
+      }
+    },
     onGoArrow: (visible) => {
       document.getElementById('go-arrow').classList.toggle('hidden', !visible);
     },
     onPauseChange: (paused) => {
       pauseModal.classList.toggle('hidden', !paused);
+    },
+    onSyncSnapshot: (snap) => {
+      if (!isGuest2P && coopNet.connected) {
+        coopNet.send(snap);
+      }
     },
     onHudUpdate: (data) => {
       document.getElementById('hud-round-text').textContent = `ROUND ${data.round} / ${data.totalRounds}`;
@@ -176,18 +201,24 @@ const engine = new GameEngine({
       document.getElementById('hud-score').textContent = String(data.score).padStart(6, '0');
 
       // 주인공 바
-      const heroPct = Math.max(0, (data.hero.hp / data.hero.maxHp) * 100);
-      const spPct = Math.max(0, (data.hero.sp / data.hero.maxSp) * 100);
-      document.getElementById('hud-hero-name').textContent = data.hero.name;
-      document.getElementById('hud-hero-source').textContent = data.hero.source;
-      document.getElementById('hud-hero-hp').style.width = `${heroPct}%`;
-      document.getElementById('hud-hero-hp-text').textContent = `${Math.ceil(data.hero.hp)} / ${data.hero.maxHp}`;
-      document.getElementById('hud-hero-sp').style.width = `${spPct}%`;
-      document.getElementById('hud-hero-sp-text').textContent = `SP ${Math.floor(data.hero.sp)}% (L/C 필살기)`;
+      if (data.hero) {
+        const heroPct = Math.max(0, (data.hero.hp / data.hero.maxHp) * 100);
+        const spPct = Math.max(0, (data.hero.sp / data.hero.maxSp) * 100);
+        document.getElementById('hud-hero-name').textContent = data.hero.name;
+        document.getElementById('hud-hero-source').textContent = data.hero.source;
+        document.getElementById('hud-hero-hp').style.width = `${heroPct}%`;
+        document.getElementById('hud-hero-hp-text').textContent = `${Math.ceil(data.hero.hp)} / ${data.hero.maxHp}`;
+        document.getElementById('hud-hero-sp').style.width = `${spPct}%`;
+        document.getElementById('hud-hero-sp-text').textContent = `SP ${Math.floor(data.hero.sp)}% (L/C 필살기)`;
+      }
+
+      // 터치패드 필살기 버튼 준비 하이라이트 (1P는 주인공 SP, 2P는 도우미 SP)
+      const mySp = isGuest2P ? (data.helper?.sp || 0) : (data.hero?.sp || 0);
+      touchControls.setSpecialReady(mySp >= 35);
 
       // 활성 버프 & 보호막 표시
       const buffEl = document.getElementById('hud-buffs');
-      if (buffEl && data.hero.buffs) {
+      if (buffEl && data.hero?.buffs) {
         const chips = [];
         if (data.hero.shieldHp > 0) {
           chips.push(`<span class="buff-chip buff-absorb">🫧 보호막 ${Math.ceil(data.hero.shieldHp)}</span>`);
@@ -263,6 +294,9 @@ const engine = new GameEngine({
       }
     },
     onRoundClear: (info) => {
+      if (!isGuest2P && coopNet.connected) {
+        coopNet.send({ type: 'banner', title: `ROUND ${info.round} CLEAR!`, sub: `최종 점수 ${info.score.toLocaleString()}` });
+      }
       pendingNextRoundNum = info.nextRound ? info.nextRound.round : null;
       lastClearedScore = info.score;
       const nextBtn = document.getElementById('btn-next-round');
@@ -297,6 +331,9 @@ const engine = new GameEngine({
       resultModal.classList.remove('hidden');
     },
     onGameOver: (info) => {
+      if (!isGuest2P && coopNet.connected) {
+        coopNet.send({ type: 'banner', title: 'GAME OVER', sub: '1P 호스트가 재도전할 때까지 대기 중...' });
+      }
       pendingNextRoundNum = null;
       const nextBtn = document.getElementById('btn-next-round');
       const retryBtn = document.getElementById('btn-retry');
@@ -319,6 +356,222 @@ const engine = new GameEngine({
     },
   },
 });
+
+// ==================== 하이브리드 2P 원격 통신 & 멀티터치 컨트롤러 ====================
+
+function setHostStatusUi(connected, text) {
+  const el = document.getElementById('coop-host-status');
+  if (!el) return;
+  el.textContent = text;
+  el.className = `coop-status ${connected ? 'connected' : 'waiting'}`;
+}
+
+const coopNet = new CoopNetwork({
+  onPeerConnected: () => {
+    if (!isGuest2P) {
+      setHostStatusUi(true, '✅ 2P 도우미 연결됨!');
+      if (helperDirectMode) {
+        engine.setRemoteHelperMode(true);
+        if (engine.running) {
+          showBanner('2P 도우미 접속!', '이제 원격 플레이어가 도우미를 직접 조종합니다!');
+          coopNet.send(engine.getSyncSnapshot());
+        }
+      }
+    } else {
+      document.getElementById('join-status-msg').textContent = '✅ 호스트 연결 성공!';
+      enterGuest2PPlayScreen();
+    }
+  },
+  onPeerDisconnected: () => {
+    if (!isGuest2P) {
+      setHostStatusUi(false, '⏳ 2P 연결 끊김 (AI 자동 복귀)');
+      engine.setRemoteHelperMode(false);
+      if (engine.running) {
+        showBanner('2P 연결 종료', '도우미가 AI 자동 전투로 전환되었습니다.');
+      }
+    } else {
+      guestWaitBanner.classList.remove('hidden');
+      document.querySelector('#guest-wait-banner .guest-wait-title').textContent = '⚠️ 호스트 연결이 끊어졌습니다';
+      document.getElementById('guest-wait-sub').textContent = '1P 호스트가 다시 열거나 나가기 버튼으로 로비로 돌아가세요.';
+    }
+  },
+  onStatus: (msg) => {
+    if (isGuest2P) {
+      const el = document.getElementById('join-status-msg');
+      if (el) el.textContent = msg;
+    }
+  },
+  onMessage: (msg) => {
+    if (!msg) return;
+    if (!isGuest2P) {
+      // 호스트가 2P 입력 수신 -> 도우미 직접 조종!
+      if (!helperDirectMode) return;
+      if (msg.type === 'input') {
+        engine.setRemoteHelperMode(true);
+        engine.setRemoteHelperInput(msg);
+      } else if (msg.type === 'action') {
+        engine.setRemoteHelperMode(true);
+        engine.triggerRemoteHelperAction(msg.action);
+      }
+    } else {
+      // 2P 게스트가 호스트 상태 수신 -> 3D 미러링 & HUD 갱신!
+      if (msg.type === 'state') {
+        guestWaitBanner.classList.add('hidden');
+        engine.applySyncSnapshot(msg);
+      } else if (msg.type === 'banner') {
+        showBanner(msg.title, msg.sub);
+      }
+    }
+  },
+});
+
+const touchControls = new TouchControls({
+  rootEl: document.getElementById('touch-controls'),
+  onStateChange: (st) => {
+    if (isGuest2P) {
+      guestTouchState = st;
+      flushGuestCombinedInput();
+    } else {
+      engine.setHeroTouchInput(st);
+    }
+  },
+  onAction: (action) => {
+    audio.init();
+    if (isGuest2P) {
+      coopNet.send({ type: 'action', action });
+    } else {
+      engine.triggerHeroAction(action);
+    }
+  },
+});
+
+function syncTouchPadVisibility(inPlay) {
+  const show = inPlay && (touchPadManualEnabled || isGuest2P);
+  touchControls.setVisible(show);
+  document.body.classList.toggle('touch-active', show);
+  const btn = document.getElementById('btn-touch-toggle');
+  if (btn) btn.textContent = show ? '📱 터치 ON' : '📱 터치 OFF';
+}
+
+function flushGuestCombinedInput(forceImmediate = false) {
+  if (!isGuest2P || !coopNet.connected) return;
+  let ix = 0;
+  let iz = 0;
+  if (guestKeyState.has('KeyA') || guestKeyState.has('ArrowLeft')) ix -= 1;
+  if (guestKeyState.has('KeyD') || guestKeyState.has('ArrowRight')) ix += 1;
+  if (guestKeyState.has('KeyW') || guestKeyState.has('ArrowUp')) iz -= 1;
+  if (guestKeyState.has('KeyS') || guestKeyState.has('ArrowDown')) iz += 1;
+  const kLen = Math.hypot(ix, iz);
+  if (kLen > 1) { ix /= kLen; iz /= kLen; }
+
+  const useTouch = Math.hypot(guestTouchState.ix, guestTouchState.iz) > 0.1;
+  const payload = {
+    type: 'input',
+    ix: Number((useTouch ? guestTouchState.ix : ix).toFixed(2)),
+    iz: Number((useTouch ? guestTouchState.iz : iz).toFixed(2)),
+    dash: Boolean(guestTouchState.dash),
+    guard: Boolean(guestTouchState.guard || guestKeyState.has('ShiftLeft') || guestKeyState.has('ShiftRight')),
+  };
+  const serialized = JSON.stringify(payload);
+  if (serialized === lastSentGuestInputJson) return;
+
+  const isStop = payload.ix === 0 && payload.iz === 0;
+  const now = performance.now();
+  const elapsed = now - lastGuestInputSentAt;
+
+  // 정지/키입력/가드 전환은 0ms 즉시 전송, 연속 조이스틱 드래그는 25Hz(40ms)로 경량화
+  if (forceImmediate || isStop || elapsed >= 40) {
+    if (guestInputThrottleTimer) {
+      clearTimeout(guestInputThrottleTimer);
+      guestInputThrottleTimer = null;
+    }
+    lastSentGuestInputJson = serialized;
+    lastGuestInputSentAt = now;
+    coopNet.send(payload);
+  } else if (!guestInputThrottleTimer) {
+    guestInputThrottleTimer = setTimeout(() => {
+      guestInputThrottleTimer = null;
+      flushGuestCombinedInput(true);
+    }, Math.max(8, 40 - elapsed));
+  }
+}
+
+// 2P 게스트 PC 키보드 조작 지원 (PC로 2P 접속해도 WASD/방향키 + J/K/Space/L/Shift로 도우미 조종!)
+window.addEventListener('keydown', (e) => {
+  if (!isGuest2P) return;
+  const code = e.code;
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+    e.preventDefault();
+  }
+  const fresh = !guestKeyState.has(code);
+  guestKeyState.add(code);
+  flushGuestCombinedInput(true);
+
+  if (fresh && coopNet.connected) {
+    if (code === 'KeyJ' || code === 'KeyZ') coopNet.send({ type: 'action', action: 'punch' });
+    else if (code === 'KeyK' || code === 'KeyX') coopNet.send({ type: 'action', action: 'kick' });
+    else if (code === 'Space') coopNet.send({ type: 'action', action: 'jump' });
+    else if (code === 'KeyL' || code === 'KeyC') coopNet.send({ type: 'action', action: 'special' });
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (!isGuest2P) return;
+  guestKeyState.delete(e.code);
+  flushGuestCombinedInput(true);
+});
+
+function enterGuest2PPlayScreen() {
+  joinModal.classList.add('hidden');
+  setupScreen.classList.add('hidden');
+  resultModal.classList.add('hidden');
+  pauseModal.classList.add('hidden');
+  hudEl.classList.remove('hidden');
+  heroPreview.active = false;
+  helperPreview.active = false;
+
+  document.getElementById('btn-pause').classList.add('hidden');
+  document.getElementById('btn-guest-pad-mode').classList.remove('hidden');
+  document.getElementById('btn-guest-leave').classList.remove('hidden');
+
+  guestWaitBanner.classList.remove('hidden');
+  document.querySelector('#guest-wait-banner .guest-wait-title').textContent = '🎮 2P 도우미로 접속 완료!';
+  document.getElementById('guest-wait-sub').textContent =
+    '1P(허제니) 호스트가 라운드를 시작하면 자동으로 전투에 합류합니다.';
+
+  engine.startGuestMirror();
+  syncTouchPadVisibility(true);
+}
+
+async function setHelperControlMode(direct) {
+  helperDirectMode = Boolean(direct);
+  document.getElementById('btn-mode-ai').classList.toggle('active', !helperDirectMode);
+  document.getElementById('btn-mode-direct').classList.toggle('active', helperDirectMode);
+  const hostBox = document.getElementById('coop-host-box');
+  hostBox.classList.toggle('hidden', !helperDirectMode);
+
+  if (!helperDirectMode) {
+    engine.setRemoteHelperMode(false);
+    coopNet.disconnect();
+    return;
+  }
+
+  setHostStatusUi(false, '🌐 인터넷 방 개설 중...');
+  try {
+    const info = await coopNet.hostRoom();
+    document.getElementById('coop-room-code').textContent = info.code;
+    document.getElementById('coop-join-url').value = info.joinUrl;
+    const tipEl = document.getElementById('coop-host-tip');
+    if (tipEl) {
+      tipEl.textContent = info.isLocalHostPage
+        ? `🌐 글로벌 인터넷 방(${info.brokerName}) 개설 완료! 외부 PC/모바일(LTE·5G)에서 위 공개 링크 또는 방 코드 [${info.code}]로 접속하면 도우미를 직접 조종합니다.`
+        : `🌐 글로벌 인터넷 방(${info.brokerName}) 개설 완료! 서로 다른 네트워크(LTE·5G·다른 지역 PC)에서 위 초대 링크나 방 코드만 입력하면 바로 도우미를 조종합니다!`;
+    }
+    setHostStatusUi(false, '⏳ 인터넷 2P 접속 대기 중...');
+  } catch (err) {
+    setHostStatusUi(false, `⚠️ 인터넷 방 개설 실패: ${err.message || err}`);
+  }
+}
 
 // 10라운드 로드맵 렌더링 (1~5라운드 클릭 선택 가능!)
 function renderRoadmap() {
@@ -479,6 +732,7 @@ async function refreshHelperPreview() {
 
 async function launchRound(roundNum = selectedRoundNum, carryScore = 0) {
   audio.init();
+  isGuest2P = false;
   currentRoundNum = roundNum;
   document.title = `DOUBLE DRAGON: NEON STREETS — Round ${roundNum} / 10`;
   const heroProfile = HERO_ROSTER.find((h) => h.id === selectedHeroId) || HERO_ROSTER[0];
@@ -486,10 +740,15 @@ async function launchRound(roundNum = selectedRoundNum, carryScore = 0) {
   setupScreen.classList.add('hidden');
   resultModal.classList.add('hidden');
   pauseModal.classList.add('hidden');
+  guestWaitBanner.classList.add('hidden');
   hudEl.classList.remove('hidden');
+  document.getElementById('btn-pause').classList.remove('hidden');
+  document.getElementById('btn-guest-pad-mode').classList.add('hidden');
+  document.getElementById('btn-guest-leave').classList.add('hidden');
   heroPreview.active = false;
   helperPreview.active = false;
 
+  engine.setRemoteHelperMode(helperDirectMode && coopNet.connected);
   await engine.startRound({
     roundNumber: roundNum,
     heroProfile,
@@ -499,15 +758,25 @@ async function launchRound(roundNum = selectedRoundNum, carryScore = 0) {
     helperCustomGlb,
     carryScore,
   });
+  syncTouchPadVisibility(true);
 }
 
 function returnToSetup() {
   engine.running = false;
   engine.paused = false;
+  if (isGuest2P) {
+    isGuest2P = false;
+    guestPadOnly = false;
+    document.body.classList.remove('pad-only-mode');
+    engine.stopGuestMirror();
+    coopNet.disconnect();
+  }
   audio.stopBgm();
   pauseModal.classList.add('hidden');
   resultModal.classList.add('hidden');
+  guestWaitBanner.classList.add('hidden');
   hudEl.classList.add('hidden');
+  syncTouchPadVisibility(false);
   setupScreen.classList.remove('hidden');
   heroPreview.active = true;
   helperPreview.active = true;
@@ -589,6 +858,79 @@ document.getElementById('btn-mute').addEventListener('click', (e) => {
   e.currentTarget.textContent = audio.muted ? '🔇 MUTE' : '🔊 SFX';
 });
 
+// 모바일 터치패드 토글 & 2P 도우미 직접하기 이벤트
+document.getElementById('btn-touch-toggle').addEventListener('click', () => {
+  touchPadManualEnabled = !touchPadManualEnabled;
+  syncTouchPadVisibility(!hudEl.classList.contains('hidden'));
+});
+
+document.getElementById('btn-mode-ai').addEventListener('click', () => setHelperControlMode(false));
+document.getElementById('btn-mode-direct').addEventListener('click', () => setHelperControlMode(true));
+
+document.getElementById('btn-copy-invite').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  const input = document.getElementById('coop-join-url');
+  const text = input?.value || '';
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    btn.textContent = '✅ 복사됨!';
+    setTimeout(() => { btn.textContent = '📋 링크 복사'; }, 1600);
+  } catch {
+    input.select();
+    document.execCommand('copy');
+    btn.textContent = '✅ 복사됨!';
+    setTimeout(() => { btn.textContent = '📋 링크 복사'; }, 1600);
+  }
+});
+
+// 2P 도우미 참가 모달 이벤트
+async function startJoinAs2P(code) {
+  const cleanCode = (code || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const statusEl = document.getElementById('join-status-msg');
+  if (!cleanCode || cleanCode.length < 4) {
+    statusEl.textContent = '⚠️ 1P 호스트의 6자리 방 코드를 입력해 주세요.';
+    return;
+  }
+  audio.init();
+  isGuest2P = true;
+  statusEl.textContent = `🌐 인터넷 방 [${cleanCode}] 에 연결하는 중...`;
+  try {
+    await coopNet.joinRoom(cleanCode);
+    enterGuest2PPlayScreen();
+  } catch (err) {
+    isGuest2P = false;
+    statusEl.textContent = `⚠️ 연결 실패: ${err.message || err}`;
+  }
+}
+
+document.getElementById('btn-open-join').addEventListener('click', () => {
+  document.getElementById('join-status-msg').textContent = '';
+  joinModal.classList.remove('hidden');
+  document.getElementById('input-join-code').focus();
+});
+
+document.getElementById('btn-cancel-join').addEventListener('click', () => {
+  joinModal.classList.add('hidden');
+});
+
+document.getElementById('btn-confirm-join').addEventListener('click', () => {
+  startJoinAs2P(document.getElementById('input-join-code').value);
+});
+
+document.getElementById('input-join-code').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') startJoinAs2P(e.currentTarget.value);
+});
+
+document.getElementById('btn-guest-pad-mode').addEventListener('click', (e) => {
+  guestPadOnly = !guestPadOnly;
+  engine.setGuestPadOnlyMode(guestPadOnly);
+  document.body.classList.toggle('pad-only-mode', guestPadOnly);
+  e.currentTarget.textContent = guestPadOnly ? '📺 3D화면 켜기' : '🎮 패드전용';
+});
+
+document.getElementById('btn-guest-leave').addEventListener('click', returnToSetup);
+
 // 초기 렌더링
 renderRoadmap();
 updateSelectedRoundUI();
@@ -596,3 +938,11 @@ renderHeroCards();
 renderHelperCards();
 refreshHeroPreview();
 refreshHelperPreview();
+
+// URL에 ?join=방코드 파라미터가 있으면 자동으로 2P 도우미 참가 창/연결 실행!
+const urlJoinCode = new URLSearchParams(window.location.search).get('join');
+if (urlJoinCode) {
+  document.getElementById('input-join-code').value = urlJoinCode.toUpperCase();
+  joinModal.classList.remove('hidden');
+  startJoinAs2P(urlJoinCode);
+}

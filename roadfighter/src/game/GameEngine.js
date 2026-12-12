@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CharacterRig, HERO_DEFAULT_PALETTE } from '../engine/CharacterRig.js';
 import { EffectsManager } from '../engine/Effects.js';
-import { ENEMY_ARCHETYPES, HERO_ROSTER, ROUNDS, TOTAL_ROUNDS } from '../data/rounds.js';
+import { ENEMY_ARCHETYPES, HELPER_ROSTER, HERO_ROSTER, ROUNDS, TOTAL_ROUNDS } from '../data/rounds.js';
 import { HELPER_DIALOGUES, HERO_DIALOGUES_BY_ID, pickHeroLine, pickHelperLine } from '../data/dialogues.js';
 import { buildStageForRound, createPickupMesh, ITEM_CATALOG } from './StageBuilder.js';
 import { Fighter } from './Fighter.js';
@@ -79,11 +79,29 @@ export class GameEngine {
     this.lastComboMilestone = 0;
     this.helperLastSpecialTime = 0;
 
-    // 입력 상태
+    // 입력 상태 (1P 키보드 + 1P 모바일 터치)
     this.keys = new Set();
     this.lastTapKey = '';
     this.lastTapTime = 0;
     this.isDashing = false;
+    this.heroTouchInput = { ix: 0, iz: 0, dash: false, guard: false };
+
+    // 2P 원격 도우미 직접 조종 & 게스트 3D 미러 모드
+    this.remoteHelperMode = false;
+    this.remoteHelperInput = { ix: 0, iz: 0, dash: false, guard: false };
+    this.syncBroadcastAccum = 0;
+    this.goArrowVisible = false;
+
+    this.guestMirrorMode = false;
+    this.guestPadOnlyMode = false;
+    this.guestRoundNum = 0;
+    this.guestHeroId = '';
+    this.guestHelperId = '';
+    this.guestLoadingStage = false;
+    this.guestEnemyMap = new Map();
+    this.guestEnemySpawning = new Set();
+    this.guestPickupMeshes = [];
+    this.guestLatestSnap = null;
 
     this._bindEvents();
     this._lastTime = performance.now();
@@ -150,49 +168,15 @@ export class GameEngine {
       const freshPress = !this.keys.has(code);
       this.keys.add(code);
 
-      if (freshPress && this.hero) {
+      if (freshPress && this.hero && !this.guestMirrorMode) {
         if (code === 'KeyJ' || code === 'KeyZ') {
-          const atk = this.hero.startPunch();
-          if (atk) this.audio?.playSwing(atk.heavy);
+          this.triggerHeroAction('punch');
         } else if (code === 'KeyK' || code === 'KeyX') {
-          const atk = this.hero.startKick();
-          if (atk) this.audio?.playSwing(true);
+          this.triggerHeroAction('kick');
         } else if (code === 'Space') {
-          if (this.hero.startJump()) {
-            this.audio?.playJump();
-            this.effects.spawnDust(new THREE.Vector3(this.hero.x, 0, this.hero.z), 5);
-          }
+          this.triggerHeroAction('jump');
         } else if (code === 'KeyL' || code === 'KeyC') {
-          const sp = this.hero.startSpecial();
-          if (sp) {
-            this.audio?.playSpecial();
-            const spNames = {
-              jenny_white: '화이트 드래곤 선풍각!!',
-              jenny_pirate: '파이럿 데몰리션 휠윈드!!',
-              jenny_santa: '스노우 스톰 스타 점프!!',
-              jenny_school: '라이트닝 연속 발차기!!',
-              jenny_maid: '로열 피루엣 스핀!!',
-            };
-            const spColors = {
-              jenny_white: 0x38bdf8,
-              jenny_pirate: 0xf43f5e,
-              jenny_santa: 0xfef08a,
-              jenny_school: 0x60a5fa,
-              jenny_maid: 0xe879f9,
-            };
-            const hid = this.heroProfile?.id || 'jenny_white';
-            this.effects.spawnHitSpark(new THREE.Vector3(this.hero.x, 1.1, this.hero.z), {
-              heavy: true,
-              color: spColors[hid] || 0x38bdf8,
-            });
-            this.effects.spawnPopup(
-              new THREE.Vector3(this.hero.x, 2.15, this.hero.z),
-              spNames[hid] || 'DRAGON SPIN!',
-              'callout'
-            );
-            this._sayHero('special', true, 2.0);
-            this.cameraShake = 0.24;
-          }
+          this.triggerHeroAction('special');
         }
       }
     });
@@ -208,6 +192,162 @@ export class GameEngine {
         this.isDashing = false;
       }
     });
+  }
+
+  setHeroTouchInput(input) {
+    this.heroTouchInput = {
+      ix: Number(input?.ix || 0),
+      iz: Number(input?.iz || 0),
+      dash: Boolean(input?.dash),
+      guard: Boolean(input?.guard),
+    };
+  }
+
+  triggerHeroAction(action) {
+    if (!this.running || this.paused || this.resultTriggered || !this.hero || this.guestMirrorMode) return;
+    if (action === 'punch') {
+      const atk = this.hero.startPunch();
+      if (atk) this.audio?.playSwing(atk.heavy);
+    } else if (action === 'kick') {
+      const atk = this.hero.startKick();
+      if (atk) this.audio?.playSwing(true);
+    } else if (action === 'jump') {
+      if (this.hero.startJump()) {
+        this.audio?.playJump();
+        this.effects.spawnDust(new THREE.Vector3(this.hero.x, 0, this.hero.z), 5);
+      }
+    } else if (action === 'special') {
+      const sp = this.hero.startSpecial();
+      if (sp) {
+        this.audio?.playSpecial();
+        const spNames = {
+          jenny_white: '화이트 드래곤 선풍각!!',
+          jenny_pirate: '파이럿 데몰리션 휠윈드!!',
+          jenny_santa: '스노우 스톰 스타 점프!!',
+          jenny_school: '라이트닝 연속 발차기!!',
+          jenny_maid: '로열 피루엣 스핀!!',
+        };
+        const spColors = {
+          jenny_white: 0x38bdf8,
+          jenny_pirate: 0xf43f5e,
+          jenny_santa: 0xfef08a,
+          jenny_school: 0x60a5fa,
+          jenny_maid: 0xe879f9,
+        };
+        const hid = this.heroProfile?.id || 'jenny_white';
+        this.effects.spawnHitSpark(new THREE.Vector3(this.hero.x, 1.1, this.hero.z), {
+          heavy: true,
+          color: spColors[hid] || 0x38bdf8,
+        });
+        this.effects.spawnPopup(
+          new THREE.Vector3(this.hero.x, 2.15, this.hero.z),
+          spNames[hid] || 'DRAGON SPIN!',
+          'callout'
+        );
+        this._sayHero('special', true, 2.0);
+        this.cameraShake = 0.24;
+      }
+    }
+  }
+
+  setRemoteHelperMode(enabled) {
+    this.remoteHelperMode = Boolean(enabled);
+    if (!enabled) {
+      this.remoteHelperInput = { ix: 0, iz: 0, dash: false, guard: false };
+    }
+    if (this.helper && this.helper.alive) {
+      this.helper.aiStatusLabel = enabled ? '🎮 2P 직접 조종' : 'AI 자동 전투';
+    }
+  }
+
+  setRemoteHelperInput(input) {
+    this.remoteHelperInput = {
+      ix: Math.max(-1, Math.min(1, Number(input?.ix || 0))),
+      iz: Math.max(-1, Math.min(1, Number(input?.iz || 0))),
+      dash: Boolean(input?.dash),
+      guard: Boolean(input?.guard),
+    };
+  }
+
+  triggerRemoteHelperAction(action) {
+    if (!this.running || this.paused || this.resultTriggered || !this.helper || !this.helper.alive) return;
+    if (!this.remoteHelperMode) return;
+
+    if (action === 'punch') {
+      const atk = this.helper.startPunch();
+      if (atk) {
+        this.audio?.playSwing(atk.heavy);
+        this.helper.aiStatusLabel = '🎮 2P 펀치!';
+      }
+    } else if (action === 'kick') {
+      const atk = this.helper.startKick();
+      if (atk) {
+        this.audio?.playSwing(true);
+        this.helper.aiStatusLabel = '🎮 2P 발차기!';
+      }
+    } else if (action === 'jump') {
+      if (this.helper.startJump()) {
+        this.audio?.playJump();
+        this.effects.spawnDust(new THREE.Vector3(this.helper.x, 0, this.helper.z), 5);
+        this.helper.aiStatusLabel = '🎮 2P 점프!';
+      }
+    } else if (action === 'special') {
+      const sp = this.helper.startSpecial();
+      if (sp) {
+        this.audio?.playSpecial();
+        this.effects.spawnHitSpark(new THREE.Vector3(this.helper.x, 1.1, this.helper.z), {
+          heavy: true,
+          color: 0x4ade80,
+        });
+        this.effects.spawnPopup(new THREE.Vector3(this.helper.x, 2.1, this.helper.z), '2P SPECIAL!!', 'callout');
+        this._sayHelper('special', true, 2.0);
+        this.helper.aiStatusLabel = '🎮 2P 필살기!';
+        this.cameraShake = Math.max(this.cameraShake, 0.2);
+      }
+    }
+  }
+
+  _updateRemoteHelperControls() {
+    const helper = this.helper;
+    if (!helper || !helper.alive) return;
+    if (!helper.canAct()) return;
+
+    const inp = this.remoteHelperInput;
+    if (inp.guard && helper.isGrounded() && helper.state !== 'attack') {
+      helper.state = 'guard';
+      helper.vx = 0;
+      helper.vz = 0;
+      helper.aiStatusLabel = '🎮 2P 가드';
+      return;
+    } else if (helper.state === 'guard' && !inp.guard) {
+      helper.state = 'idle';
+    }
+
+    if (helper.state === 'attack' && helper.isGrounded()) return;
+
+    let ix = inp.ix;
+    let iz = inp.iz;
+    const mag = Math.hypot(ix, iz);
+    if (mag > 0.12) {
+      if (mag > 1) {
+        ix /= mag;
+        iz /= mag;
+      }
+      const runMult = inp.dash ? 1.38 : 1.0;
+      const moveSpd = helper.getEffectiveSpeed();
+      helper.vx = ix * moveSpd * runMult;
+      helper.vz = iz * (moveSpd * 0.74) * runMult;
+      if (Math.abs(ix) > 0.08) helper.facing = ix > 0 ? 1 : -1;
+      if (helper.isGrounded() && helper.state !== 'attack') {
+        helper.state = inp.dash ? 'run' : 'walk';
+      }
+      helper.aiStatusLabel = inp.dash ? '🎮 2P 대시' : '🎮 2P 직접 조종';
+    } else if (helper.isGrounded() && helper.state !== 'attack') {
+      helper.vx = 0;
+      helper.vz = 0;
+      helper.state = 'idle';
+      helper.aiStatusLabel = '🎮 2P 직접 조종';
+    }
   }
 
   togglePause() {
@@ -235,6 +375,15 @@ export class GameEngine {
     for (const item of this.pickups) {
       this.scene.remove(item.mesh);
     }
+    for (const m of this.guestEnemyMap.values()) {
+      this.scene.remove(m.group);
+    }
+    for (const m of this.guestPickupMeshes) {
+      this.scene.remove(m);
+    }
+    this.guestEnemyMap.clear();
+    this.guestEnemySpawning.clear();
+    this.guestPickupMeshes = [];
     this.enemies = [];
     this.destructibles = [];
     this.obstacles = [];
@@ -255,9 +404,11 @@ export class GameEngine {
     carryScore = 0,
   }) {
     this.running = false;
+    this.guestMirrorMode = false;
     this.paused = false;
     this.resultTriggered = false;
     this.keys.clear();
+    this.heroTouchInput = { ix: 0, iz: 0, dash: false, guard: false };
     this._clearSceneEntities();
 
     const foundRound = ROUNDS.find((r) => r.round === roundNumber && r.playable) || ROUNDS[0];
@@ -343,7 +494,7 @@ export class GameEngine {
         attackMultiplier: helperProfile.stats.attackPower,
         ringColor: helperProfile.palette.accent || 0x4ade80,
       });
-      this.helper.aiStatusLabel = '출격 완료!';
+      this.helper.aiStatusLabel = this.remoteHelperMode ? '🎮 2P 직접 조종' : '출격 완료!';
       this.scene.add(this.helper.group);
     }
 
@@ -368,6 +519,7 @@ export class GameEngine {
     this.helperLastSpecialTime = 0;
 
     this.running = true;
+    this.goArrowVisible = true;
     this.audio?.startBgm();
     this.callbacks.onBanner?.(`ROUND ${this.roundData.round} / ${TOTAL_ROUNDS}`, this.roundData.title);
     this.callbacks.onGoArrow?.(true);
@@ -415,6 +567,7 @@ export class GameEngine {
         scoreValue: arch.score,
         ringColor: arch.isBoss ? 0xfacc15 : 0xf43f5e,
       });
+      enemy.enemyType = spawnDef.type;
       enemy.preferKick = Boolean(arch.preferKick);
       enemy.baseAttackCooldown = arch.attackCooldown;
       enemy.comboChance = arch.comboChance ?? 0.25;
@@ -461,6 +614,7 @@ export class GameEngine {
         zMin: this.roundData.zMin,
         zMax: this.roundData.zMax,
       };
+      this.goArrowVisible = false;
       this.callbacks.onGoArrow?.(false);
       this.callbacks.onBanner?.(
         zone.banner,
@@ -500,6 +654,7 @@ export class GameEngine {
           this._triggerRoundClear();
         } else {
           this.audio?.playGoCue();
+          this.goArrowVisible = true;
           this.callbacks.onGoArrow?.(true);
           this.callbacks.onBanner?.('WAVE CLEAR!', '주인공 체력 60% 회복 · 도우미 생명 3개 완충!');
           this._healHeroBetweenWaves();
@@ -515,8 +670,9 @@ export class GameEngine {
     const hero = this.hero;
     if (!hero || !hero.canAct()) return;
 
-    // 가드 (Shift)
-    const holdingGuard = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    // 가드 (Shift 키 또는 모바일 터치 가드 버튼)
+    const holdingGuard =
+      this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.heroTouchInput.guard;
     if (holdingGuard && hero.isGrounded() && hero.state !== 'attack') {
       hero.state = 'guard';
       hero.vx = 0;
@@ -535,17 +691,26 @@ export class GameEngine {
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) iz -= 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) iz += 1;
 
-    if (ix !== 0 || iz !== 0) {
-      const len = Math.hypot(ix, iz);
-      ix /= len;
-      iz /= len;
-      const runMult = this.isDashing ? 1.42 : 1.0;
+    // 모바일 터치 조이스틱 입력 합산
+    if (Math.hypot(this.heroTouchInput.ix, this.heroTouchInput.iz) > 0.1) {
+      ix = this.heroTouchInput.ix;
+      iz = this.heroTouchInput.iz;
+    }
+
+    const len = Math.hypot(ix, iz);
+    if (len > 0.1) {
+      if (len > 1) {
+        ix /= len;
+        iz /= len;
+      }
+      const dashActive = this.isDashing || this.heroTouchInput.dash;
+      const runMult = dashActive ? 1.42 : 1.0;
       const moveSpd = hero.getEffectiveSpeed();
       hero.vx = ix * moveSpd * runMult;
       hero.vz = iz * (moveSpd * 0.72) * runMult;
-      if (ix !== 0) hero.facing = ix > 0 ? 1 : -1;
+      if (Math.abs(ix) > 0.08) hero.facing = ix > 0 ? 1 : -1;
       if (hero.isGrounded() && hero.state !== 'attack') {
-        hero.state = this.isDashing ? 'run' : 'walk';
+        hero.state = dashActive ? 'run' : 'walk';
       }
     } else if (hero.isGrounded() && hero.state !== 'attack') {
       hero.vx = 0;
@@ -1377,6 +1542,11 @@ export class GameEngine {
     const rawDt = Math.min(0.05, (now - this._lastTime) / 1000);
     this._lastTime = now;
 
+    if (this.guestMirrorMode) {
+      this._updateGuestMirrorFrame(rawDt);
+      return;
+    }
+
     if (!this.running || this.paused) {
       this.renderer.render(this.scene, this.camera);
       return;
@@ -1444,9 +1614,13 @@ export class GameEngine {
       this._updateZones(dt);
       this._updateHeroControls();
 
-      // 도우미 자동 전투 AI 업데이트
-      if (this.helper && this.helperAI) {
-        this.helperAI.update(this.helper, dt, this.hero, this.enemies, this.audio);
+      // 도우미 제어 (2P 원격 직접 조종 vs AI 자동 전투)
+      if (this.helper) {
+        if (this.remoteHelperMode) {
+          this._updateRemoteHelperControls();
+        } else if (this.helperAI) {
+          this.helperAI.update(this.helper, dt, this.hero, this.enemies, this.audio);
+        }
       }
 
       // 적 AI 업데이트
@@ -1494,6 +1668,339 @@ export class GameEngine {
     this._updateCamera(dt);
     this.effects.update(dt);
     this._emitHud();
+
+    // 2P 원격 도우미 연결 시 15Hz 경량 상태 스냅샷 전송 (모바일 LTE/5G 인터넷 최적화)
+    if (this.remoteHelperMode && this.callbacks.onSyncSnapshot) {
+      this.syncBroadcastAccum += dt;
+      if (this.syncBroadcastAccum >= 0.066) {
+        this.syncBroadcastAccum = 0;
+        this.callbacks.onSyncSnapshot(this.getSyncSnapshot());
+      }
+    }
+
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  // ==================== 2P 원격 동기화 (호스트 스냅샷 생성 & 게스트 3D 미러링) ====================
+
+  getSyncSnapshot() {
+    const packFighter = (f) => {
+      if (!f) return null;
+      const anim = f.state === 'attack' && f.currentAttack ? f.currentAttack.anim : f.state;
+      const progress = f.stateDuration > 0 ? Math.min(1, f.stateTimer / f.stateDuration) : 0;
+      return {
+        id: f.id,
+        type: f.enemyType || 'punk',
+        name: f.name,
+        isBoss: Boolean(f.isBoss),
+        bossTag: f.bossTag || '',
+        x: Number(f.x.toFixed(2)),
+        y: Number(f.y.toFixed(2)),
+        z: Number(f.z.toFixed(2)),
+        facing: f.facing,
+        state: f.state,
+        anim,
+        progress: Number(progress.toFixed(2)),
+        hp: Number(f.hp.toFixed(1)),
+        maxHp: f.maxHp,
+        sp: Math.round(f.sp),
+        maxSp: f.maxSp,
+        lives: f.lives,
+        maxLives: f.maxLives,
+        waitingNextWaveRevive: Boolean(f.waitingNextWaveRevive),
+        shieldHp: Math.round(f.shieldHp || 0),
+        buffs: f.buffs ? { ...f.buffs } : null,
+        status: f.aiStatusLabel || '',
+        alive: f.alive,
+      };
+    };
+
+    const boss = this.enemies.find((e) => e.isBoss && e.alive) || null;
+    return {
+      type: 'state',
+      round: this.roundData.round,
+      totalRounds: TOTAL_ROUNDS,
+      heroId: this.heroProfile?.id || HERO_ROSTER[0].id,
+      helperId: this.helperProfile?.id || HELPER_ROSTER[0].id,
+      helperName: this.helper?.name || '도우미',
+      zoneIndex: Math.min(this.currentZoneIndex + 1, this.roundData.zones.length),
+      totalZones: this.roundData.zones.length,
+      cameraX: Number(this.cameraX.toFixed(2)),
+      score: this.score,
+      combo: this.comboCount,
+      goArrow: this.goArrowVisible,
+      hero: packFighter(this.hero),
+      helper: packFighter(this.helper),
+      boss: boss ? { name: boss.name, tag: boss.bossTag || `ROUND ${this.roundData.round} BOSS`, hp: boss.hp, maxHp: boss.maxHp } : null,
+      enemies: this.enemies.filter((e) => !e.removed).map(packFighter),
+      brokenProps: this.destructibles.filter((d) => d.broken).map((d) => d.id),
+      pickups: this.pickups.map((p) => ({ type: p.type, x: Number(p.x.toFixed(2)), z: Number(p.z.toFixed(2)) })),
+    };
+  }
+
+  setGuestPadOnlyMode(padOnly) {
+    this.guestPadOnlyMode = Boolean(padOnly);
+  }
+
+  startGuestMirror() {
+    this.running = false;
+    this.guestMirrorMode = true;
+    this.paused = false;
+    this.resultTriggered = false;
+    this.guestRoundNum = 0;
+    this.guestHeroId = '';
+    this.guestHelperId = '';
+    this.guestLatestSnap = null;
+    this._clearSceneEntities();
+  }
+
+  stopGuestMirror() {
+    this.guestMirrorMode = false;
+    this.guestLatestSnap = null;
+    this._clearSceneEntities();
+  }
+
+  async _ensureGuestScene(snap) {
+    if (this.guestLoadingStage) return;
+    const needRebuild =
+      this.guestRoundNum !== snap.round ||
+      this.guestHeroId !== snap.heroId ||
+      this.guestHelperId !== snap.helperId;
+    if (!needRebuild) return;
+
+    this.guestLoadingStage = true;
+    try {
+      this._clearSceneEntities();
+      const roundObj = ROUNDS.find((r) => r.round === snap.round) || ROUNDS[0];
+      this.roundData = roundObj;
+      this.guestRoundNum = roundObj.round;
+      this.guestHeroId = snap.heroId;
+      this.guestHelperId = snap.helperId;
+
+      const stage = buildStageForRound(this.scene, roundObj);
+      this.stageGroup = stage.stageGroup;
+      this.destructibles = stage.destructibles;
+      this.obstacles = stage.obstacles || [];
+      this.hazards = stage.hazards || [];
+
+      if (stage.themeEnv) {
+        this.scene.background = new THREE.Color(stage.themeEnv.sky);
+        this.scene.fog = new THREE.Fog(stage.themeEnv.fog, 18, 48);
+        if (this.hemiLight) {
+          this.hemiLight.color.setHex(stage.themeEnv.hemiSky);
+          this.hemiLight.groundColor.setHex(stage.themeEnv.hemiGround);
+        }
+        if (this.sunLight) {
+          this.sunLight.color.setHex(stage.themeEnv.sunColor);
+          this.sunLight.intensity = stage.themeEnv.sunIntensity;
+        }
+        if (this.rimLight) this.rimLight.color.setHex(stage.themeEnv.rimColor);
+      }
+
+      const hp = HERO_ROSTER.find((h) => h.id === snap.heroId) || HERO_ROSTER[0];
+      const heroRig = await CharacterRig.create({
+        candidates: hp.modelCandidates,
+        palette: hp.palette,
+        scale: 1.0,
+        style: hp.style,
+        motionStyle: hp.motionStyle,
+      });
+      this.hero = new Fighter({
+        id: 'hero',
+        name: `허제니 (${hp.name})`,
+        team: 'ally',
+        role: 'hero',
+        rig: heroRig,
+        x: snap.hero?.x || 1.6,
+        z: snap.hero?.z || 0.4,
+        maxHp: hp.stats.maxHp,
+        ringColor: hp.palette.accent || 0x38bdf8,
+      });
+      this.scene.add(this.hero.group);
+
+      const helperProf = HELPER_ROSTER.find((h) => h.id === snap.helperId) || HELPER_ROSTER[0];
+      const helperRig = await CharacterRig.create({
+        candidates: helperProf.modelCandidates,
+        palette: helperProf.palette,
+        scale: helperProf.scale || 1.0,
+        style: helperProf.style,
+        motionStyle: helperProf.motionStyle,
+      });
+      this.helper = new Fighter({
+        id: 'helper',
+        name: snap.helperName || helperProf.name,
+        team: 'ally',
+        role: 'helper',
+        rig: helperRig,
+        x: snap.helper?.x || 0.2,
+        z: snap.helper?.z || -0.5,
+        maxHp: helperProf.stats.maxHp,
+        ringColor: 0x4ade80,
+      });
+      this.scene.add(this.helper.group);
+    } finally {
+      this.guestLoadingStage = false;
+    }
+  }
+
+  applySyncSnapshot(snap) {
+    if (!this.guestMirrorMode || !snap) return;
+    this.guestLatestSnap = snap;
+
+    // HUD는 패드 전용 모드에서도 항상 즉시 갱신!
+    this.callbacks.onGoArrow?.(Boolean(snap.goArrow));
+    this.callbacks.onHudUpdate?.({
+      round: snap.round,
+      totalRounds: snap.totalRounds || TOTAL_ROUNDS,
+      zoneIndex: snap.zoneIndex,
+      totalZones: snap.totalZones,
+      score: snap.score,
+      combo: snap.combo,
+      hero: snap.hero
+        ? {
+            name: snap.hero.name,
+            hp: snap.hero.hp,
+            maxHp: snap.hero.maxHp,
+            sp: snap.hero.sp,
+            maxSp: snap.hero.maxSp,
+            shieldHp: snap.hero.shieldHp || 0,
+            maxShieldHp: 120,
+            source: '1P 호스트',
+            buffs: snap.hero.buffs || {},
+          }
+        : null,
+      helper: snap.helper
+        ? {
+            name: snap.helper.name,
+            hp: snap.helper.hp,
+            maxHp: snap.helper.maxHp,
+            sp: snap.helper.sp,
+            maxSp: snap.helper.maxSp,
+            lives: snap.helper.lives,
+            maxLives: snap.helper.maxLives,
+            waitingNextWaveRevive: snap.helper.waitingNextWaveRevive,
+            shieldHp: snap.helper.shieldHp || 0,
+            status: '🎮 내 캐릭터 (2P)',
+            source: '2P 직접 조종',
+          }
+        : null,
+      boss: snap.boss || null,
+    });
+
+    if (!this.guestPadOnlyMode) {
+      this._ensureGuestScene(snap);
+    }
+  }
+
+  _updateGuestMirrorFrame(dt) {
+    if (this.guestPadOnlyMode) return;
+    const snap = this.guestLatestSnap;
+    if (!snap || this.guestLoadingStage) {
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    const lerp = Math.min(1, dt * 16);
+    this.cameraX = THREE.MathUtils.lerp(this.cameraX, snap.cameraX || 3.5, lerp);
+    this.camera.position.set(this.cameraX, 5.25, 11.4);
+    this.camera.lookAt(this.cameraX, 1.28, -0.35);
+    this.sunLight.position.set(this.cameraX + 6, 16, 11);
+    this.sunLight.target.position.set(this.cameraX, 0, 0);
+
+    const syncActor = (actor, data) => {
+      if (!actor || !data) return;
+      actor.x = THREE.MathUtils.lerp(actor.x, data.x, lerp);
+      actor.y = THREE.MathUtils.lerp(actor.y, data.y, lerp);
+      actor.z = THREE.MathUtils.lerp(actor.z, data.z, lerp);
+      actor.facing = data.facing;
+      actor.hp = data.hp;
+      actor.maxHp = data.maxHp;
+      actor.alive = data.alive;
+      actor.group.position.set(actor.x, 0, actor.z);
+      actor.modelPivot.position.y = actor.y;
+      const targetYaw = actor.facing >= 0 ? Math.PI / 2 - 0.16 : -Math.PI / 2 + 0.16;
+      actor.modelPivot.rotation.y = THREE.MathUtils.lerp(actor.modelPivot.rotation.y, targetYaw, lerp);
+      if (actor.shieldBubbleMesh) actor.shieldBubbleMesh.visible = Boolean(data.alive && (data.shieldHp || 0) > 0);
+      if (actor.overheadBar) {
+        actor.overheadBar.group.visible = data.alive && data.hp < data.maxHp;
+        actor.overheadBar.fill.scale.x = Math.max(0.001, data.hp / Math.max(1, data.maxHp));
+        actor.overheadBar.group.lookAt(this.camera.position);
+      }
+      actor.rig.update(dt, data.anim || 'idle', data.progress || 0, data.anim === 'run' ? 1.3 : 0.8);
+    };
+
+    syncActor(this.hero, snap.hero);
+    syncActor(this.helper, snap.helper);
+
+    // 적 3D 미러링 동기화
+    const aliveIds = new Set();
+    for (const ed of snap.enemies || []) {
+      aliveIds.add(ed.id);
+      const existing = this.guestEnemyMap.get(ed.id);
+      if (existing) {
+        syncActor(existing, ed);
+      } else if (!this.guestEnemySpawning.has(ed.id)) {
+        this.guestEnemySpawning.add(ed.id);
+        const arch = ENEMY_ARCHETYPES[ed.type] || ENEMY_ARCHETYPES.punk;
+        CharacterRig.create({
+          candidates: [],
+          palette: arch.palette,
+          scale: arch.scale,
+          isBoss: Boolean(arch.isBoss),
+          style: arch.style || 'default',
+        }).then((rig) => {
+          this.guestEnemySpawning.delete(ed.id);
+          if (!this.guestMirrorMode) return;
+          const f = new Fighter({
+            id: ed.id,
+            name: ed.name,
+            team: 'enemy',
+            role: ed.isBoss ? 'boss' : 'enemy',
+            rig,
+            x: ed.x,
+            z: ed.z,
+            maxHp: ed.maxHp,
+            isBoss: Boolean(ed.isBoss),
+            ringColor: ed.isBoss ? 0xfacc15 : 0xf43f5e,
+          });
+          this.guestEnemyMap.set(ed.id, f);
+          this.scene.add(f.group);
+        });
+      }
+    }
+
+    for (const [id, actor] of this.guestEnemyMap.entries()) {
+      if (!aliveIds.has(id)) {
+        this.scene.remove(actor.group);
+        this.guestEnemyMap.delete(id);
+      }
+    }
+
+    // 파괴된 기물 동기화
+    const brokenSet = new Set(snap.brokenProps || []);
+    for (const prop of this.destructibles) {
+      prop.mesh.visible = !brokenSet.has(prop.id);
+    }
+
+    // 픽업 아이템 위치 동기화
+    while (this.guestPickupMeshes.length < (snap.pickups?.length || 0)) {
+      const idx = this.guestPickupMeshes.length;
+      const m = createPickupMesh(snap.pickups[idx].type);
+      this.scene.add(m);
+      this.guestPickupMeshes.push(m);
+    }
+    while (this.guestPickupMeshes.length > (snap.pickups?.length || 0)) {
+      const m = this.guestPickupMeshes.pop();
+      this.scene.remove(m);
+    }
+    (snap.pickups || []).forEach((p, idx) => {
+      const m = this.guestPickupMeshes[idx];
+      if (m) {
+        m.position.set(p.x, Math.sin(performance.now() * 0.004) * 0.08, p.z);
+        m.rotation.y += dt * 2.2;
+      }
+    });
+
     this.renderer.render(this.scene, this.camera);
   }
 }

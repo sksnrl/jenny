@@ -2,9 +2,9 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>DOUBLE DRAGON: NEON STREETS — Round 1~10 / 10</title>
-  <link rel="stylesheet" href="./style.css?v=6" />
+  <link rel="stylesheet" href="./style.css?v=8" />
   <script type="importmap">
     {
       "imports": {
@@ -72,12 +72,15 @@
         </div>
       </div>
 
-      <!-- 오른쪽: 콤보 & 오디오/일시정지 컨트롤 -->
+      <!-- 오른쪽: 콤보 & 오디오/터치/일시정지 컨트롤 -->
       <div class="hud-right">
         <div class="hud-controls">
+          <button id="btn-touch-toggle" class="icon-btn" title="모바일 터치패드 켜기/끄기">📱 터치패드</button>
+          <button id="btn-guest-pad-mode" class="icon-btn hidden" title="3D 화면 / 패드 전용 전환">🎮 패드전용</button>
           <button id="btn-bgm" class="icon-btn" title="BGM 켜기/끄기">🎵 BGM ON</button>
           <button id="btn-mute" class="icon-btn" title="전체 음소거">🔊 SFX</button>
           <button id="btn-pause" class="icon-btn" title="일시정지 (P)">⏸ 일시정지</button>
+          <button id="btn-guest-leave" class="icon-btn hidden" title="2P 접속 종료">🚪 나가기</button>
         </div>
         <div id="combo-box" class="combo-box hidden">
           <div id="hud-combo-num" class="combo-num">0</div>
@@ -110,8 +113,8 @@
       </div>
     </div>
 
-    <!-- 하단 조작키 가이드 -->
-    <div class="controls-bar">
+    <!-- 하단 조작키 가이드 (데스크톱) -->
+    <div id="desktop-controls-bar" class="controls-bar">
       <span><kbd>WASD</kbd>/<kbd>방향키</kbd> 이동 (두 번 탭: 달리기)</span>
       <span><kbd>J</kbd>/<kbd>Z</kbd> 펀치 3단 콤보</span>
       <span><kbd>K</kbd>/<kbd>X</kbd> 강 발차기</span>
@@ -119,17 +122,43 @@
       <span><kbd>L</kbd>/<kbd>C</kbd> 필살기 (SP 35)</span>
       <span><kbd>Shift</kbd> 가드</span>
     </div>
+
+    <!-- 2P 게스트 대기 오버레이 -->
+    <div id="guest-wait-banner" class="guest-wait-banner hidden">
+      <div class="guest-wait-title">🎮 2P 도우미로 접속 완료!</div>
+      <div id="guest-wait-sub" class="guest-wait-sub">1P(허제니) 호스트가 라운드를 시작하면 자동으로 전투에 합류합니다.</div>
+    </div>
+
+    <!-- 모바일 & 2P 멀티터치 가상 아케이드 패드 -->
+    <div id="touch-controls" class="touch-controls hidden">
+      <div class="touch-left">
+        <div id="touch-joy-base" class="touch-joy-base">
+          <div class="touch-joy-arrows">▲<br/>◀ &nbsp;&nbsp;&nbsp;&nbsp; ▶<br/>▼</div>
+          <div id="touch-joy-knob" class="touch-joy-knob"></div>
+        </div>
+      </div>
+      <div class="touch-right">
+        <button type="button" class="touch-btn touch-btn-guard" data-touch-action="guard">🛡<span>가드</span></button>
+        <button type="button" class="touch-btn touch-btn-special" data-touch-action="special">🔥<span>필살기</span></button>
+        <button type="button" class="touch-btn touch-btn-jump" data-touch-action="jump">⬆<span>점프</span></button>
+        <button type="button" class="touch-btn touch-btn-kick" data-touch-action="kick">🦵<span>킥</span></button>
+        <button type="button" class="touch-btn touch-btn-punch" data-touch-action="punch">👊<span>펀치</span></button>
+      </div>
+    </div>
   </div>
 
   <!-- 게임 시작 전 로비: 주인공 확인 & 도우미 1명 선택 화면 -->
   <div id="setup-screen" class="overlay-screen">
     <div class="setup-shell">
       <header class="title-header">
-        <div class="title-eyebrow">2.5D BELT-SCROLL ACTION · RIGGED GLB EDITION</div>
+        <div class="title-top-row">
+          <div class="title-eyebrow">2.5D BELT-SCROLL ACTION · RIGGED GLB EDITION</div>
+          <button id="btn-open-join" type="button" class="join-2p-btn">📱 2P 도우미로 참가하기</button>
+        </div>
         <h1 class="game-title">DOUBLE DRAGON <span class="title-accent">NEON STREETS</span></h1>
         <p id="selected-round-desc" class="title-desc">
-          총 10라운드 중 <strong>ROUND 1~5</strong>를 플레이할 수 있습니다.
-          원하는 라운드와 <strong>자동 전투 도우미 1명</strong>을 선택하세요!
+          총 10라운드(<strong>ROUND 1~10</strong>)를 모두 플레이할 수 있습니다.
+          원하는 라운드와 <strong>도우미 1명(AI 또는 인터넷 2P 직접 조종)</strong>을 선택하세요!
         </p>
         <!-- 10라운드 진행 로드맵 -->
         <div id="round-roadmap" class="round-roadmap"></div>
@@ -195,10 +224,30 @@
         <section class="panel helper-panel">
           <div class="panel-top">
             <div>
-              <span class="tag tag-helper">AUTO-COMBAT PARTNER · 5인 선택</span>
-              <h2>도우미 1명 선택 (자동 전투)</h2>
+              <span class="tag tag-helper">PARTNER · AI / 2P 원격 조종</span>
+              <h2>도우미 1명 선택</h2>
             </div>
             <span id="helper-model-badge" class="status-badge">확인 중...</span>
+          </div>
+
+          <!-- 도우미 조종 방식 선택: AI 자동 전투 vs 도우미 직접하기(2P 원격 접속) -->
+          <div class="helper-mode-switch">
+            <button id="btn-mode-ai" type="button" class="mode-pill active">🤖 AI 자동 전투</button>
+            <button id="btn-mode-direct" type="button" class="mode-pill">🎮 도우미 직접하기 (2P 접속)</button>
+          </div>
+
+          <div id="coop-host-box" class="coop-host-box hidden">
+            <div class="coop-host-top">
+              <span class="coop-room-label">방 코드: <strong id="coop-room-code">------</strong></span>
+              <span id="coop-host-status" class="coop-status waiting">⏳ 2P 접속 대기 중...</span>
+            </div>
+            <div class="coop-link-row">
+              <input id="coop-join-url" type="text" readonly value="초대 링크 생성 중..." />
+              <button id="btn-copy-invite" type="button" class="mini-copy-btn">📋 링크 복사</button>
+            </div>
+            <div id="coop-host-tip" class="coop-tip">
+              서로 다른 네트워크(인터넷·모바일 LTE/5G·다른 지역 PC)에서 위 링크나 방 코드로 접속하면 도우미를 직접 조종할 수 있습니다!
+            </div>
           </div>
 
           <div id="helper-cards" class="roster-cards"></div>
@@ -307,6 +356,23 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=6"></script>
+  <!-- 2P 도우미 원격 참가 모달 -->
+  <div id="join-modal" class="modal-backdrop hidden">
+    <div class="modal-card join-card">
+      <div class="result-eyebrow">2P INTERNET CO-OP · 도우미 직접 조종</div>
+      <h2>2P 도우미로 참가</h2>
+      <p>1P(허제니) 호스트 화면에 표시된 <strong>6자리 방 코드</strong>를 입력하세요.<br />서로 다른 인터넷 망(모바일 LTE/5G·외부 PC)에서도 바로 접속됩니다!</p>
+      <div class="join-input-group">
+        <input id="input-join-code" type="text" maxlength="10" placeholder="방 코드 입력 (예: E7K9P2)" autocomplete="off" />
+      </div>
+      <div id="join-status-msg" class="join-status-msg"></div>
+      <div class="modal-buttons">
+        <button id="btn-confirm-join" type="button" class="start-btn">🎮 2P 도우미로 접속!</button>
+        <button id="btn-cancel-join" type="button" class="secondary-btn">취소</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js?v=8"></script>
 </body>
 </html>

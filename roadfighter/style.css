@@ -24,6 +24,8 @@ html, body {
   color: var(--text-main);
   font-family: "Pretendard", "Malgun Gothic", "Segoe UI", system-ui, sans-serif;
   user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
 }
 
 #game-canvas {
@@ -590,6 +592,369 @@ kbd {
   text-align: center;
 }
 
+.title-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  margin-bottom: 4px;
+}
+
+.join-2p-btn {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(56, 189, 248, 0.25));
+  color: #a7f3d0;
+  border: 1.5px solid rgba(74, 222, 128, 0.65);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.join-2p-btn:hover {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.42), rgba(56, 189, 248, 0.4));
+  color: #fff;
+  transform: translateY(calc(-50% - 1px));
+}
+
+/* 도우미 조종 방식 선택 (AI vs 2P 직접하기) */
+.helper-mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.mode-pill {
+  background: rgba(15, 23, 42, 0.8);
+  color: #94a3b8;
+  border: 1.5px solid rgba(148, 163, 184, 0.28);
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.mode-pill:hover {
+  border-color: var(--accent-blue);
+  color: #e2e8f0;
+}
+
+.mode-pill.active {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(56, 189, 248, 0.22));
+  border-color: var(--accent-green);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(74, 222, 128, 0.25);
+}
+
+.coop-host-box {
+  background: rgba(8, 22, 36, 0.9);
+  border: 1.5px solid rgba(56, 189, 248, 0.55);
+  border-radius: 10px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.coop-host-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.coop-room-label strong {
+  font-family: "Consolas", monospace;
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  color: var(--accent-gold);
+  background: rgba(250, 204, 21, 0.14);
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.coop-status {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.coop-status.waiting {
+  background: rgba(250, 204, 21, 0.18);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+}
+
+.coop-status.connected {
+  background: rgba(34, 197, 94, 0.24);
+  color: #86efac;
+  border: 1px solid rgba(74, 222, 128, 0.6);
+}
+
+.coop-link-row {
+  display: flex;
+  gap: 6px;
+}
+
+.coop-link-row input {
+  flex: 1;
+  background: rgba(4, 9, 20, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 7px;
+  padding: 5px 8px;
+  color: #7dd3fc;
+  font-size: 11px;
+  font-family: "Consolas", monospace;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.mini-copy-btn {
+  background: rgba(56, 189, 248, 0.22);
+  color: #e0f2fe;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mini-copy-btn:hover {
+  background: rgba(56, 189, 248, 0.38);
+}
+
+.coop-tip {
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
+/* 2P 참가 모달 */
+.join-input-group {
+  margin-top: 16px;
+}
+
+.join-input-group input {
+  width: 100%;
+  text-align: center;
+  font-family: "Consolas", monospace;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  background: rgba(6, 10, 22, 0.95);
+  color: #fde047;
+  border: 2px solid rgba(56, 189, 248, 0.55);
+  border-radius: 12px;
+  padding: 12px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.join-status-msg {
+  min-height: 20px;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+
+/* 2P 게스트 대기 배너 */
+.guest-wait-banner {
+  position: fixed;
+  top: 44%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(9, 14, 28, 0.92);
+  border: 2px solid rgba(74, 222, 128, 0.65);
+  border-radius: 16px;
+  padding: 18px 28px;
+  text-align: center;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
+  z-index: 25;
+}
+
+.guest-wait-title {
+  font-size: 20px;
+  font-weight: 900;
+  color: #86efac;
+}
+
+.guest-wait-sub {
+  margin-top: 6px;
+  font-size: 13px;
+  color: #cbd5e1;
+}
+
+/* ==================== 모바일 멀티터치 가상 아케이드 패드 ==================== */
+.touch-controls {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  padding: 0 max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left));
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 28;
+}
+
+.touch-left, .touch-right {
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-joy-base {
+  position: relative;
+  width: 134px;
+  height: 134px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.55) 0%, rgba(15, 23, 42, 0.82) 100%);
+  border: 2.5px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.45), inset 0 0 18px rgba(56, 189, 248, 0.16);
+  touch-action: none;
+}
+
+.touch-joy-arrows {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 14px;
+  line-height: 2.3;
+  color: rgba(148, 163, 184, 0.45);
+  pointer-events: none;
+}
+
+.touch-joy-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 35%, #7dd3fc, #0284c7);
+  border: 2.5px solid #e0f2fe;
+  box-shadow: 0 4px 16px rgba(56, 189, 248, 0.65);
+  pointer-events: none;
+}
+
+.touch-right {
+  position: relative;
+  width: 210px;
+  height: 158px;
+}
+
+.touch-btn {
+  position: absolute;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.45);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 900;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+  cursor: pointer;
+  touch-action: none;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
+  transition: transform 0.08s;
+}
+
+.touch-btn span {
+  font-size: 10px;
+  margin-top: 2px;
+}
+
+.touch-btn.active {
+  transform: scale(0.9);
+  filter: brightness(1.25);
+}
+
+.touch-btn-punch {
+  right: 68px;
+  bottom: 4px;
+  width: 68px;
+  height: 68px;
+  background: rgba(239, 68, 68, 0.78);
+  border-color: #fca5a5;
+}
+
+.touch-btn-kick {
+  right: 0;
+  bottom: 24px;
+  width: 66px;
+  height: 66px;
+  background: rgba(249, 115, 22, 0.78);
+  border-color: #fdba74;
+}
+
+.touch-btn-jump {
+  right: 12px;
+  top: 0;
+  width: 58px;
+  height: 58px;
+  background: rgba(14, 165, 233, 0.76);
+  border-color: #7dd3fc;
+}
+
+.touch-btn-special {
+  right: 80px;
+  top: 6px;
+  width: 58px;
+  height: 58px;
+  background: rgba(168, 85, 247, 0.7);
+  border-color: #d8b4fe;
+}
+
+.touch-btn-special.sp-ready {
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.92), rgba(244, 63, 94, 0.92));
+  border-color: #fde047;
+  box-shadow: 0 0 20px rgba(250, 204, 21, 0.75);
+}
+
+.touch-btn-guard {
+  left: 0;
+  bottom: 18px;
+  width: 58px;
+  height: 58px;
+  background: rgba(34, 197, 94, 0.72);
+  border-color: #86efac;
+}
+
+body.pad-only-mode #game-canvas {
+  opacity: 0.14;
+}
+
+body.touch-active #desktop-controls-bar {
+  display: none;
+}
+
+body.touch-active .boss-hud {
+  bottom: 175px;
+}
+
 .title-eyebrow {
   font-size: 11px;
   font-weight: 800;
@@ -1143,16 +1508,89 @@ kbd {
 }
 
 @media (max-width: 960px) {
+  .overlay-screen {
+    align-items: flex-start;
+    padding: 10px;
+  }
+  .setup-shell {
+    max-height: none;
+    padding-bottom: 24px;
+  }
+  .title-top-row {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .join-2p-btn {
+    position: static;
+    transform: none;
+  }
   .setup-grid {
+    grid-template-columns: 1fr;
+  }
+  .roster-cards {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .char-preview-row {
     grid-template-columns: 1fr;
   }
   .round-roadmap {
     grid-template-columns: repeat(5, 1fr);
   }
+  .setup-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .quick-keys {
+    display: none;
+  }
   .hud-top {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(190px, 1fr) auto;
+    gap: 8px;
   }
   .hud-center {
     display: none;
+  }
+  .fighter-card {
+    padding: 7px 9px;
+  }
+  .source-pill {
+    display: none;
+  }
+  .hud-controls {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .icon-btn {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+}
+
+@media (max-height: 520px) {
+  .touch-joy-base {
+    width: 112px;
+    height: 112px;
+  }
+  .touch-joy-knob {
+    width: 44px;
+    height: 44px;
+  }
+  .touch-right {
+    width: 192px;
+    height: 138px;
+  }
+  .touch-btn {
+    width: 54px;
+    height: 54px;
+    font-size: 16px;
+  }
+  .touch-btn-punch {
+    width: 60px;
+    height: 60px;
+    right: 60px;
+  }
+  .touch-btn-kick {
+    width: 58px;
+    height: 58px;
   }
 }
